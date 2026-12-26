@@ -1,10 +1,13 @@
 import React from 'react';
 import { Trophy } from 'lucide-react';
-import type { ComputedPlayerRow, FilterState, MetricDefinition, RapidTour } from '../types/rapid';
+import type { ComputedPlayerRow, FilterState, MetricDefinition } from '../types/rapid';
 import { formatRankingMetricValue } from '../engine/metricsCatalog';
 import { clamp } from '../engine/analyticsEngine';
 import { CountryFlag } from './CountryFlag';
 import { PlayerPortrait } from './PlayerPortrait';
+import { TourHoloBadge } from './TourHoloBadge';
+import { InfoTooltip } from './InfoTooltip';
+import { getDeltaGlossary, getPeriodLabel } from '../data/metricsGlossary';
 
 interface PodiumTop3Props {
   podium: ComputedPlayerRow[];
@@ -60,61 +63,6 @@ function getPeriodShortLabel(period: FilterState['period']): string {
 function getSurfaceShortLabel(surface: FilterState['surface']): string {
   return surface === 'All' ? 'Todas' : surface;
 }
-
-/** Crisp inline SVG ATP Tour / WTA official-style logo mark */
-const TourLogoBadge: React.FC<{ tour: RapidTour }> = ({ tour }) => {
-  if (tour === 'WTA') {
-    return (
-      <div
-        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] bg-gradient-to-r from-[#5B21B6] to-[#9333EA] border border-white/25 shadow-[0_2px_8px_rgba(147,51,234,0.4)]"
-        aria-label="Logo WTA"
-      >
-        <svg viewBox="0 0 18 18" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
-          <circle cx="9" cy="9" r="7.5" fill="none" stroke="rgba(255,255,255,0.45)" strokeWidth="1.2" />
-          <path d="M2.5 11.5C5.8 9.2 9.2 9.2 15.5 6.5" fill="none" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" />
-          <circle cx="12.2" cy="5.2" r="1.4" fill="#E9D5FF" />
-        </svg>
-        <span className="text-[10px] font-black tracking-[0.06em] text-white leading-none">
-          WTA
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className="inline-flex items-center gap-1 px-1.5 py-[3px] rounded-[5px] bg-gradient-to-r from-[#00337C] via-[#0057B8] to-[#008BFF] border border-white/25 shadow-[0_2px_8px_rgba(0,139,255,0.45)]"
-      aria-label="Logo ATP Tour"
-    >
-      <svg viewBox="0 0 22 18" className="w-3.5 h-3 shrink-0" aria-hidden="true">
-        {/* Stylized ATP dynamic arc + tennis court silhouette */}
-        <path
-          d="M1.5 13.5C5.5 9.2 11.5 4.2 19.5 3.2"
-          fill="none"
-          stroke="#FFFFFF"
-          strokeWidth="2"
-          strokeLinecap="round"
-        />
-        <path
-          d="M3.5 15.5C8.2 12.2 13.2 8.2 20.5 7.4"
-          fill="none"
-          stroke="#38BDF8"
-          strokeWidth="1.5"
-          strokeLinecap="round"
-        />
-        <circle cx="15.5" cy="12.8" r="2.1" fill="#CBFF00" />
-      </svg>
-      <div className="flex flex-col leading-none">
-        <span className="text-[9.5px] font-black tracking-[0.05em] text-white leading-none">
-          ATP
-        </span>
-        <span className="text-[5px] font-bold tracking-[0.12em] text-sky-200 uppercase leading-none mt-[1px]">
-          TOUR
-        </span>
-      </div>
-    </div>
-  );
-};
 
 export const PodiumTop3: React.FC<PodiumTop3Props> = ({
   podium,
@@ -204,11 +152,11 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
               </span>
             </span>
 
-            {/* Top-right ATP / WTA original-style logo with Official Ranking directly beneath */}
-            <div className="absolute top-2 right-2 z-20 flex flex-col items-end gap-[3px] pointer-events-none">
-              <TourLogoBadge tour={row.player.tour} />
+            {/* Top-right holographic ATP / WTA authenticity seal with Official Ranking directly beneath */}
+            <div className="absolute top-2 right-2 z-30 flex flex-col items-end gap-1">
+              <TourHoloBadge tour={row.player.tour} size="sm" />
               <span
-                className="inline-flex items-center px-1.5 py-[2px] rounded-[4px] bg-[#0F172A]/95 border border-white/25 text-[10.5px] font-extrabold text-[#F8FAFC] tabular-nums leading-none shadow-sm"
+                className="font-mono text-xs font-bold text-white/85 tabular-nums leading-none text-right pr-0.5 pointer-events-none drop-shadow-[0_1px_3px_rgba(6,9,18,0.9)]"
                 title={`Ranking ${row.player.tour} oficial`}
               >
                 #{row.player.latestRank}
@@ -216,7 +164,7 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
             </div>
 
             {/* RIGHT SIDE: Centered Data Cluster — Thick Radial Gauge + Highlighted Context + Prominent Delta */}
-            <div className="w-[57%] ml-auto h-full flex flex-col items-center justify-center gap-1 pl-1 pr-6 pt-3 pb-2 z-20 relative text-center min-w-0">
+            <div className="w-[57%] ml-auto h-full flex flex-col items-center justify-center gap-1 pl-1 pr-5 pt-7 pb-2 z-20 relative text-center min-w-0">
               {/* 94px x 94px Thick Radial Gauge SVG (r=41.5, strokeWidth=9.5) */}
               <div
                 className="relative w-[94px] h-[94px] flex items-center justify-center shrink-0"
@@ -289,20 +237,34 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
 
               {/* 3) Prominent Delta Badge + Sample Count */}
               <div className="flex items-center justify-center gap-1.5 mt-0.5 whitespace-nowrap max-w-full">
-                <span
-                  className={`inline-flex items-center gap-0.5 px-2.5 py-0.5 rounded-md border text-[11px] font-extrabold tabular-nums shrink-0 shadow-sm ${
-                    isDeltaPositive
-                      ? 'bg-[#00F5B8]/20 border-[#00F5B8]/55 text-[#00F5B8]'
-                      : 'bg-[#FF4D4D]/20 border-[#FF4D4D]/55 text-[#FF6B6B]'
-                  }`}
-                  title={`Delta U5 (${row.u5AvgForMetric.toFixed(1)}) vs Media Base (${row.baselineAvgForMetric.toFixed(1)})`}
-                >
-                  <span>{deltaArrow}</span>
-                  <span>
-                    {deltaSign}
-                    {delta.toFixed(1)}
-                  </span>
-                </span>
+                {(() => {
+                  const deltaPeriod = getPeriodLabel(filters.period, row.matchesInWindow);
+                  const deltaGlossary = getDeltaGlossary(filters.period, row.matchesInWindow);
+                  return (
+                    <span
+                      className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md border text-[11px] font-extrabold tabular-nums shrink-0 shadow-sm ${
+                        isDeltaPositive
+                          ? 'bg-[#00F5B8]/20 border-[#00F5B8]/55 text-[#00F5B8]'
+                          : 'bg-[#FF4D4D]/20 border-[#FF4D4D]/55 text-[#FF6B6B]'
+                      }`}
+                      title={`Delta ${deltaPeriod.short} (${row.u5AvgForMetric.toFixed(1)}) vs Media Base (${row.baselineAvgForMetric.toFixed(1)})`}
+                    >
+                      <span>{deltaArrow}</span>
+                      <span>
+                        {deltaSign}
+                        {delta.toFixed(1)}
+                      </span>
+                      <InfoTooltip
+                        title={deltaGlossary.title}
+                        description={deltaGlossary.description}
+                        formulaOrRule={deltaGlossary.formulaOrRule}
+                        marketsOrInsight={deltaGlossary.marketsOrInsight}
+                        iconClassName="w-3 h-3"
+                        className="ml-0.5"
+                      />
+                    </span>
+                  );
+                })()}
                 <span className="text-[10px] text-[#94A3B8] font-medium tabular-nums">
                   vs media · {row.matchesInWindow} part.
                 </span>

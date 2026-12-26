@@ -9,6 +9,8 @@ import type {
   TournamentInfo,
 } from '../types/rapid';
 import { ALL_METRICS } from '../engine/metricsCatalog';
+import { InfoTooltip } from './InfoTooltip';
+import { getMetricGlossary } from '../data/metricsGlossary';
 
 interface FilterToolbarProps {
   filters: FilterState;
@@ -167,6 +169,19 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
 
         <label className="inline-flex items-center gap-1 text-[11px] text-[#94A3B8] whitespace-nowrap shrink-0">
           <span>Métrica:</span>
+          {(() => {
+            const activeMeta = availableMetrics.find((m) => m.key === filters.metricKey);
+            const g = getMetricGlossary(filters.metricKey, activeMeta);
+            return (
+              <InfoTooltip
+                title={g.title}
+                description={g.description}
+                formulaOrRule={g.formulaOrRule}
+                marketsOrInsight={g.marketsOrInsight}
+                iconClassName="w-3.5 h-3.5"
+              />
+            );
+          })()}
           <span className="relative inline-flex items-center">
             <select
               value={filters.metricKey}

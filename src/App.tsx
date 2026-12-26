@@ -172,9 +172,9 @@ export default function App() {
           onCloseMobile={() => setMobileMenuOpen(false)}
         />
 
-        <main className="flex-1 min-w-0 p-4 lg:p-6 overflow-x-hidden">
+        <main className={`flex-1 min-w-0 overflow-x-hidden ${activeRoute === 'topIndex' ? 'py-4 lg:py-5' : 'p-4 lg:p-6'}`}>
           {activeRoute === 'topIndex' && (
-            <div className="space-y-4 w-full">
+            <div className="max-w-[1380px] w-full mx-auto px-5 space-y-3.5">
               {/* Top Index Header + Dedicated Player Search */}
               <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="flex flex-col gap-1 min-w-0">

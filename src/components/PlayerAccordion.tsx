@@ -15,14 +15,34 @@ import {
   Zap,
 } from 'lucide-react';
 import type { ComputedPlayerRow, FilterState, MetricDefinition } from '../types/rapid';
-import { computeTopIndexAccordionAnalytics } from '../engine/topIndexAccordionAnalytics';
+import {
+  computeTopIndexAccordionAnalytics,
+  type AccordionBarPoint,
+} from '../engine/topIndexAccordionAnalytics';
 import {
   computePhysicalTelemetry,
   computeSurfaceBreakdown,
   formatReadableDateEs,
+  type TelemetryMatchScope,
   type TimelineDaySlot,
 } from '../engine/physicalTelemetry';
 import { formatRankingMetricValue } from '../engine/metricsCatalog';
+import { InfoTooltip } from './InfoTooltip';
+import {
+  DNA_TRAIT_GLOSSARY,
+  getPeriodLabel,
+  UI_CONCEPT_GLOSSARY,
+} from '../data/metricsGlossary';
+
+const TELEMETRY_SCOPE_OPTIONS: ReadonlyArray<{
+  key: TelemetryMatchScope;
+  label: string;
+  activeClass: string;
+}> = [
+  { key: 'OFFICIAL', label: 'Oficiales', activeClass: 'bg-[#00F5B8] text-[#060912]' },
+  { key: 'EXHIBITION', label: 'Exhibición', activeClass: 'bg-[#A855F7] text-white' },
+  { key: 'ALL', label: 'Ambos', activeClass: 'bg-[#008BFF] text-white' },
+];
 
 interface PlayerAccordionProps {
   row: ComputedPlayerRow;
@@ -30,6 +50,8 @@ interface PlayerAccordionProps {
   filters: FilterState;
   top100Avg?: number | null;
   compareCandidates?: ComputedPlayerRow[];
+  telemetryScope?: TelemetryMatchScope;
+  onTelemetryScopeChange?: (scope: TelemetryMatchScope) => void;
   onPeriodChange?: (period: FilterState['period']) => void;
   onOpenPropsForPlayer: (playerId: string) => void;
 }
@@ -145,16 +167,39 @@ function formatShortDayDate(isoDate: string): string {
   return `${Number(d)} ${months[mIdx]}`;
 }
 
+function getCompactMatchLabel(label: string, dense: boolean): string {
+  if (!dense) return label;
+  const trimmed = label.trim();
+  const parts = trimmed.split(/\s+/);
+  const surname = parts[parts.length - 1] ?? trimmed;
+  const clean = surname.replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñ-]/g, '');
+  if (clean.includes('-')) {
+    // e.g. Auger-Aliassime -> Aug
+    return clean.split('-')[0].slice(0, 3);
+  }
+  return clean.slice(0, 3);
+}
+
 export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
   row,
   metricDef,
   filters,
   top100Avg,
   compareCandidates = [],
+  telemetryScope,
+  onTelemetryScopeChange,
   onPeriodChange,
   onOpenPropsForPlayer,
 }) => {
   const [compareOpen, setCompareOpen] = useState(false);
+  const [hoveredBar, setHoveredBar] = useState<AccordionBarPoint | null>(null);
+  const [localTelemetryScope, setLocalTelemetryScope] = useState<TelemetryMatchScope>('ALL');
+  const activeTelemetryScope = telemetryScope ?? localTelemetryScope;
+  const handleTelemetryScopeChange = (nextScope: TelemetryMatchScope) => {
+    setLocalTelemetryScope(nextScope);
+    onTelemetryScopeChange?.(nextScope);
+  };
+
   const otherPlayers = useMemo(
     () => compareCandidates.filter((c) => c.player.playerId !== row.player.playerId),
     [compareCandidates, row.player.playerId]
@@ -164,13 +209,52 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
     otherPlayers.find((p) => p.player.playerId === selectedRivalId) ?? otherPlayers[0] ?? null;
 
   const analytics = computeTopIndexAccordionAnalytics(row, metricDef, filters);
+  const periodLabel = getPeriodLabel(filters.period, analytics.totalMatchesInPeriod);
+  const isRangeMode = analytics.chartMode === 'monthly' || analytics.chartMode === 'yearly';
+  const axisSpan = Math.max(0.01, analytics.maxAxis - analytics.minAxis);
+  const valueToPct = (val: number) =>
+    Math.min(100, Math.max(0, ((val - analytics.minAxis) / axisSpan) * 100));
+
   const surfaceBreakdown = useMemo(
     () => computeSurfaceBreakdown(row.allMatches, metricDef),
     [row.allMatches, metricDef]
   );
-  const telemetry = useMemo(() => computePhysicalTelemetry(row), [row]);
+  const telemetry = useMemo(
+    () => computePhysicalTelemetry(row, undefined, activeTelemetryScope),
+    [row, activeTelemetryScope]
+  );
 
-  const isScrollableChart = analytics.bars.length > 12;
+  const isScrollableChart = isRangeMode && analytics.bars.length > 12;
+  const isDenseMatchMode = !isRangeMode && analytics.bars.length >= 16;
+  const isU15Mode = !isRangeMode && analytics.bars.length > 10 && analytics.bars.length < 16;
+  const isMidMatchMode = !isRangeMode && analytics.bars.length > 5 && analytics.bars.length <= 10;
+  const chartGapClass = isRangeMode
+    ? 'gap-1.5'
+    : analytics.bars.length <= 5
+    ? 'gap-3'
+    : analytics.bars.length <= 10
+    ? 'gap-2.5'
+    : analytics.bars.length <= 15
+    ? 'gap-2'
+    : 'gap-1.5';
+  const matchBarWidthClass =
+    analytics.bars.length <= 5
+      ? 'w-full max-w-[44px]'
+      : analytics.bars.length <= 10
+      ? 'w-full max-w-[36px]'
+      : analytics.bars.length <= 15
+      ? 'w-full max-w-[28px]'
+      : 'w-full max-w-[24px]';
+  const proyFr = isDenseMatchMode
+    ? '1.65fr'
+    : isU15Mode
+    ? '1.5fr'
+    : isMidMatchMode
+    ? '1.2fr'
+    : '1fr';
+  const chartTrackGridStyle: React.CSSProperties | undefined = isScrollableChart
+    ? undefined
+    : { gridTemplateColumns: `repeat(${analytics.bars.length}, minmax(0, 1fr)) minmax(0, ${proyFr})` };
   const effectiveTop100Avg =
     top100Avg !== null && top100Avg !== undefined ? top100Avg : row.baselineAvgForMetric;
 
@@ -229,7 +313,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
       ? `Peligroso al resto (${breakPct.toFixed(1)}% Break), favorece quiebres y hándicap.`
       : `Perfil equilibrado (${holdPct.toFixed(1)}% Hold · ${breakPct.toFixed(1)}% Break), ideal para props combinados.`;
 
-  const thresholdLinePct = Math.min(90, Math.max(12, (analytics.threshold / analytics.maxAxis) * 100));
+  const thresholdLinePct = Math.min(90, Math.max(10, valueToPct(analytics.threshold)));
 
   // Option H: 270° radial gauge SVG geometry (radius 52, sweep 270° — generous interior room)
   const gaugeRadius = 52;
@@ -261,11 +345,11 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
       ? 'text-[#FF8A00]'
       : 'text-[#00F5B8]';
 
-  // Option H: 7-day SVG cumulative stress curve geometry (generous 110px visual presence)
+  // Option H: 7-day SVG cumulative stress curve geometry (compact 92px)
   const curveSvgW = 700;
-  const curveSvgH = 110;
-  const curvePadTop = 14;
-  const curvePadBottom = 12;
+  const curveSvgH = 92;
+  const curvePadTop = 12;
+  const curvePadBottom = 10;
   const peakLoad7d = Math.max(...telemetry.timelineDays.map((d) => d.cumulativeLoad), 0);
   const curvePoints = telemetry.timelineDays.map((slot, i) => {
     const x = ((i + 0.5) / 7) * curveSvgW;
@@ -283,17 +367,17 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
   const gradIdArea = `curve-area-${row.player.playerId.replace(/[^a-zA-Z0-9]/g, '')}`;
 
   return (
-    <div className="relative space-y-4 w-full">
+    <div className="relative space-y-3 w-full">
       {/* ============================================================
-          ROW 1: TOP ANALYTICAL PAIR (50% BAR CHART / 50% ADN OPCIÓN 3)
+          ROW 1: TOP ANALYTICAL PAIR (50% BAR CHART / 50% ADN)
          ============================================================ */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 items-stretch">
         {/* LEFT CARD (50%): Metric Bar Chart + Surface Breakdown */}
-        <div className="bg-[#0B1120] border border-white/10 rounded-2xl p-4 flex flex-col justify-between min-w-0">
+        <div className="bg-[#0B1120] border border-white/10 rounded-xl p-3.5 flex flex-col justify-between min-w-0">
           <div className="flex flex-col gap-2">
             {/* Title + Inline Quick Period Selector */}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-w-0">
-              <h3 className="text-[15px] font-bold text-white leading-tight whitespace-nowrap">
+            <div className="flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5 min-w-0">
+              <h3 className="text-[15.5px] font-bold text-white leading-tight whitespace-nowrap">
                 {metricDef.label} · {row.player.officialName}
               </h3>
               {onPeriodChange && (
@@ -313,7 +397,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                           e.stopPropagation();
                           onPeriodChange(opt.key);
                         }}
-                        className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-md transition whitespace-nowrap ${
+                        className={`text-[12px] font-semibold px-2 py-0.5 rounded-md transition whitespace-nowrap ${
                           active
                             ? 'bg-[#00F5B8] text-[#060912]'
                             : 'text-[#CBD5E1] hover:text-white'
@@ -327,22 +411,24 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
               )}
             </div>
 
-            {/* Subtitle + Hit Rate + Probability Pill (always consistent row) */}
+            {/* Subtitle + Hit Rate + Probability Pill */}
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                 <span className="text-[22px] font-extrabold text-[#00F5B8] font-mono tabular-nums leading-none">
                   {analytics.hitRatePct.toFixed(1)}%
                 </span>
-                <span className="text-[12.5px] text-[#E2E8F0] font-mono tabular-nums">
-                  {analytics.hits} / {analytics.bars.length} · Over {analytics.threshold.toFixed(1)}
+                <span className="text-[13px] text-[#E2E8F0] font-mono tabular-nums">
+                  {analytics.hits} / {analytics.activeBarsCount}
+                  {isRangeMode ? ` ${analytics.barUnitLabel}` : ''} · Over{' '}
+                  {analytics.threshold.toFixed(1)}
                 </span>
                 <span
-                  className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11.5px] font-semibold whitespace-nowrap shrink-0 ${probBadgeClasses}`}
+                  className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[12px] font-semibold whitespace-nowrap shrink-0 ${probBadgeClasses}`}
                 >
                   {analytics.probabilityLabel}
                 </span>
               </div>
-              <div className="flex items-center gap-2 text-[11.5px] text-[#CBD5E1]">
+              <div className="flex items-center gap-2 text-[12px] text-[#CBD5E1]">
                 <span>({analytics.windowSubtitle})</span>
                 {isScrollableChart && (
                   <span className="font-semibold text-[#00F5B8] whitespace-nowrap">
@@ -352,167 +438,448 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
               </div>
             </div>
 
-            {/* 4 Compact KPI Chips */}
-            <div className="flex flex-wrap gap-1.5">
-              <span className="bg-[#0D1526] border border-white/15 rounded-lg px-2 py-1 text-[12px] text-[#CBD5E1] whitespace-nowrap">
-                Prom:{' '}
-                <strong className="font-mono tabular-nums text-white">
-                  {formatRankingMetricValue(analytics.avg10, metricDef.format)}
-                </strong>
-              </span>
-              <span className="bg-[#0D1526] border border-white/15 rounded-lg px-2 py-1 text-[12px] text-[#CBD5E1] whitespace-nowrap">
-                Aciertos:{' '}
-                <strong className="font-mono tabular-nums text-[#00F5B8]">
-                  {analytics.hits}
-                </strong>
-              </span>
-              <span className="bg-[#0D1526] border border-white/15 rounded-lg px-2 py-1 text-[12px] text-[#CBD5E1] whitespace-nowrap">
-                Fallos:{' '}
-                <strong className="font-mono tabular-nums text-[#FF4D4D]">
-                  {analytics.misses}
-                </strong>
-              </span>
-              <span className="bg-[#0D1526] border border-white/15 rounded-lg px-2 py-1 text-[12px] text-[#CBD5E1] whitespace-nowrap">
-                Media Top 100:{' '}
-                <strong className="font-mono tabular-nums text-white">
-                  {formatRankingMetricValue(effectiveTop100Avg, metricDef.format)}
-                </strong>
-              </span>
+            {/* 4 Compact KPI Chips + Range Whisker Legend */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1.5">
+                <span className="bg-[#0D1526] border border-white/15 rounded-md px-2 py-0.5 text-[12px] text-[#CBD5E1] whitespace-nowrap">
+                  Prom:{' '}
+                  <strong className="font-mono tabular-nums text-white">
+                    {formatRankingMetricValue(analytics.avg10, metricDef.format)}
+                  </strong>
+                </span>
+                <span className="bg-[#0D1526] border border-white/15 rounded-md px-2 py-0.5 text-[12px] text-[#CBD5E1] whitespace-nowrap">
+                  Aciertos:{' '}
+                  <strong className="font-mono tabular-nums text-[#00F5B8]">
+                    {analytics.hits}
+                  </strong>
+                </span>
+                <span className="bg-[#0D1526] border border-white/15 rounded-md px-2 py-0.5 text-[12px] text-[#CBD5E1] whitespace-nowrap">
+                  Fallos:{' '}
+                  <strong className="font-mono tabular-nums text-[#FF4D4D]">
+                    {analytics.misses}
+                  </strong>
+                </span>
+                <span className="bg-[#0D1526] border border-white/15 rounded-md px-2 py-0.5 text-[12px] text-[#CBD5E1] whitespace-nowrap">
+                  Media Top 100:{' '}
+                  <strong className="font-mono tabular-nums text-white">
+                    {formatRankingMetricValue(effectiveTop100Avg, metricDef.format)}
+                  </strong>
+                </span>
+              </div>
+              {isRangeMode && (
+                <div
+                  className="inline-flex items-center gap-2 text-[11.5px] font-mono text-[#CBD5E1] bg-[#0D1526] border border-white/10 rounded-md px-2 py-0.5 whitespace-nowrap"
+                  aria-hidden="true"
+                >
+                  <span className="inline-flex items-center gap-1">
+                    <span className="inline-block w-2.5 h-2.5 rounded-[2px] bg-[#00F5B8]" />
+                    <span>Prom.</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1">
+                    <span className="inline-flex flex-col items-center justify-center h-3 w-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-white" />
+                      <span className="w-[1.5px] h-1.5 bg-white/80" />
+                      <span className="w-1.5 h-1.5 rounded-full bg-white/80" />
+                    </span>
+                    <span>Mín–Máx</span>
+                  </span>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Dynamic Bar Chart (filtered matches + 1 projection bar) */}
-          <div className="mt-2 pt-1">
-            <div className="relative flex gap-1.5 items-stretch">
+          {/* Dynamic Bar Chart (match mode: h-[186px] | monthly/yearly range-whisker mode: h-[252px]) */}
+          <div className="mt-2 pt-1 relative">
+            {/* Unclipped interactive hover tooltip for Temporada (monthly) & Histórico (yearly) */}
+            {isRangeMode && hoveredBar && hoveredBar.hasData && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="pointer-events-none absolute -top-2 right-0 z-40 rounded-lg border border-[#00F5B8]/50 bg-[#060C18]/95 backdrop-blur-md px-3 py-1.5 shadow-[0_10px_28px_rgba(3,7,18,0.88)] text-[12px] font-mono tabular-nums flex flex-wrap items-center gap-x-3 gap-y-0.5"
+              >
+                <span className="font-bold text-white whitespace-nowrap">
+                  {hoveredBar.fullLabel ?? hoveredBar.opponentName}
+                </span>
+                <span className="text-[#CBD5E1] whitespace-nowrap">
+                  Prom:{' '}
+                  <strong className={hoveredBar.isHit ? 'text-[#00F5B8]' : 'text-[#FF8A00]'}>
+                    {getMetricValueLabel(hoveredBar.value, metricDef)}
+                  </strong>
+                </span>
+                {hoveredBar.max !== undefined && (
+                  <span className="text-[#CBD5E1] whitespace-nowrap">
+                    Máx: <strong className="text-white">{getMetricValueLabel(hoveredBar.max, metricDef)}</strong>
+                  </span>
+                )}
+                {hoveredBar.min !== undefined && (
+                  <span className="text-[#CBD5E1] whitespace-nowrap">
+                    Mín: <strong className="text-[#E2E8F0]">{getMetricValueLabel(hoveredBar.min, metricDef)}</strong>
+                  </span>
+                )}
+                <span className="text-[#94A3B8] whitespace-nowrap">
+                  n = <strong className="text-white">{hoveredBar.matchesCount ?? 0}</strong> part.
+                </span>
+              </div>
+            )}
+
+            <div
+              className={`relative flex gap-2 items-stretch ${
+                isRangeMode ? 'h-[252px]' : 'h-[186px]'
+              }`}
+              onMouseLeave={() => setHoveredBar(null)}
+            >
               {/* Y-axis ticks + pinned threshold pill */}
               <div
-                className={`w-8 shrink-0 relative ${
-                  isScrollableChart ? 'pb-[26px]' : 'pb-5'
-                } pt-4 select-none`}
+                className={`w-10 shrink-0 relative ${
+                  isScrollableChart ? 'pb-[28px]' : 'pb-[26px]'
+                } ${isRangeMode ? 'pt-8' : 'pt-5'} select-none`}
               >
-                <div className="h-full flex flex-col justify-between text-right text-[10px] font-mono tabular-nums text-[#CBD5E1]">
+                <div className="h-full flex flex-col justify-between text-right text-[11.5px] font-mono tabular-nums text-[#CBD5E1]">
                   <span>{analytics.maxAxis}</span>
-                  <span>{analytics.midAxis}</span>
-                  <span>0</span>
+                  <span
+                    className={Math.abs(thresholdLinePct - 50) < 16 ? 'opacity-0' : 'opacity-100'}
+                  >
+                    {analytics.midAxis}
+                  </span>
+                  <span>{analytics.minAxis}</span>
                 </div>
                 <div
                   className="absolute right-[-6px] z-30 pointer-events-none"
                   style={{
-                    bottom: `calc(${isScrollableChart ? '1.625rem' : '1.25rem'} + ${
-                      (thresholdLinePct / 100) * 124
+                    bottom: `calc(${isScrollableChart ? '1.75rem' : '1.625rem'} + ${
+                      (thresholdLinePct / 100) * (isRangeMode ? 182 : 134)
                     }px)`,
                   }}
                 >
-                  <span className="block translate-y-1/2 bg-[#062E26] border border-[#00F5B8] text-[#00F5B8] text-[9.5px] font-bold font-mono tabular-nums px-1 py-0.5 rounded shadow-sm whitespace-nowrap">
+                  <span className="block translate-y-1/2 bg-[#062E26] border border-[#00F5B8] text-[#00F5B8] text-[10.5px] font-bold font-mono tabular-nums px-1.5 py-0.5 rounded shadow-sm whitespace-nowrap">
                     &gt;{analytics.threshold.toFixed(1)}
                   </span>
                 </div>
               </div>
 
-              {/* Plot area (strictly contained horizontal scroll when > 12 bars) */}
+              {/* Plot area (strictly contained horizontal scroll ONLY for Temporada/Histórico > 12 bars) */}
               <div
                 className={`flex-1 w-0 min-w-0 relative ${
-                  isScrollableChart ? 'overflow-x-auto scroll-smooth pb-1.5' : ''
+                  isScrollableChart ? 'overflow-x-auto scroll-smooth pb-1' : 'overflow-visible'
                 }`}
-                aria-label={`Gráfico de ${analytics.bars.length} partidos`}
+                aria-label={`Gráfico de ${analytics.bars.length} ${analytics.barUnitLabel}`}
               >
                 <div className={isScrollableChart ? 'inline-block min-w-full' : 'w-full'}>
-                  <div className="relative h-[142px] flex items-end gap-1 pt-5 border-b border-white/10">
-                    {/* Horizontal gridlines */}
-                    <div className="absolute inset-x-0 top-5 border-t border-white/[0.06] pointer-events-none" />
+                  <div
+                    className={`relative ${
+                      isRangeMode ? 'h-[214px] pt-8' : 'h-[154px] pt-5'
+                    } border-b border-white/15`}
+                  >
+                    {/* Inner coordinate canvas below top headroom */}
                     <div
-                      className="absolute inset-x-0 border-t border-white/[0.06] pointer-events-none"
-                      style={{ bottom: '50%' }}
-                    />
-
-                    {/* Dashed Mint Threshold Line */}
-                    <div
-                      className="absolute inset-x-0 z-20 border-t border-dashed border-[#00F5B8]/85 pointer-events-none"
-                      style={{ bottom: `${thresholdLinePct}%` }}
-                    />
-
-                    {/* Filtered Match Bars */}
-                    {analytics.bars.map((bar, idx) => {
-                      const barHeightPct = Math.max(
-                        8,
-                        Math.min(100, (Math.abs(bar.value) / analytics.maxAxis) * 100)
-                      );
-                      return (
-                        <div
-                          key={`${bar.matchId}-${idx}`}
-                          className={`${
-                            isScrollableChart ? 'min-w-[28px] w-[32px] shrink-0' : 'flex-1 min-w-0'
-                          } h-full flex flex-col items-center justify-end relative group`}
-                          title={`${bar.date} vs ${bar.opponentName} (${bar.surface}): ${bar.value}`}
-                        >
-                          <span className="relative z-30 text-[10px] font-bold font-mono tabular-nums text-white bg-[#0B1120]/85 px-0.5 rounded leading-tight mb-0.5">
-                            {getMetricValueLabel(bar.value, metricDef)}
-                          </span>
-                          <div
-                            className="relative z-10 w-full max-w-[28px] rounded-t-[4px] transition-all duration-200 group-hover:brightness-110"
-                            style={{
-                              height: `${barHeightPct}%`,
-                              background: bar.isHit
-                                ? 'linear-gradient(180deg, #CBFF00 0%, #00F5B8 50%, #008BFF 100%)'
-                                : 'linear-gradient(180deg, #FF8A00 0%, #FF3B30 100%)',
-                            }}
-                          />
-                        </div>
-                      );
-                    })}
-
-                    {/* Projection Bar */}
-                    <div
-                      className={`${
-                        isScrollableChart ? 'w-[36px] shrink-0' : 'flex-1 min-w-0'
-                      } h-full flex flex-col items-center justify-end relative`}
-                      title={`Proyección ponderada (U5×0.6 + Base×0.4): ${analytics.projectionValue}`}
+                      className={`relative w-full h-full ${
+                        isScrollableChart
+                          ? `flex items-end ${chartGapClass}`
+                          : `grid items-end ${chartGapClass}`
+                      }`}
+                      style={chartTrackGridStyle}
                     >
-                      <div className="relative z-30 flex flex-col items-center mb-0.5 leading-tight bg-[#0B1120]/90 px-0.5 rounded">
-                        <span className="text-[8px] font-bold text-[#00F5B8] tracking-wider uppercase">
-                          PROY.
-                        </span>
-                        <span className="text-[10px] font-bold font-mono tabular-nums text-[#00F5B8]">
-                          {analytics.projectionValue.toFixed(1)}
-                        </span>
-                      </div>
+                      {/* Horizontal gridlines */}
+                      <div className="absolute inset-x-0 top-0 border-t border-white/[0.08] pointer-events-none" />
                       <div
-                        className="relative z-10 w-full max-w-[28px] rounded-t-[4px]"
-                        style={{
-                          height: `${Math.max(
-                            10,
-                            Math.min(
-                              100,
-                              (Math.abs(analytics.projectionValue) / analytics.maxAxis) * 100
-                            )
-                          )}%`,
-                          backgroundColor: 'rgba(0, 245, 184, 0.12)',
-                          border: '2px dashed #00F5B8',
-                          borderBottom: 'none',
-                        }}
+                        className="absolute inset-x-0 border-t border-white/[0.06] pointer-events-none"
+                        style={{ bottom: '50%' }}
                       />
+
+                      {/* Dashed Mint Threshold Line */}
+                      <div
+                        className="absolute inset-x-0 z-20 border-t border-dashed border-[#00F5B8]/85 pointer-events-none"
+                        style={{ bottom: `${thresholdLinePct}%` }}
+                      />
+
+                      {/* Match / Monthly / Yearly Bars */}
+                      {analytics.bars.map((bar, idx) => {
+                        const colWidthCls = isScrollableChart
+                          ? isRangeMode
+                            ? 'min-w-[44px] w-[48px] shrink-0'
+                            : 'min-w-[32px] w-[36px] shrink-0'
+                          : 'w-full min-w-0';
+
+                        // Empty month placeholder in Temporada (no matches played yet in that month)
+                        if (isRangeMode && bar.hasData === false) {
+                          return (
+                            <div
+                              key={`${bar.matchId}-${idx}`}
+                              className={`${colWidthCls} h-full flex flex-col items-center justify-end relative group`}
+                              title={`${bar.fullLabel}: Sin partidos registrados`}
+                              onMouseEnter={() => setHoveredBar(null)}
+                            >
+                              <span className="text-[11px] font-mono text-slate-500 mb-1.5 select-none">
+                                —
+                              </span>
+                              <div className="w-6 h-[2px] rounded-full bg-white/15" />
+                            </div>
+                          );
+                        }
+
+                        // Redesigned clean range-whisker column for Temporada (monthly) & Histórico (yearly)
+                        if (isRangeMode) {
+                          const avgPct = Math.max(3, valueToPct(bar.value));
+                          const minPct = valueToPct(bar.min ?? bar.value);
+                          const maxPct = valueToPct(bar.max ?? bar.value);
+                          const whiskerHeightPct = Math.max(0, maxPct - minPct);
+                          const isHovered = hoveredBar?.matchId === bar.matchId;
+                          const hasDistinctRange =
+                            bar.min !== undefined &&
+                            bar.max !== undefined &&
+                            Math.abs(bar.max - bar.min) > 0.01;
+                          const showMinLabel = hasDistinctRange && whiskerHeightPct >= 14;
+                          const showAvgInside =
+                            analytics.bars.length <= 10 ? avgPct >= 26 : isHovered;
+                          const minInsideBottom = minPct < 14;
+                          const tooltipText = `${bar.fullLabel} · Promedio: ${getMetricValueLabel(
+                            bar.value,
+                            metricDef
+                          )} · Máx: ${getMetricValueLabel(
+                            bar.max ?? bar.value,
+                            metricDef
+                          )} · Mín: ${getMetricValueLabel(
+                            bar.min ?? bar.value,
+                            metricDef
+                          )} · Partidos jugados: ${bar.matchesCount ?? 0}`;
+
+                          return (
+                            <div
+                              key={`${bar.matchId}-${idx}`}
+                              className={`${colWidthCls} h-full relative group cursor-pointer focus:outline-none`}
+                              title={tooltipText}
+                              tabIndex={0}
+                              onMouseEnter={() => setHoveredBar(bar)}
+                              onFocus={() => setHoveredBar(bar)}
+                              onBlur={() => setHoveredBar(null)}
+                              onMouseLeave={() => setHoveredBar(null)}
+                            >
+                              {/* Hover spotlight rail */}
+                              <div
+                                className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[92%] rounded-md transition-opacity duration-150 ${
+                                  isHovered ? 'bg-white/[0.06] opacity-100' : 'opacity-0'
+                                }`}
+                              />
+
+                              {/* Solid Translucent Average Bar with crisp bright crest */}
+                              <div
+                                className={`absolute bottom-0 left-1/2 -translate-x-1/2 z-10 w-8 max-w-[82%] rounded-t-[5px] border-t-2 transition-all duration-200 ${
+                                  bar.isHit ? 'border-[#E6FF99]' : 'border-[#FED7AA]'
+                                } ${isHovered ? 'brightness-120 ring-1 ring-white/40' : ''}`}
+                                style={{
+                                  height: `${Math.max(4, avgPct)}%`,
+                                  background: bar.isHit
+                                    ? 'linear-gradient(180deg, rgba(203,255,0,0.72) 0%, rgba(0,245,184,0.62) 55%, rgba(0,139,255,0.45) 100%)'
+                                    : 'linear-gradient(180deg, rgba(255,138,0,0.72) 0%, rgba(255,59,48,0.52) 100%)',
+                                }}
+                              />
+
+                              {/* Sleek Range Whisker (Mín – Máx) with circular end nodes */}
+                              {hasDistinctRange && (
+                                <div
+                                  className="absolute left-1/2 -translate-x-1/2 z-20 pointer-events-none"
+                                  style={{
+                                    bottom: `${minPct}%`,
+                                    height: `${Math.max(2, whiskerHeightPct)}%`,
+                                  }}
+                                >
+                                  {/* Vertical stem */}
+                                  <div className="absolute left-1/2 -translate-x-1/2 inset-y-0 w-[2px] bg-white/90 shadow-[0_0_6px_rgba(6,9,18,0.95)]" />
+                                  {/* Max top circular node */}
+                                  <div className="absolute left-1/2 -translate-x-1/2 -top-[4px] w-2 h-2 rounded-full bg-white border-[1.5px] border-[#070D19] shadow-[0_0_6px_rgba(255,255,255,0.65)]" />
+                                  {/* Min bottom circular node */}
+                                  <div className="absolute left-1/2 -translate-x-1/2 -bottom-[4px] w-2 h-2 rounded-full bg-[#CBD5E1] border-[1.5px] border-[#070D19] shadow-[0_0_4px_rgba(6,9,18,0.9)]" />
+
+                                  {/* Máx value pill cleanly ABOVE top node */}
+                                  <span
+                                    className={`absolute left-1/2 -translate-x-1/2 -top-[21px] text-[10.5px] leading-none font-mono tabular-nums font-bold px-1 py-[2px] rounded whitespace-nowrap shadow-sm border ${
+                                      isHovered
+                                        ? 'bg-white text-[#060912] border-white'
+                                        : 'bg-[#070D19]/92 text-white border-white/15'
+                                    }`}
+                                  >
+                                    {getMetricValueLabel(bar.max!, metricDef)}
+                                  </span>
+
+                                  {/* Mín value pill cleanly below node (or inside bottom base if near 0) */}
+                                  {showMinLabel && (
+                                    <span
+                                      className={`absolute left-1/2 -translate-x-1/2 ${
+                                        minInsideBottom ? 'bottom-[7px]' : '-bottom-[19px]'
+                                      } text-[10px] leading-none font-mono tabular-nums font-semibold px-1 py-[1.5px] rounded whitespace-nowrap transition-opacity duration-150 ${
+                                        isHovered
+                                          ? 'bg-[#070D19] text-[#E2E8F0] border border-white/30 opacity-100'
+                                          : 'bg-[#070D19]/88 text-[#CBD5E1] border border-white/10 opacity-95'
+                                      }`}
+                                    >
+                                      {getMetricValueLabel(bar.min!, metricDef)}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* Average value badge positioned cleanly at the bar crest without crowding Máx/Mín */}
+                              {showAvgInside && (
+                                <span
+                                  className="absolute left-1/2 -translate-x-1/2 z-30 pointer-events-none text-[10.5px] leading-none font-mono tabular-nums font-extrabold text-[#060912] bg-white px-1.5 py-[2px] rounded shadow-[0_2px_6px_rgba(0,0,0,0.55)] whitespace-nowrap"
+                                  style={{
+                                    bottom: `${Math.max(
+                                      minInsideBottom ? 24 : 10,
+                                      Math.min(82, avgPct - 9)
+                                    )}%`,
+                                  }}
+                                >
+                                  {metricDef.format === 'num1'
+                                    ? bar.value.toFixed(1)
+                                    : getMetricValueLabel(bar.value, metricDef)}
+                                </span>
+                              )}
+
+                              {/* Single-value label when min === max (e.g. 1 match in month) */}
+                              {!hasDistinctRange && (
+                                <span
+                                  className="absolute left-1/2 -translate-x-1/2 z-30 pointer-events-none text-[10.5px] leading-none font-mono tabular-nums font-bold text-white bg-[#070D19]/92 border border-white/15 px-1 py-[2px] rounded whitespace-nowrap"
+                                  style={{ bottom: `calc(${Math.max(4, avgPct)}% + 6px)` }}
+                                >
+                                  {getMetricValueLabel(bar.value, metricDef)}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        }
+
+                        // Classic single-match bar (U5, U10, U15, U20)
+                        const barHeightPct = Math.max(
+                          8,
+                          Math.min(100, valueToPct(Math.abs(bar.value)))
+                        );
+                        return (
+                          <div
+                            key={`${bar.matchId}-${idx}`}
+                            className={`${colWidthCls} h-full flex flex-col items-center justify-end relative group`}
+                            title={`${bar.date} vs ${bar.opponentName} (${bar.surface}): ${bar.value}`}
+                          >
+                            <span
+                              className={`relative z-30 font-bold font-mono tabular-nums text-white rounded leading-tight mb-0.5 whitespace-nowrap ${
+                                !isRangeMode && analytics.bars.length >= 11
+                                  ? 'text-[9.5px] tracking-tighter px-0 py-0 bg-transparent'
+                                  : 'text-[11.5px] px-1 py-[1px] bg-[#0B1120]/90'
+                              }`}
+                            >
+                              {getMetricValueLabel(bar.value, metricDef)}
+                            </span>
+                            <div
+                              className={`relative z-10 ${matchBarWidthClass} rounded-t-[5px] transition-all duration-200 group-hover:brightness-110`}
+                              style={{
+                                height: `${barHeightPct}%`,
+                                background: bar.isHit
+                                  ? 'linear-gradient(180deg, #CBFF00 0%, #00F5B8 50%, #008BFF 100%)'
+                                  : 'linear-gradient(180deg, #FF8A00 0%, #FF3B30 100%)',
+                              }}
+                            />
+                          </div>
+                        );
+                      })}
+
+                      {/* Projection Bar */}
+                      <div
+                        className={`${
+                          isScrollableChart ? 'w-[44px] shrink-0' : 'w-full min-w-0'
+                        } h-full flex flex-col items-center justify-end relative`}
+                        title={`Proyección ponderada (${periodLabel.short}×0.6 + Base×0.4): ${analytics.projectionValue}`}
+                      >
+                        <div
+                          className={`relative z-30 flex flex-col items-center mb-1 gap-[1px] leading-[1.05] bg-[#0B1120]/95 rounded border border-[#00F5B8]/30 ${
+                            isDenseMatchMode ? 'px-0.5 py-[1px]' : 'px-1 py-[2px]'
+                          }`}
+                        >
+                          <span
+                            className={`font-bold text-[#00F5B8] uppercase ${
+                              isDenseMatchMode ? 'text-[7.5px] tracking-normal' : 'text-[9px] tracking-wider'
+                            }`}
+                          >
+                            PROY.
+                          </span>
+                          <span
+                            className={`font-bold font-mono tabular-nums text-[#00F5B8] ${
+                              isDenseMatchMode ? 'text-[9.5px]' : 'text-[11px]'
+                            }`}
+                          >
+                            {analytics.projectionValue.toFixed(1)}
+                          </span>
+                        </div>
+                        <div
+                          className={`relative z-10 ${
+                            isRangeMode ? 'w-8 max-w-[82%]' : matchBarWidthClass
+                          } rounded-t-[5px]`}
+                          style={{
+                            height: `${Math.max(
+                              10,
+                              Math.min(100, valueToPct(Math.abs(analytics.projectionValue)))
+                            )}%`,
+                            backgroundColor: 'rgba(0, 245, 184, 0.14)',
+                            border: '2px dashed #00F5B8',
+                            borderBottom: 'none',
+                          }}
+                        />
+                      </div>
                     </div>
                   </div>
 
-                  {/* X-axis opponent surnames */}
-                  <div className="flex gap-1 mt-1.5">
-                    {analytics.bars.map((bar, idx) => (
-                      <div
-                        key={`lbl-${bar.matchId}-${idx}`}
-                        className={`${
-                          isScrollableChart ? 'min-w-[28px] w-[32px] shrink-0' : 'flex-1 min-w-0'
-                        } text-center text-[8.5px] text-[#CBD5E1] truncate`}
-                        title={`${bar.date} · ${bar.opponentName}`}
-                      >
-                        {bar.opponentShort}
-                      </div>
-                    ))}
+                  {/* X-axis labels (readable 12px year YYYY / month Ene–Dic / adaptive opponent surname) */}
+                  <div
+                    className={`${
+                      isScrollableChart
+                        ? `flex ${chartGapClass}`
+                        : `grid ${chartGapClass}`
+                    } mt-2`}
+                    style={chartTrackGridStyle}
+                  >
+                    {analytics.bars.map((bar, idx) => {
+                      const colWidthCls = isScrollableChart
+                        ? isRangeMode
+                          ? 'min-w-[44px] w-[48px] shrink-0'
+                          : 'min-w-[32px] w-[36px] shrink-0'
+                        : 'w-full min-w-0';
+                      const isHovered = hoveredBar?.matchId === bar.matchId;
+                      return (
+                        <div
+                          key={`lbl-${bar.matchId}-${idx}`}
+                          className={`${colWidthCls} text-center ${
+                            isRangeMode
+                              ? 'text-[12px] font-mono font-semibold tabular-nums tracking-tight truncate'
+                              : isDenseMatchMode
+                              ? 'text-[8.5px] font-medium tracking-tighter whitespace-nowrap overflow-hidden'
+                              : 'text-[10.5px] font-medium truncate'
+                          } ${
+                            bar.hasData === false
+                              ? 'text-slate-500'
+                              : isHovered
+                              ? 'text-[#00F5B8]'
+                              : 'text-[#E2E8F0]'
+                          }`}
+                          title={
+                            isRangeMode
+                              ? `${bar.fullLabel}${
+                                  bar.hasData ? ` · ${bar.matchesCount ?? 0} part.` : ' · Sin partidos'
+                                }`
+                              : `${bar.date} · ${bar.opponentName}`
+                          }
+                        >
+                          {isRangeMode
+                            ? bar.opponentShort
+                            : getCompactMatchLabel(bar.opponentShort, isDenseMatchMode)}
+                        </div>
+                      );
+                    })}
                     <div
                       className={`${
-                        isScrollableChart ? 'w-[36px] shrink-0' : 'flex-1 min-w-0'
-                      } text-center text-[8.5px] text-[#00F5B8] font-semibold`}
+                        isScrollableChart ? 'w-[44px] shrink-0' : 'w-full min-w-0'
+                      } text-center ${
+                        isDenseMatchMode ? 'text-[9px] tracking-tight' : 'text-[11.5px]'
+                      } text-[#00F5B8] font-bold font-mono whitespace-nowrap overflow-hidden`}
                     >
-                      Proy.
+                      {isDenseMatchMode ? 'Proy' : 'Proy.'}
                     </div>
                   </div>
                 </div>
@@ -543,58 +910,82 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                 </div>
               ))}
             </div>
-            <span className="text-[11.5px] text-[#CBD5E1] tabular-nums">
-              Base: {row.allMatches.length} part.
-            </span>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[12px] text-[#CBD5E1] font-mono tabular-nums">
+              {analytics.chartMode === 'monthly' && (
+                <span className="text-[#94A3B8]">
+                  Totales 2026 verificados (Ene–Nov) · desglose mensual est.
+                </span>
+              )}
+              <span className="text-white font-semibold">
+                Base: {analytics.totalMatchesInPeriod} part.
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* RIGHT CARD (50%): ADN DEL JUGADOR (Option 3 High-Legibility) */}
+        {/* RIGHT CARD (50%): ADN DEL JUGADOR / JUGADORA (Tight Trait Pills + Technical Strip) */}
         <div
-          className="bg-[#0B1120] border border-white/15 rounded-2xl p-4 lg:p-5 flex flex-col justify-between gap-3.5 min-w-0"
+          className="bg-[#0B1120] border border-white/15 rounded-xl p-3.5 flex flex-col justify-between gap-3 min-w-0"
           data-panel="adn-jugador"
         >
           {/* Header */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Activity className="w-5 h-5 text-[#00F5B8] shrink-0" aria-hidden="true" />
-              <h3 className="text-[18px] font-bold text-white tracking-tight leading-tight">
-                ADN del Jugador
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Activity className="w-4.5 h-4.5 text-[#00F5B8] shrink-0" aria-hidden="true" />
+              <h3 className="text-[16px] font-bold text-white tracking-tight leading-tight">
+                {row.player.tour === 'WTA' ? 'ADN de la Jugadora' : 'ADN del Jugador'}
               </h3>
+              <InfoTooltip
+                title={UI_CONCEPT_GLOSSARY.adnJugador.title}
+                description={UI_CONCEPT_GLOSSARY.adnJugador.description}
+                formulaOrRule={UI_CONCEPT_GLOSSARY.adnJugador.formulaOrRule}
+                marketsOrInsight={UI_CONCEPT_GLOSSARY.adnJugador.marketsOrInsight}
+                iconClassName="w-3.5 h-3.5"
+              />
             </div>
             <span
-              className="bg-[#008BFF] text-white text-[13px] font-bold px-3 py-1 rounded-full whitespace-nowrap shrink-0 shadow-[0_2px_10px_rgba(0,139,255,0.4)]"
+              className="bg-[#008BFF] text-white text-[12.5px] font-bold px-3 py-0.5 rounded-full whitespace-nowrap shrink-0 shadow-[0_2px_10px_rgba(0,139,255,0.4)]"
               title={row.dna.styleTag}
             >
               {archetypeShort}
             </span>
           </div>
 
-          {/* 2-Column Strength / Weakness Pills */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 items-start min-w-0">
+          {/* Tight 2-Column Strength / Weakness Pills (no giant empty gap between label & score) */}
+          <div className="flex flex-wrap items-start gap-x-5 gap-y-3 min-w-0">
             {/* PUNTOS FUERTES */}
-            <div className="space-y-2.5 min-w-0">
-              <div className="flex items-center gap-1.5 text-[13px] font-extrabold tracking-wide uppercase text-[#00F5B8]">
+            <div className="space-y-2 min-w-[210px] flex-1 max-w-[272px]">
+              <div className="flex items-center gap-1.5 text-[12px] font-extrabold tracking-wide uppercase text-[#00F5B8]">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Puntos Fuertes</span>
               </div>
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 {strongTraits.map((trait, sIdx) => {
                   const style = getTraitStyle(trait.value, false, sIdx);
                   const Icon = trait.icon;
+                  const traitGlossary = DNA_TRAIT_GLOSSARY[trait.id];
                   return (
                     <div
                       key={trait.id}
-                      className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl min-w-0 ${style.container}`}
+                      className={`w-full max-w-[254px] flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg min-w-0 ${style.container}`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <Icon className={`w-4 h-4 shrink-0 ${style.icon}`} aria-hidden="true" />
-                        <span className="text-[14px] font-semibold text-white leading-snug whitespace-nowrap">
+                        <span className="text-[13px] font-semibold text-white leading-tight truncate">
                           {trait.label}
                         </span>
+                        {traitGlossary && (
+                          <InfoTooltip
+                            title={traitGlossary.title}
+                            description={traitGlossary.description}
+                            formulaOrRule={traitGlossary.formulaOrRule}
+                            marketsOrInsight={traitGlossary.marketsOrInsight}
+                            iconClassName="w-3.5 h-3.5"
+                          />
+                        )}
                       </div>
                       <span
-                        className={`text-[14px] font-extrabold px-2 py-0.5 rounded-lg tabular-nums leading-tight shrink-0 ${style.badge}`}
+                        className={`text-[13px] font-extrabold px-2 py-0.5 rounded-md tabular-nums leading-none shrink-0 ${style.badge}`}
                       >
                         {trait.value}
                       </span>
@@ -605,28 +996,38 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
             </div>
 
             {/* PUNTOS DÉBILES */}
-            <div className="space-y-2.5 min-w-0">
-              <div className="flex items-center gap-1.5 text-[13px] font-extrabold tracking-wide uppercase text-[#FF8A00]">
+            <div className="space-y-2 min-w-[210px] flex-1 max-w-[272px]">
+              <div className="flex items-center gap-1.5 text-[12px] font-extrabold tracking-wide uppercase text-[#FF8A00]">
                 <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Puntos Débiles</span>
               </div>
-              <div className="space-y-2.5">
+              <div className="space-y-2">
                 {weakTraits.map((trait) => {
                   const style = getTraitStyle(trait.value, true, 0);
                   const Icon = trait.icon;
+                  const traitGlossary = DNA_TRAIT_GLOSSARY[trait.id];
                   return (
                     <div
                       key={trait.id}
-                      className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl min-w-0 ${style.container}`}
+                      className={`w-full max-w-[254px] flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg min-w-0 ${style.container}`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-1.5 min-w-0">
                         <Icon className={`w-4 h-4 shrink-0 ${style.icon}`} aria-hidden="true" />
-                        <span className="text-[14px] font-semibold text-white leading-snug whitespace-nowrap">
+                        <span className="text-[13px] font-semibold text-white leading-tight truncate">
                           {trait.label}
                         </span>
+                        {traitGlossary && (
+                          <InfoTooltip
+                            title={traitGlossary.title}
+                            description={traitGlossary.description}
+                            formulaOrRule={traitGlossary.formulaOrRule}
+                            marketsOrInsight={traitGlossary.marketsOrInsight}
+                            iconClassName="w-3.5 h-3.5"
+                          />
+                        )}
                       </div>
                       <span
-                        className={`text-[14px] font-extrabold px-2 py-0.5 rounded-lg tabular-nums leading-tight shrink-0 ${style.badge}`}
+                        className={`text-[13px] font-extrabold px-2 py-0.5 rounded-md tabular-nums leading-none shrink-0 ${style.badge}`}
                       >
                         {trait.value}
                       </span>
@@ -637,12 +1038,39 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
             </div>
           </div>
 
-          {/* Bottom 1-line Betting Takeaway Box */}
-          <div className="bg-[#0F172A]/85 border border-white/15 rounded-xl px-3.5 py-2.5 flex items-center gap-2.5">
-            <Lightbulb className="w-4 h-4 text-[#38BDF8] shrink-0" aria-hidden="true" />
-            <p className="text-[13.5px] font-medium text-[#F1F5F9] leading-snug">
-              {takeawayCopy}
-            </p>
+          {/* Technical Profile Summary Strip (Hold / Break / 1st Serve In) */}
+          <div className="mt-auto space-y-2 pt-2">
+            <div className="text-[11.5px] font-semibold uppercase tracking-wide text-[#94A3B8]">
+              Perfil técnico
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-lg bg-[#070D19] border border-white/10 px-3 py-2.5 text-center">
+                <div className="text-[11.5px] font-medium text-[#94A3B8]">Hold %</div>
+                <div className="text-[15px] font-extrabold font-mono tabular-nums text-[#00F5B8]">
+                  {holdPct.toFixed(1)}%
+                </div>
+              </div>
+              <div className="rounded-lg bg-[#070D19] border border-white/10 px-3 py-2.5 text-center">
+                <div className="text-[11.5px] font-medium text-[#94A3B8]">Break %</div>
+                <div className="text-[15px] font-extrabold font-mono tabular-nums text-[#38BDF8]">
+                  {breakPct.toFixed(1)}%
+                </div>
+              </div>
+              <div className="rounded-lg bg-[#070D19] border border-white/10 px-3 py-2.5 text-center">
+                <div className="text-[11.5px] font-medium text-[#94A3B8]">1° Saque</div>
+                <div className="text-[15px] font-extrabold font-mono tabular-nums text-white">
+                  {row.dna.firstServeInPct.toFixed(1)}%
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom 1-line Betting Takeaway Box */}
+            <div className="bg-[#0F172A]/85 border border-white/15 rounded-lg px-3 py-2.5 flex items-center gap-2">
+              <Lightbulb className="w-4 h-4 text-[#38BDF8] shrink-0" aria-hidden="true" />
+              <p className="text-[13px] font-medium text-[#F1F5F9] leading-snug">
+                {takeawayCopy}
+              </p>
+            </div>
           </div>
         </div>
       </div>
@@ -651,19 +1079,46 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
           ROW 2 (FULL WIDTH): OPTION H — 7-DAY CHRONOLOGICAL TELEMETRY
          ============================================================ */}
       <section
-        className="w-full bg-[#0B1120] border border-white/10 rounded-2xl p-5"
+        className="w-full bg-[#0B1120] border border-white/10 rounded-xl p-3"
         data-panel="carga-fisica-option-h"
       >
         {/* Header Row */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <HeartPulse className="w-5 h-5 text-[#FF4D4D] shrink-0" aria-hidden="true" />
-            <h3 className="text-[14.5px] lg:text-[15px] font-extrabold text-white tracking-tight uppercase leading-tight">
-              Carga Física &amp; Telemetría de Fatiga · Opción H (Cronología 7 Días con Curva de Carga)
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-white/10">
+          <div className="flex items-center gap-2 min-w-0">
+            <HeartPulse className="w-4 h-4 text-[#FF4D4D] shrink-0" aria-hidden="true" />
+            <h3 className="text-[13px] lg:text-[13.5px] font-extrabold text-white tracking-tight uppercase leading-tight">
+              Carga Física &amp; Telemetría de Fatiga · Opción H (Cronología 7 Días)
             </h3>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <div
+              role="group"
+              aria-label="Tipo de partidos en línea cronológica"
+              className="inline-flex items-center bg-[#070D19] border border-white/15 rounded-lg p-0.5 gap-0.5"
+            >
+              {TELEMETRY_SCOPE_OPTIONS.map((opt) => {
+                const active = activeTelemetryScope === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleTelemetryScopeChange(opt.key);
+                    }}
+                    className={`text-[12px] font-bold px-2.5 py-1 rounded-md transition whitespace-nowrap cursor-pointer ${
+                      active
+                        ? `${opt.activeClass} shadow-sm`
+                        : 'text-[#CBD5E1] hover:text-white hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
             <span
               className={`text-[13px] font-bold px-3 py-1 rounded-full whitespace-nowrap tabular-nums ${statusPillCls}`}
             >
@@ -679,13 +1134,13 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
         </div>
 
         {/* 3-Column Internal Grid (21fr / 52fr / 27fr) */}
-        <div className="grid grid-cols-1 xl:grid-cols-[21fr_52fr_27fr] gap-4 mt-4 items-stretch">
+        <div className="grid grid-cols-1 xl:grid-cols-[21fr_52fr_27fr] gap-3 mt-3 items-stretch">
           {/* A) LEFT COLUMN (21%): LOAD GAUGE & CORE METRICS */}
-          <div className="bg-[#070D19] border border-white/10 rounded-xl p-4 flex flex-col items-center justify-between gap-4 min-w-0">
-            <div className="relative w-[156px] h-[132px] flex items-center justify-center mt-1">
+          <div className="bg-[#070D19] border border-white/10 rounded-lg p-3 flex flex-col items-center justify-between gap-2.5 min-w-0">
+            <div className="relative w-[132px] h-[112px] flex items-center justify-center">
               <svg
                 viewBox="0 0 140 124"
-                className="w-[156px] h-[132px]"
+                className="w-[132px] h-[112px]"
                 role="img"
                 aria-label={`Carga física ${telemetry.fatigueScore}% ${telemetry.tierLabel}`}
               >
@@ -715,25 +1170,25 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                 />
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center pb-1 pointer-events-none">
-                <span className="text-[28px] font-extrabold text-white tabular-nums leading-none">
+                <span className="text-[24px] font-extrabold text-white tabular-nums leading-none">
                   {telemetry.fatigueScore}%
                 </span>
                 <span
-                  className="text-[11.5px] font-bold mt-1.5 leading-none whitespace-nowrap"
+                  className="text-[11px] font-bold mt-1 leading-none whitespace-nowrap"
                   style={{ color: gaugeColor }}
                 >
                   {telemetry.tierLabel}
                 </span>
               </div>
-              <span className="absolute bottom-0.5 left-2 text-[11px] font-medium text-[#CBD5E1] tabular-nums">
+              <span className="absolute bottom-0 left-1.5 text-[10px] font-medium text-[#CBD5E1] tabular-nums">
                 0%
               </span>
-              <span className="absolute bottom-0.5 right-1 text-[11px] font-medium text-[#CBD5E1] tabular-nums">
+              <span className="absolute bottom-0 right-1 text-[10px] font-medium text-[#CBD5E1] tabular-nums">
                 100%
               </span>
             </div>
 
-            <div className="w-full space-y-2 pt-3 border-t border-white/10 text-[12.5px]">
+            <div className="w-full space-y-1.5 pt-2.5 border-t border-white/10 text-[12.5px]">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#CBD5E1]">En cancha (14d):</span>
                 <span className="font-bold text-white tabular-nums whitespace-nowrap">
@@ -776,24 +1231,19 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
           </div>
 
           {/* B) CENTER COLUMN (52%): 7-DAY CHRONOLOGICAL TIMELINE + CUMULATIVE CURVE */}
-          <div className="bg-[#070D19] border border-white/10 rounded-xl p-4 flex flex-col justify-between min-w-0">
+          <div className="bg-[#070D19] border border-white/10 rounded-lg p-3 flex flex-col justify-between min-w-0">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2 min-w-0">
-                  <h4 className="text-[13px] font-bold text-white leading-tight">
-                    Línea Cronológica de 7 Días con Curva de Carga Acumulada
-                  </h4>
-                  <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-[#A855F7]/15 border border-[#A855F7]/45 text-[#E9D5FF] whitespace-nowrap">
-                    Oficiales + Exhibiciones
-                  </span>
-                </div>
-                <span className="text-[11.5px] font-semibold text-[#CBD5E1] tabular-nums whitespace-nowrap">
+                <h4 className="text-[13.5px] font-bold text-white leading-tight">
+                  Línea Cronológica de 7 Días con Curva de Carga Acumulada
+                </h4>
+                <span className="text-[12px] font-semibold text-[#CBD5E1] tabular-nums whitespace-nowrap">
                   {telemetry.windowRangeLabel}
                 </span>
               </div>
 
               {/* 7-Day Column Headers */}
-              <div className="grid grid-cols-7 gap-1.5 mt-3">
+              <div className="grid grid-cols-7 gap-1 mt-2">
                 {telemetry.timelineDays.map((slot) => (
                   <div key={`hdr-${slot.date}`} className="text-center min-w-0">
                     <div
@@ -803,7 +1253,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                     >
                       {slot.isToday ? 'Hoy' : slot.dayLabel}
                     </div>
-                    <div className="text-[10.5px] text-[#CBD5E1] tabular-nums">
+                    <div className="text-[11px] text-[#CBD5E1] tabular-nums">
                       {formatShortDayDate(slot.date)}
                     </div>
                   </div>
@@ -811,7 +1261,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
               </div>
 
               {/* Upper SVG Cumulative Stress Curve + Subtle Reference Lines + Crisp HTML Nodes */}
-              <div className="relative h-[110px] w-full mt-2 rounded-lg bg-[#0B1120]/50 border border-white/[0.06] overflow-hidden">
+              <div className="relative h-[92px] w-full mt-1.5 rounded-lg bg-[#0B1120]/50 border border-white/[0.06] overflow-hidden">
                 <div className="pointer-events-none absolute inset-x-0 top-[25%] border-t border-dashed border-white/[0.07]" />
                 <div className="pointer-events-none absolute inset-x-0 top-[50%] border-t border-dashed border-white/[0.07]" />
                 <div className="pointer-events-none absolute inset-x-0 top-[75%] border-t border-dashed border-white/[0.07]" />
@@ -821,7 +1271,15 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0B1120]/90 border border-[#00F5B8]/35 px-3 py-1 text-[12px] font-semibold text-[#E2E8F0] shadow-sm">
                       <span className="w-2 h-2 rounded-full bg-[#00F5B8]" aria-hidden="true" />
                       {peakLoad7d === 0
-                        ? 'Sin partidos oficiales ni de exhibición en los últimos 7 días · Carga acumulada 0%'
+                        ? activeTelemetryScope === 'OFFICIAL'
+                          ? 'Sin partidos oficiales en los últimos 7 días · Carga acumulada 0%'
+                          : activeTelemetryScope === 'EXHIBITION'
+                          ? 'Sin partidos de exhibición en los últimos 7 días · Carga acumulada 0%'
+                          : 'Sin partidos oficiales ni de exhibición en los últimos 7 días · Carga acumulada 0%'
+                        : activeTelemetryScope === 'OFFICIAL'
+                        ? 'Sin partidos oficiales en los últimos 7 días · Descenso de carga previa'
+                        : activeTelemetryScope === 'EXHIBITION'
+                        ? 'Sin exhibiciones en los últimos 7 días · Descenso de carga previa'
                         : 'Sin partidos en los últimos 7 días · Descenso de carga previa'}
                     </span>
                   </div>
@@ -945,7 +1403,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                             </span>
                           </div>
                         )}
-                        <div className="text-[12px] font-bold text-white truncate">
+                        <div className="text-[10.5px] font-bold text-white leading-tight whitespace-nowrap tracking-tight">
                           vs {slot.opponentShort}
                         </div>
                         <div className="text-[11px] font-semibold text-[#E2E8F0] tabular-nums leading-tight">
@@ -967,34 +1425,43 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
             {/* Bottom Totals Bar */}
             <div className="mt-3 pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
               <div
-                className={`inline-flex items-center gap-2 text-[12px] font-semibold px-3 py-1.5 rounded-lg ${alertBoxCls}`}
+                className={`inline-flex items-center gap-2 text-[12.5px] font-semibold px-3 py-1.5 rounded-lg ${alertBoxCls}`}
               >
                 <AlertCircle className={`w-4 h-4 shrink-0 ${alertIconColor}`} aria-hidden="true" />
                 <span>{telemetry.alert.text}</span>
               </div>
-              <span className="text-[12.5px] font-bold text-white tabular-nums whitespace-nowrap">
+              <span className="text-[13px] font-bold text-white tabular-nums whitespace-nowrap">
                 {telemetry.totalSummaryLabel}
               </span>
             </div>
           </div>
 
           {/* C) RIGHT COLUMN (27%): SET DECAY & DUAL CTA */}
-          <div className="bg-[#070D19] border border-white/10 rounded-xl p-4 flex flex-col justify-between min-w-0">
+          <div className="bg-[#070D19] border border-white/10 rounded-lg p-3 flex flex-col justify-between min-w-0">
             <div>
-              <h4 className="text-[12.5px] font-extrabold text-white uppercase tracking-tight mb-2.5 whitespace-nowrap">
-                Set Decay (Por Set)
-              </h4>
+              <div className="flex items-center gap-1.5 mb-2">
+                <h4 className="text-[12.5px] font-extrabold text-white uppercase tracking-tight whitespace-nowrap">
+                  Set Decay (Por Set)
+                </h4>
+                <InfoTooltip
+                  title={UI_CONCEPT_GLOSSARY.setDecay.title}
+                  description={UI_CONCEPT_GLOSSARY.setDecay.description}
+                  formulaOrRule={UI_CONCEPT_GLOSSARY.setDecay.formulaOrRule}
+                  marketsOrInsight={UI_CONCEPT_GLOSSARY.setDecay.marketsOrInsight}
+                  iconClassName="w-3.5 h-3.5"
+                />
+              </div>
 
-              <div className="space-y-2.5">
+              <div className="space-y-1.5">
                 {/* Set 1 / Baseline (2-set matches) */}
-                <div className="rounded-lg bg-[#00F5B8]/[0.08] border border-[#00F5B8]/40 px-3 py-2">
+                <div className="rounded-md bg-[#00F5B8]/[0.08] border border-[#00F5B8]/40 px-2.5 py-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12.5px] font-bold text-[#00F5B8]">Set 1</span>
-                    <span className="text-[11.5px] font-semibold text-[#CBD5E1] tabular-nums">
+                    <span className="text-[12px] font-bold text-[#00F5B8]">Set 1</span>
+                    <span className="text-[11px] font-semibold text-[#CBD5E1] tabular-nums">
                       n={telemetry.setDecay.baseline.sampleSize} · Base 2s
                     </span>
                   </div>
-                  <div className="text-[12.5px] font-semibold text-white tabular-nums mt-0.5 leading-snug whitespace-nowrap">
+                  <div className="text-[12px] font-semibold text-white tabular-nums mt-0.5 leading-snug whitespace-nowrap">
                     {telemetry.setDecay.baseline.sufficient
                       ? `${telemetry.setDecay.baseline.relativePct}% · ${telemetry.setDecay.baseline.acesPerSet} Aces/s · ${telemetry.setDecay.baseline.firstServePct}% 1°S`
                       : 'Muestra insuficiente'}
@@ -1002,14 +1469,14 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                 </div>
 
                 {/* Set 2 / Global average */}
-                <div className="rounded-lg bg-[#FF8A00]/[0.08] border border-[#FF8A00]/45 px-3 py-2">
+                <div className="rounded-md bg-[#FF8A00]/[0.08] border border-[#FF8A00]/45 px-2.5 py-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12.5px] font-bold text-[#FF8A00]">Set 2</span>
-                    <span className="text-[11.5px] font-semibold text-[#CBD5E1] tabular-nums">
+                    <span className="text-[12px] font-bold text-[#FF8A00]">Set 2</span>
+                    <span className="text-[11px] font-semibold text-[#CBD5E1] tabular-nums">
                       n={telemetry.setDecay.overall.sampleSize} · Prom.
                     </span>
                   </div>
-                  <div className="text-[12.5px] font-semibold text-white tabular-nums mt-0.5 leading-snug whitespace-nowrap">
+                  <div className="text-[12px] font-semibold text-white tabular-nums mt-0.5 leading-snug whitespace-nowrap">
                     {telemetry.setDecay.overall.sufficient
                       ? `${telemetry.setDecay.overall.relativePct}% · ${telemetry.setDecay.overall.acesPerSet} Aces/s · ${telemetry.setDecay.overall.firstServePct}% 1°S`
                       : 'Muestra insuficiente'}
@@ -1017,14 +1484,14 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                 </div>
 
                 {/* Set 3 / 3+ set matches (strict <3 guard) */}
-                <div className="rounded-lg bg-[#FF4D4D]/[0.09] border border-[#FF4D4D]/45 px-3 py-2">
+                <div className="rounded-md bg-[#FF4D4D]/[0.09] border border-[#FF4D4D]/45 px-2.5 py-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[12.5px] font-bold text-[#FF4D4D]">Set 3</span>
-                    <span className="text-[11.5px] font-semibold text-[#CBD5E1] tabular-nums">
+                    <span className="text-[12px] font-bold text-[#FF4D4D]">Set 3</span>
+                    <span className="text-[11px] font-semibold text-[#CBD5E1] tabular-nums">
                       n={telemetry.setDecay.threeSet.sampleSize} · 3+ sets
                     </span>
                   </div>
-                  <div className="text-[12.5px] font-semibold text-white tabular-nums mt-0.5 leading-snug whitespace-nowrap">
+                  <div className="text-[12px] font-semibold text-white tabular-nums mt-0.5 leading-snug whitespace-nowrap">
                     {telemetry.setDecay.threeSet.sufficient ? (
                       <>
                         {telemetry.setDecay.threeSet.relativePct}% ·{' '}
@@ -1040,20 +1507,20 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                 </div>
               </div>
 
-              <p className="text-[11px] text-[#CBD5E1] leading-snug mt-2.5">
+              <p className="text-[11px] text-[#CBD5E1] leading-snug mt-2">
                 {telemetry.setDecay.transparencyNote}
               </p>
             </div>
 
-            {/* Bottom Dual CTAs (stacked cleanly for zero clipping at 1440px) */}
-            <div className="flex flex-col gap-2 mt-3">
+            {/* Bottom Dual CTAs (compact, crisp) */}
+            <div className="flex flex-col gap-1.5 mt-2.5">
               <button
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   onOpenPropsForPlayer(row.player.playerId);
                 }}
-                className="w-full h-[38px] px-3 rounded-lg font-bold text-[13px] text-white flex items-center justify-center gap-1.5 bg-gradient-to-r from-[#008BFF] to-[#00E5B0] hover:brightness-110 transition shadow-[0_0_14px_rgba(0,139,255,0.35)] whitespace-nowrap"
+                className="w-full h-[36px] px-3 rounded-lg font-bold text-[13px] text-white flex items-center justify-center gap-1.5 bg-gradient-to-r from-[#008BFF] to-[#00E5B0] hover:brightness-110 transition shadow-[0_0_14px_rgba(0,139,255,0.35)] whitespace-nowrap"
               >
                 <span>Abrir en PlayerProps</span>
                 <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1065,7 +1532,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                   setCompareOpen(true);
                 }}
                 disabled={otherPlayers.length === 0}
-                className="w-full h-[38px] px-3 rounded-lg font-semibold text-[13px] text-white bg-[#0B1120] border border-white/25 hover:border-[#008BFF] disabled:opacity-40 transition whitespace-nowrap"
+                className="w-full h-[36px] px-3 rounded-lg font-semibold text-[13px] text-white bg-[#0B1120] border border-white/25 hover:border-[#008BFF] disabled:opacity-40 transition whitespace-nowrap"
               >
                 Comparar vs...
               </button>

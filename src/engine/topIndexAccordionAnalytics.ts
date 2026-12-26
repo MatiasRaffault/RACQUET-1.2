@@ -1,5 +1,7 @@
 import type { ComputedPlayerRow, FilterState, MetricDefinition } from '../types/rapid';
-import { extractMatchMetricValue } from './analyticsEngine';
+import { extractMatchMetricValue, getCurrentCalendarYear } from './analyticsEngine';
+
+export type AccordionChartMode = 'match' | 'monthly' | 'yearly';
 
 export interface AccordionBarPoint {
   matchId: string;
@@ -9,10 +11,22 @@ export interface AccordionBarPoint {
   surface: string;
   value: number;
   isHit: boolean;
+  /** Optional range & count metadata for Temporada (monthly) and Histórico (yearly) views */
+  min?: number;
+  max?: number;
+  matchesCount?: number;
+  year?: number;
+  monthIndex?: number;
+  hasData?: boolean;
+  fullLabel?: string;
 }
 
 export interface AccordionAnalyticsResult {
+  chartMode: AccordionChartMode;
+  barUnitLabel: 'partidos' | 'meses' | 'años';
   bars: AccordionBarPoint[];
+  activeBarsCount: number;
+  totalMatchesInPeriod: number;
   avg10: number;
   threshold: number;
   hits: number;
@@ -21,10 +35,41 @@ export interface AccordionAnalyticsResult {
   projectionValue: number;
   probabilityLabel: 'Alta probabilidad' | 'Media probabilidad' | 'Cautela';
   probabilityTone: 'high' | 'mid' | 'low';
+  minAxis: number;
   maxAxis: number;
   midAxis: number;
   windowSubtitle: string;
 }
+
+const MONTH_LABELS_SHORT = [
+  'Ene',
+  'Feb',
+  'Mar',
+  'Abr',
+  'May',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dic',
+];
+
+const MONTH_LABELS_FULL = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+];
 
 function getOpponentSurname(fullName: string): string {
   const parts = fullName.trim().split(/\s+/);
@@ -50,38 +95,277 @@ function getWindowMaxMatches(period?: FilterState['period']): number | null {
   }
 }
 
-function buildWindowSubtitle(
+function roundStat(val: number, format: MetricDefinition['format']): number {
+  if (format === 'num2' || format === 'mult2') return Math.round(val * 100) / 100;
+  if (format === 'int' || format === 'pct') return Math.round(val);
+  return Math.round(val * 10) / 10;
+}
+
+function computeProbabilityTone(
+  hitRatePct: number,
+  projBeatsThreshold: boolean
+): { label: 'Alta probabilidad' | 'Media probabilidad' | 'Cautela'; tone: 'high' | 'mid' | 'low' } {
+  if (hitRatePct >= 80 || (hitRatePct >= 70 && projBeatsThreshold && hitRatePct >= 75)) {
+    return { label: 'Alta probabilidad', tone: 'high' };
+  }
+  if (hitRatePct >= 50) {
+    return { label: 'Media probabilidad', tone: 'mid' };
+  }
+  return { label: 'Cautela', tone: 'low' };
+}
+
+function computeAxisBounds(values: number[]): { minAxis: number; maxAxis: number; midAxis: number } {
+  const valid = values.filter((v) => Number.isFinite(v));
+  const rawMin = valid.length > 0 ? Math.min(0, ...valid) : 0;
+  const rawMax = Math.max(...valid, 1);
+
+  const step = rawMax <= 5 ? 1 : rawMax <= 15 ? 4 : rawMax <= 40 ? 8 : rawMax <= 100 ? 25 : 200;
+  const maxAxis = Math.ceil((rawMax * 1.18) / step) * step;
+  const minAxis = rawMin < 0 ? Math.floor((rawMin * 1.16) / (step / 2 || 1)) * (step / 2 || 1) : 0;
+  const midAxis = Number(((maxAxis + minAxis) / 2).toFixed(maxAxis - minAxis <= 10 ? 1 : 0));
+
+  return { minAxis, maxAxis, midAxis };
+}
+
+function buildMatchSubtitle(
   tour: string,
   count: number,
-  filters?: Pick<FilterState, 'period' | 'surface' | 'tournament'>
+  filters?: Pick<FilterState, 'surface' | 'tournament'>
 ): string {
-  const period = filters?.period ?? 'U10';
   const surfaceLabel =
     !filters?.surface || filters.surface === 'All' ? 'Todas' : filters.surface;
   const tournamentSuffix =
     filters?.tournament && filters.tournament !== 'ALL' ? ` · ${filters.tournament}` : '';
-
-  if (period === 'SEASON') {
-    return `Temporada 2026 · ${count} partidos ${tour} · ${surfaceLabel}${tournamentSuffix}`;
-  }
-  if (period === 'ALL') {
-    return `Histórico · ${count} partidos ${tour} · ${surfaceLabel}${tournamentSuffix}`;
-  }
   return `Últimos ${count} partidos ${tour} · ${surfaceLabel}${tournamentSuffix}`;
 }
 
 /**
- * Computes the dynamic rolling history + projection analytics for the inline accordion.
- * Synchronized with the active Top Index filters (U5, U10, U15, U20, Temporada, Histórico).
- * Projection formula: projectionValue = Number((avg5 * 0.6 + avgAll * 0.4).toFixed(1))
+ * Computes dynamic accordion analytics synchronized with the active Top Index filters:
+ * - U5, U10, U15, U20 -> 'match' mode (1 bar = 1 match, rival below)
+ * - SEASON -> 'monthly' mode (Ene–Dic for strict calendar year Jan 1–Dec 31 with monthly avg + min/max whiskers)
+ * - ALL -> 'yearly' mode (debutYear–currentYear annual avg bars + min/max whiskers from careerYearlyStats)
  */
 export function computeTopIndexAccordionAnalytics(
   row: ComputedPlayerRow,
   metricDef: MetricDefinition,
   filters?: Pick<FilterState, 'period' | 'surface' | 'tournament'>
 ): AccordionAnalyticsResult {
+  const period = filters?.period ?? 'U10';
+  const surfaceKey = filters?.surface ?? 'All';
+  const surfaceLabel = surfaceKey === 'All' ? 'Todas' : surfaceKey;
+  const tournamentSuffix =
+    filters?.tournament && filters.tournament !== 'ALL' ? ` · ${filters.tournament}` : '';
+  const activeYear = getCurrentCalendarYear();
+
+  // =========================================================================
+  // 1) HISTÓRICO ('ALL') -> Annual view from careerYearlyStats (with min/max)
+  // =========================================================================
+  if (period === 'ALL' && (!filters?.tournament || filters.tournament === 'ALL')) {
+    const careerRows = [...(row.careerYearlyStats ?? [])].sort((a, b) => a.year - b.year);
+    const activeYears = careerRows
+      .map((yr) => {
+        const surf = yr.surfaces[surfaceKey];
+        const dist = surf?.metrics[metricDef.key];
+        if (!surf || surf.matches <= 0 || !dist) return null;
+        return {
+          year: yr.year,
+          matchesCount: surf.matches,
+          avg: dist.avg,
+          min: dist.min,
+          max: dist.max,
+        };
+      })
+      .filter((item): item is NonNullable<typeof item> => item !== null);
+
+    if (activeYears.length > 0) {
+      const totalMatches = activeYears.reduce((acc, y) => acc + y.matchesCount, 0);
+      const weightedAvgRaw =
+        totalMatches > 0
+          ? activeYears.reduce((acc, y) => acc + y.avg * y.matchesCount, 0) / totalMatches
+          : row.baselineAvgForMetric;
+      const weightedAvg = roundStat(weightedAvgRaw, metricDef.format);
+      const threshold = Number(weightedAvg.toFixed(1));
+
+      const bars: AccordionBarPoint[] = activeYears.map((y) => {
+        const isHit = metricDef.sortDir === 'asc' ? y.avg <= threshold : y.avg >= threshold;
+        return {
+          matchId: `year-${y.year}`,
+          date: String(y.year),
+          opponentShort: String(y.year),
+          opponentName: `Año ${y.year}`,
+          fullLabel: `Año ${y.year}`,
+          surface: surfaceLabel,
+          value: y.avg,
+          min: y.min,
+          max: y.max,
+          matchesCount: y.matchesCount,
+          year: y.year,
+          hasData: true,
+          isHit,
+        };
+      });
+
+      const hits = bars.filter((b) => b.isHit).length;
+      const misses = bars.length - hits;
+      const hitRatePct = bars.length > 0 ? Number(((hits / bars.length) * 100).toFixed(1)) : 0;
+
+      const avg5 = row.u5AvgForMetric || weightedAvg;
+      const projectionValue = Number((avg5 * 0.6 + weightedAvg * 0.4).toFixed(1));
+      const projBeats =
+        metricDef.sortDir === 'asc' ? projectionValue <= threshold : projectionValue >= threshold;
+      const prob = computeProbabilityTone(hitRatePct, projBeats);
+
+      const { minAxis, maxAxis, midAxis } = computeAxisBounds([
+        threshold,
+        projectionValue,
+        ...bars.flatMap((b) => [b.value, b.min ?? b.value, b.max ?? b.value]),
+      ]);
+
+      const firstYear = activeYears[0].year;
+      const lastYear = activeYears[activeYears.length - 1].year;
+      const surfaceSuffix = surfaceKey === 'All' ? '' : ` · ${surfaceLabel}`;
+
+      return {
+        chartMode: 'yearly',
+        barUnitLabel: 'años',
+        bars,
+        activeBarsCount: bars.length,
+        totalMatchesInPeriod: totalMatches,
+        avg10: weightedAvg,
+        threshold,
+        hits,
+        misses,
+        hitRatePct,
+        projectionValue,
+        probabilityLabel: prob.label,
+        probabilityTone: prob.tone,
+        minAxis,
+        maxAxis,
+        midAxis,
+        windowSubtitle: `Carrera histórica · ${firstYear}–${lastYear} · ${totalMatches} partidos totales${surfaceSuffix}`,
+      };
+    }
+  }
+
+  // =========================================================================
+  // 2) TEMPORADA ('SEASON') -> Strict Jan 1–Dec 31 grouped by Month (Ene–Dic)
+  // =========================================================================
+  if (period === 'SEASON') {
+    const startIso = `${activeYear}-01-01`;
+    const endIso = `${activeYear}-12-31`;
+    const seasonMatches = row.filteredMatches.filter(
+      (m) => m.seasonYear === activeYear && m.date >= startIso && m.date <= endIso
+    );
+
+    const monthBuckets: number[][] = Array.from({ length: 12 }, () => []);
+    for (const m of seasonMatches) {
+      const mIdx = Number(m.date.slice(5, 7)) - 1;
+      if (mIdx >= 0 && mIdx < 12) {
+        const val = extractMatchMetricValue(m, metricDef.key);
+        if (val !== null && Number.isFinite(val)) {
+          monthBuckets[mIdx].push(val);
+        }
+      }
+    }
+
+    const allValidVals = monthBuckets.flat();
+    const totalMatches = seasonMatches.length;
+    const avgSeasonRaw =
+      allValidVals.length > 0
+        ? allValidVals.reduce((acc, v) => acc + v, 0) / allValidVals.length
+        : 0;
+    const avgSeason = roundStat(avgSeasonRaw, metricDef.format);
+    const threshold = Number(avgSeason.toFixed(1));
+
+    const bars: AccordionBarPoint[] = MONTH_LABELS_SHORT.map((shortLabel, idx) => {
+      const vals = monthBuckets[idx];
+      if (vals.length === 0) {
+        return {
+          matchId: `month-${activeYear}-${idx + 1}`,
+          date: `${activeYear}-${String(idx + 1).padStart(2, '0')}`,
+          opponentShort: shortLabel,
+          opponentName: `${MONTH_LABELS_FULL[idx]} ${activeYear}`,
+          fullLabel: `${MONTH_LABELS_FULL[idx]} ${activeYear}`,
+          surface: surfaceLabel,
+          value: 0,
+          matchesCount: 0,
+          monthIndex: idx,
+          hasData: false,
+          isHit: false,
+        };
+      }
+      const mAvg = roundStat(vals.reduce((a, b) => a + b, 0) / vals.length, metricDef.format);
+      const mMin = roundStat(Math.min(...vals), metricDef.format);
+      const mMax = roundStat(Math.max(...vals), metricDef.format);
+      const isHit = metricDef.sortDir === 'asc' ? mAvg <= threshold : mAvg >= threshold;
+
+      return {
+        matchId: `month-${activeYear}-${idx + 1}`,
+        date: `${activeYear}-${String(idx + 1).padStart(2, '0')}`,
+        opponentShort: shortLabel,
+        opponentName: `${MONTH_LABELS_FULL[idx]} ${activeYear}`,
+        fullLabel: `${MONTH_LABELS_FULL[idx]} ${activeYear}`,
+        surface: surfaceLabel,
+        value: mAvg,
+        min: mMin,
+        max: mMax,
+        matchesCount: vals.length,
+        monthIndex: idx,
+        hasData: true,
+        isHit,
+      };
+    });
+
+    const activeBars = bars.filter((b) => b.hasData);
+    const hits = activeBars.filter((b) => b.isHit).length;
+    const misses = activeBars.length - hits;
+    const hitRatePct =
+      activeBars.length > 0 ? Number(((hits / activeBars.length) * 100).toFixed(1)) : 0;
+
+    const avg5 = row.u5AvgForMetric || avgSeason;
+    const avgAll = row.baselineAvgForMetric || avgSeason;
+    const projectionValue = Number((avg5 * 0.6 + avgAll * 0.4).toFixed(1));
+    const projBeats =
+      metricDef.sortDir === 'asc' ? projectionValue <= threshold : projectionValue >= threshold;
+    const prob = computeProbabilityTone(hitRatePct, projBeats);
+
+    const { minAxis, maxAxis, midAxis } = computeAxisBounds([
+      threshold,
+      projectionValue,
+      ...activeBars.flatMap((b) => [b.value, b.min ?? b.value, b.max ?? b.value]),
+    ]);
+
+    const surfaceSuffix = surfaceKey === 'All' ? '' : ` · ${surfaceLabel}`;
+    const wins2026 = seasonMatches.filter((m) => m.won).length;
+    const losses2026 = seasonMatches.length - wins2026;
+    const recordSuffix = seasonMatches.length > 0 ? ` (${wins2026}–${losses2026})` : '';
+
+    return {
+      chartMode: 'monthly',
+      barUnitLabel: 'meses',
+      bars,
+      activeBarsCount: activeBars.length,
+      totalMatchesInPeriod: totalMatches,
+      avg10: avgSeason,
+      threshold,
+      hits,
+      misses,
+      hitRatePct,
+      projectionValue,
+      probabilityLabel: prob.label,
+      probabilityTone: prob.tone,
+      minAxis,
+      maxAxis,
+      midAxis,
+      windowSubtitle: `Temporada ${activeYear} · 1 Ene – 31 Dic · ${totalMatches} partidos${recordSuffix}${surfaceSuffix}${tournamentSuffix}`,
+    };
+  }
+
+  // =========================================================================
+  // 3) U5, U10, U15, U20 -> Classic per-match view (1 bar = 1 match)
+  // =========================================================================
   const sourceMatches = row.filteredMatches.length > 0 ? row.filteredMatches : row.allMatches;
-  const limit = getWindowMaxMatches(filters?.period);
+  const limit = getWindowMaxMatches(period);
   const sliced = limit !== null ? sourceMatches.slice(0, limit) : sourceMatches;
   const chronologicalMatches = [...sliced].reverse();
 
@@ -96,7 +380,6 @@ export function computeTopIndexAccordionAnalytics(
       ? Number((rawPoints.reduce((acc, p) => acc + p.value, 0) / count).toFixed(1))
       : row.baselineAvgForMetric;
 
-  // Threshold anchored to the selected window average
   const threshold = Number(avgWindow.toFixed(1));
 
   const bars: AccordionBarPoint[] = rawPoints.map(({ match, value }) => {
@@ -106,8 +389,10 @@ export function computeTopIndexAccordionAnalytics(
       date: match.date,
       opponentShort: getOpponentSurname(match.opponentName),
       opponentName: match.opponentName,
+      fullLabel: `${match.date} vs ${match.opponentName}`,
       surface: match.baseSurface,
       value: Number(value.toFixed(1)),
+      hasData: true,
       isHit,
     };
   });
@@ -116,7 +401,6 @@ export function computeTopIndexAccordionAnalytics(
   const misses = bars.length - hits;
   const hitRatePct = bars.length > 0 ? Number(((hits / bars.length) * 100).toFixed(1)) : 0;
 
-  // Exact projection formula required by blueprint
   const avg5 =
     count >= 5
       ? rawPoints.slice(-5).reduce((acc, p) => acc + p.value, 0) / 5
@@ -128,38 +412,31 @@ export function computeTopIndexAccordionAnalytics(
 
   const projBeatsThreshold =
     metricDef.sortDir === 'asc' ? projectionValue <= threshold : projectionValue >= threshold;
+  const prob = computeProbabilityTone(hitRatePct, projBeatsThreshold);
 
-  let probabilityLabel: 'Alta probabilidad' | 'Media probabilidad' | 'Cautela';
-  let probabilityTone: 'high' | 'mid' | 'low';
-  if (hitRatePct >= 80 || (hitRatePct >= 70 && projBeatsThreshold && hitRatePct >= 75)) {
-    probabilityLabel = 'Alta probabilidad';
-    probabilityTone = 'high';
-  } else if (hitRatePct >= 50) {
-    probabilityLabel = 'Media probabilidad';
-    probabilityTone = 'mid';
-  } else {
-    probabilityLabel = 'Cautela';
-    probabilityTone = 'low';
-  }
-
-  const peakRaw = Math.max(threshold, projectionValue, ...bars.map((b) => b.value), 1);
-  // Nice rounded upper axis ceiling (multiple of 2 or 4 or 10 depending on scale)
-  const step = peakRaw <= 5 ? 1 : peakRaw <= 15 ? 4 : peakRaw <= 40 ? 8 : peakRaw <= 100 ? 25 : 200;
-  const maxAxis = Math.ceil((peakRaw * 1.12) / step) * step;
-  const midAxis = Number((maxAxis / 2).toFixed(maxAxis <= 10 ? 1 : 0));
+  const { minAxis, maxAxis, midAxis } = computeAxisBounds([
+    threshold,
+    projectionValue,
+    ...bars.map((b) => b.value),
+  ]);
 
   return {
+    chartMode: 'match',
+    barUnitLabel: 'partidos',
     bars,
+    activeBarsCount: bars.length,
+    totalMatchesInPeriod: bars.length,
     avg10: avgWindow,
     threshold,
     hits,
     misses,
     hitRatePct,
     projectionValue,
-    probabilityLabel,
-    probabilityTone,
+    probabilityLabel: prob.label,
+    probabilityTone: prob.tone,
+    minAxis,
     maxAxis,
     midAxis,
-    windowSubtitle: buildWindowSubtitle(row.player.tour, bars.length, filters),
+    windowSubtitle: buildMatchSubtitle(row.player.tour, bars.length, filters),
   };
 }

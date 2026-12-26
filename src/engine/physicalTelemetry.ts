@@ -10,6 +10,8 @@ import { extractMatchMetricValue } from './analyticsEngine';
 const TOURNAMENT_COUNTRY_MAP = new Map(TOURNAMENTS.map((t) => [t.id, t]));
 const DAY_MS = 86_400_000;
 
+export type TelemetryMatchScope = 'ALL' | 'OFFICIAL' | 'EXHIBITION';
+
 export interface TimelineDaySlot {
   dayIndex: number; // 1..7 (oldest -> newest)
   dayLabel: string; // "Día 1" .. "Día 7"
@@ -45,6 +47,7 @@ export interface SetDecayCohort {
 }
 
 export interface PhysicalTelemetryReport {
+  matchScope: TelemetryMatchScope;
   referenceDate: string; // YYYY-MM-DD (actual current calendar date)
   windowRangeLabel: string; // e.g. "20 dic – 26 dic 2026"
   fatigueScore: number;
@@ -244,7 +247,8 @@ function computeCohortStats(
  */
 export function computePhysicalTelemetry(
   row: ComputedPlayerRow,
-  referenceDate?: Date | string
+  referenceDate?: Date | string,
+  matchScope: TelemetryMatchScope = 'ALL'
 ): PhysicalTelemetryReport {
   const refDateStr = resolveReferenceDateStr(referenceDate);
   const refDayStart = parseUtcDayStart(refDateStr);
@@ -260,8 +264,14 @@ export function computePhysicalTelemetry(
     .filter((m) => parseUtcDayStart(m.date) <= refDayStart)
     .sort((a, b) => parseUtcDayStart(b.date) - parseUtcDayStart(a.date));
 
-  // Combined physical workload stream (Official + Exhibitions), newest first
-  const pastPhysicalMatches = [...pastOfficialMatches, ...pastExhibitionMatches].sort((a, b) => {
+  // Physical workload stream filtered strictly by selected scope (ALL / OFFICIAL / EXHIBITION)
+  const pastPhysicalMatches = (
+    matchScope === 'OFFICIAL'
+      ? pastOfficialMatches
+      : matchScope === 'EXHIBITION'
+      ? pastExhibitionMatches
+      : [...pastOfficialMatches, ...pastExhibitionMatches]
+  ).sort((a, b) => {
     const dayDiff = parseUtcDayStart(b.date) - parseUtcDayStart(a.date);
     if (dayDiff !== 0) return dayDiff;
     return (b.timestamp ?? 0) - (a.timestamp ?? 0);
@@ -589,7 +599,14 @@ export function computePhysicalTelemetry(
     3
   );
 
-  // Coherent dynamic alert strictly backed by real current-window data (Official + Exhibitions)
+  // Coherent dynamic alert strictly backed by real current-window data for the selected scope
+  const empty7dPrefix =
+    matchScope === 'OFFICIAL'
+      ? 'Sin partidos oficiales en los últimos 7 días'
+      : matchScope === 'EXHIBITION'
+      ? 'Sin partidos de exhibición en los últimos 7 días'
+      : 'Sin partidos oficiales ni de exhibición en los últimos 7 días';
+
   let alert: PhysicalTelemetryReport['alert'];
   if (recent7.length === 0) {
     if (recent14.length > 0) {
@@ -599,12 +616,18 @@ export function computePhysicalTelemetry(
             exhibitionMatches14d > 0 ? ' de exhibición' : ''
           }`;
       alert = {
-        text: `Sin partidos en los últimos 7 días (${recent14Detail} entre hace 8 y 14 días). Sin carga activa reciente.`,
+        text: `${
+          matchScope === 'OFFICIAL'
+            ? 'Sin partidos oficiales en los últimos 7 días'
+            : matchScope === 'EXHIBITION'
+            ? 'Sin exhibiciones en los últimos 7 días'
+            : 'Sin partidos en los últimos 7 días'
+        } (${recent14Detail} entre hace 8 y 14 días). Sin carga activa reciente.`,
         tone: 'ok',
       };
     } else if (lastMatchDate !== null && daysSinceLastMatch !== null) {
       alert = {
-        text: `Sin partidos oficiales ni de exhibición en los últimos 7 días (último registro: ${formatReadableDateEs(
+        text: `${empty7dPrefix} (último registro: ${formatReadableDateEs(
           lastMatchDate,
           true
         )}${lastMatchIsExhibition ? ' · Exh.' : ''} · hace ${daysSinceLastMatch}d).`,
@@ -612,7 +635,10 @@ export function computePhysicalTelemetry(
       };
     } else {
       alert = {
-        text: 'Sin partidos registrados hasta la fecha actual. Sin señales de fatiga.',
+        text:
+          matchScope === 'EXHIBITION'
+            ? 'Sin partidos de exhibición registrados hasta la fecha actual. Sin señales de fatiga.'
+            : 'Sin partidos registrados hasta la fecha actual. Sin señales de fatiga.',
         tone: 'ok',
       };
     }
@@ -654,6 +680,7 @@ export function computePhysicalTelemetry(
   )} – ${formatReadableDateEs(timelineDays[6].date, true)}`;
 
   return {
+    matchScope,
     referenceDate: refDateStr,
     windowRangeLabel,
     fatigueScore,

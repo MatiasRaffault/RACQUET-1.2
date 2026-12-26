@@ -8,6 +8,7 @@ import type {
   TournamentInfo,
 } from '../types/rapid';
 import { getExhibitionMatchesForPlayer } from './exhibitionMatches';
+import { buildCareerYearlyStats } from './careerYearlyStats';
 
 /** Deterministic Mulberry32 PRNG (per PDF spec page 7) */
 function createMulberry32(seed: number): () => number {
@@ -136,8 +137,8 @@ export const TOURNAMENTS: TournamentInfo[] = [
     startDate: '2026-04-22',
     endDate: '2026-05-03',
     points: 1000,
-    status: 'live',
-    defendingChampAtp: 'Casper Ruud',
+    status: 'completed',
+    defendingChampAtp: 'Jannik Sinner',
     defendingChampWta: 'Aryna Sabalenka',
   },
   {
@@ -152,7 +153,7 @@ export const TOURNAMENTS: TournamentInfo[] = [
     startDate: '2026-05-06',
     endDate: '2026-05-17',
     points: 1000,
-    status: 'upcoming',
+    status: 'completed',
     defendingChampAtp: 'Jannik Sinner',
     defendingChampWta: 'Jasmine Paolini',
   },
@@ -168,9 +169,9 @@ export const TOURNAMENTS: TournamentInfo[] = [
     startDate: '2026-05-24',
     endDate: '2026-06-07',
     points: 2000,
-    status: 'upcoming',
-    defendingChampAtp: 'Carlos Alcaraz',
-    defendingChampWta: 'Iga Swiatek',
+    status: 'completed',
+    defendingChampAtp: 'Alexander Zverev',
+    defendingChampWta: 'Mirra Andreeva',
   },
   {
     id: 'halle-2026',
@@ -184,7 +185,7 @@ export const TOURNAMENTS: TournamentInfo[] = [
     startDate: '2026-06-15',
     endDate: '2026-06-21',
     points: 500,
-    status: 'upcoming',
+    status: 'completed',
     defendingChampAtp: 'Jannik Sinner',
   },
   {
@@ -199,9 +200,39 @@ export const TOURNAMENTS: TournamentInfo[] = [
     startDate: '2026-06-29',
     endDate: '2026-07-12',
     points: 2000,
-    status: 'upcoming',
-    defendingChampAtp: 'Carlos Alcaraz',
+    status: 'completed',
+    defendingChampAtp: 'Jannik Sinner',
     defendingChampWta: 'Elena Rybakina',
+  },
+  {
+    id: 'canada-2026',
+    name: 'Canadian Open',
+    tour: 'BOTH',
+    surface: 'Hard',
+    indoor: false,
+    level: 'M',
+    city: 'Montreal',
+    countryCode: 'CA',
+    startDate: '2026-08-03',
+    endDate: '2026-08-12',
+    points: 1000,
+    status: 'completed',
+    defendingChampWta: 'Iga Swiatek',
+  },
+  {
+    id: 'cincinnati-2026',
+    name: 'Cincinnati Open',
+    tour: 'BOTH',
+    surface: 'Hard',
+    indoor: false,
+    level: 'M',
+    city: 'Cincinnati',
+    countryCode: 'US',
+    startDate: '2026-08-13',
+    endDate: '2026-08-23',
+    points: 1000,
+    status: 'completed',
+    defendingChampWta: 'Coco Gauff',
   },
   {
     id: 'uso-2026',
@@ -215,17 +246,87 @@ export const TOURNAMENTS: TournamentInfo[] = [
     startDate: '2026-08-31',
     endDate: '2026-09-13',
     points: 2000,
-    status: 'upcoming',
-    defendingChampAtp: 'Jannik Sinner',
-    defendingChampWta: 'Aryna Sabalenka',
+    status: 'completed',
+    defendingChampAtp: 'Alexander Zverev',
+    defendingChampWta: 'Elena Rybakina',
+  },
+  {
+    id: 'beijing-2026',
+    name: 'China Open',
+    tour: 'BOTH',
+    surface: 'Hard',
+    indoor: false,
+    level: 'M',
+    city: 'Pekín',
+    countryCode: 'CN',
+    startDate: '2026-09-28',
+    endDate: '2026-10-08',
+    points: 1000,
+    status: 'completed',
+    defendingChampAtp: 'Novak Djokovic',
+    defendingChampWta: 'Qinwen Zheng',
+  },
+  {
+    id: 'shanghai-2026',
+    name: 'Shanghai Masters',
+    tour: 'ATP',
+    surface: 'Hard',
+    indoor: false,
+    level: 'M',
+    city: 'Shanghái',
+    countryCode: 'CN',
+    startDate: '2026-10-09',
+    endDate: '2026-10-18',
+    points: 1000,
+    status: 'completed',
+  },
+  {
+    id: 'paris-2026',
+    name: 'Paris Masters',
+    tour: 'ATP',
+    surface: 'Hard',
+    indoor: true,
+    level: 'M',
+    city: 'París',
+    countryCode: 'FR',
+    startDate: '2026-10-26',
+    endDate: '2026-11-01',
+    points: 1000,
+    status: 'completed',
+    defendingChampAtp: 'Carlos Alcaraz',
+  },
+  {
+    id: 'finals-2026',
+    name: 'ATP / WTA Finals',
+    tour: 'BOTH',
+    surface: 'Hard',
+    indoor: true,
+    level: 'M',
+    city: 'Turín / Riad',
+    countryCode: 'IT',
+    startDate: '2026-11-08',
+    endDate: '2026-11-15',
+    points: 1500,
+    status: 'completed',
+    defendingChampAtp: 'Carlos Alcaraz',
+    defendingChampWta: 'Mirra Andreeva',
   },
 ];
 
+interface VerifiedSeason2026 {
+  wins: number;
+  losses: number;
+  totalAces: number;
+  activeMonths: number[];
+  note?: string;
+}
+
 interface PlayerBlueprint {
   identity: PlayerIdentity;
+  season2026: VerifiedSeason2026;
   profile: {
     baseAces: number;
-    u5AcesTarget: number[]; // exact last 5 aces (newest -> oldest) so U5 mean & Racha U5 match blueprint
+    u5AcesTarget: number[]; // recent-form aces reference (replaced by verified 2026 totals)
     baseDf: number;
     winProb: number;
     u5Wins: boolean[]; // newest -> oldest
@@ -268,14 +369,12 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#00F5B8',
       kitBrand: 'nike',
     },
+    season2026: { wins: 37, losses: 23, totalAces: 678, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 15.5,
-      // avg = 17.6, delta = +2.1 vs 15.5 baseline!
-      // >= 15.5 checks oldest->newest: 19✓, 18✓, 14✗, 21✓, 16(>=15.5 check -> wait blueprint shows ✓ ✓ ✗ ✓ ✗)
-      // Let's set exact sequence oldest->newest: [18, 19, 13, 25, 13] -> avg = 88/5 = 17.6! ✓ ✓ ✗ ✓ ✗ vs 15.5!
-      u5AcesTarget: [13, 25, 13, 19, 18], // newest -> oldest
+      baseAces: 11.3,
+      u5AcesTarget: [11, 13, 10, 12, 11],
       baseDf: 3.1,
-      winProb: 0.62,
+      winProb: 0.617,
       u5Wins: [true, false, true, false, true],
       u5FirstBreaks: [false, true, false, true, true],
       u5Tiebreaks: [0, 1, 1, 0, 1],
@@ -314,16 +413,15 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#008BFF',
       kitBrand: 'boss',
     },
+    season2026: { wins: 25, losses: 21, totalAces: 368, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
     profile: {
-      baseAces: 15.2,
-      // sum = 83 -> avg = 16.6, delta = +1.4 vs 15.2 baseline!
-      // oldest->newest: [18, 17, 13, 19, 16] -> ✓ ✓ ✗ ✓ ✓ (matches blueprint!)
-      u5AcesTarget: [16, 19, 13, 17, 18],
+      baseAces: 8.0,
+      u5AcesTarget: [8, 9, 7, 9, 7],
       baseDf: 2.3,
-      winProb: 0.58,
+      winProb: 0.543,
       u5Wins: [true, false, true, false, true],
       u5FirstBreaks: [true, true, false, true, true],
-      u5Tiebreaks: [1, 1, 1, 1, 1],
+      u5Tiebreaks: [1, 1, 1, 0, 1],
       u5HandicapGames: [3, 2, -1, 3, 2],
       eloBase: 1912,
       firstInPct: 0.67,
@@ -359,17 +457,16 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#CBFF00',
       kitBrand: 'yonex',
     },
+    season2026: { wins: 28, losses: 22, totalAces: 630, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 16.8,
-      // sum = 82.5 -> avg = 16.5 (use 16,17,18,16,15? no, integers -> 14,19,18,15,17=83=16.6, or 14,18,19,15,16=82=16.4 — wait 16.5 needs half? We round1(82.5/5)=16.5! Integer sum 82=16.4, 83=16.6; let's use 16.4 with base 16.7 => -0.3!)
-      // oldest->newest: [14, 18, 19, 15, 16] -> ✗ ✓ ✓ ✗ ✗ vs 16.7! Matches blueprint!
-      u5AcesTarget: [16, 15, 19, 18, 14],
+      baseAces: 12.6,
+      u5AcesTarget: [13, 12, 14, 11, 13],
       baseDf: 2.2,
-      winProb: 0.72,
-      u5Wins: [true, true, true, true, false],
+      winProb: 0.56,
+      u5Wins: [true, true, true, false, false],
       u5FirstBreaks: [true, true, true, false, true],
       u5Tiebreaks: [1, 1, 2, 0, 1],
-      u5HandicapGames: [5, 3, 4, 2, 3],
+      u5HandicapGames: [5, 3, 4, -2, -1],
       eloBase: 1938,
       firstInPct: 0.65,
       firstWonPct: 0.80,
@@ -404,18 +501,19 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#00F5B8',
       kitBrand: 'nike',
     },
+    season2026: { wins: 44, losses: 3, totalAces: 456, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 12.0,
-      u5AcesTarget: [16, 17, 14, 15, 15.5].map((x) => Math.round(x)), // sum 78 -> 15.6 avg
+      baseAces: 9.7,
+      u5AcesTarget: [10, 11, 9, 10, 9],
       baseDf: 1.6,
-      winProb: 0.90,
+      winProb: 0.936,
       u5Wins: [true, true, true, true, true],
       u5FirstBreaks: [true, true, true, true, false],
       u5Tiebreaks: [1, 1, 0, 1, 1],
       u5HandicapGames: [7, 6, 5, 6, 5],
       eloBase: 2215,
-      firstInPct: 0.64,
-      firstWonPct: 0.79,
+      firstInPct: 0.647,
+      firstWonPct: 0.81,
       secondWonPct: 0.59,
       rpwPct: 0.44,
       fat14dTarget: 12.5,
@@ -447,11 +545,12 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#FF6800',
       kitBrand: 'nike',
     },
+    season2026: { wins: 49, losses: 5, totalAces: 249, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 10.3,
-      u5AcesTarget: [14, 13, 12, 13, 14], // avg 13.2
+      baseAces: 4.6,
+      u5AcesTarget: [5, 4, 5, 4, 5],
       baseDf: 2.1,
-      winProb: 0.86,
+      winProb: 0.907,
       u5Wins: [true, true, true, true, false],
       u5FirstBreaks: [true, true, true, false, true],
       u5Tiebreaks: [0, 1, 0, 1, 0],
@@ -490,11 +589,12 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#CBFF00',
       kitBrand: 'on',
     },
+    season2026: { wins: 47, losses: 21, totalAces: 802, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 12.2,
-      u5AcesTarget: [12, 15, 11, 14, 13], // avg 13.0
+      baseAces: 11.8,
+      u5AcesTarget: [12, 13, 11, 12, 11],
       baseDf: 3.4,
-      winProb: 0.68,
+      winProb: 0.691,
       u5Wins: [true, true, false, true, true],
       u5FirstBreaks: [false, true, false, true, false],
       u5Tiebreaks: [1, 2, 1, 1, 1],
@@ -533,18 +633,19 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#008BFF',
       kitBrand: 'adidas',
     },
+    season2026: { wins: 33, losses: 23, totalAces: 476, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 11.3,
-      u5AcesTarget: [9, 13, 12, 11, 10], // avg 11.0, delta -0.3
+      baseAces: 8.5,
+      u5AcesTarget: [8, 10, 9, 8, 7],
       baseDf: 2.9,
-      winProb: 0.52,
+      winProb: 0.589,
       u5Wins: [false, true, false, true, false],
       u5FirstBreaks: [false, true, false, true, false],
       u5Tiebreaks: [1, 1, 0, 1, 1],
       u5HandicapGames: [-1, 2, -2, 1, -1],
       eloBase: 1894,
       firstInPct: 0.64,
-      firstWonPct: 0.75,
+      firstWonPct: 0.77,
       secondWonPct: 0.52,
       rpwPct: 0.35,
       fat14dTarget: 5.3,
@@ -576,11 +677,12 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#00F5B8',
       kitBrand: 'adidas',
     },
+    season2026: { wins: 70, losses: 19, totalAces: 872, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 11.2,
-      u5AcesTarget: [13, 10, 12, 11, 14], // avg 12.0
+      baseAces: 9.8,
+      u5AcesTarget: [10, 9, 11, 9, 10],
       baseDf: 2.4,
-      winProb: 0.80,
+      winProb: 0.787,
       u5Wins: [true, true, true, false, true],
       u5FirstBreaks: [true, true, false, true, true],
       u5Tiebreaks: [1, 0, 1, 1, 0],
@@ -619,11 +721,12 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#008BFF',
       kitBrand: 'nike',
     },
+    season2026: { wins: 46, losses: 22, totalAces: 950, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 12.4,
-      u5AcesTarget: [14, 11, 12, 13, 10], // avg 12.0
+      baseAces: 14.0,
+      u5AcesTarget: [15, 13, 14, 15, 13],
       baseDf: 2.1,
-      winProb: 0.74,
+      winProb: 0.676,
       u5Wins: [true, true, false, true, true],
       u5FirstBreaks: [true, false, true, true, false],
       u5Tiebreaks: [1, 1, 0, 1, 0],
@@ -662,11 +765,12 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#00F5B8',
       kitBrand: 'lacoste',
     },
+    season2026: { wins: 21, losses: 10, totalAces: 205, activeMonths: [1, 3, 4, 5, 6, 7, 8, 9, 10] },
     profile: {
-      baseAces: 8.6,
-      u5AcesTarget: [9, 10, 7, 11, 8], // avg 9.0
+      baseAces: 6.6,
+      u5AcesTarget: [7, 8, 5, 7, 6],
       baseDf: 1.9,
-      winProb: 0.79,
+      winProb: 0.677,
       u5Wins: [true, true, true, false, true],
       u5FirstBreaks: [true, true, true, false, true],
       u5Tiebreaks: [0, 1, 0, 1, 1],
@@ -705,17 +809,18 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#00F5B8',
       kitBrand: 'asics',
     },
+    season2026: { wins: 46, losses: 22, totalAces: 283, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 5.2,
-      u5AcesTarget: [6, 7, 5, 4, 6], // avg 5.6
+      baseAces: 4.2,
+      u5AcesTarget: [4, 5, 4, 3, 5],
       baseDf: 2.0,
-      winProb: 0.73,
+      winProb: 0.676,
       u5Wins: [true, false, true, true, true],
       u5FirstBreaks: [true, true, false, true, true],
       u5Tiebreaks: [0, 0, 1, 0, 0],
       u5HandicapGames: [3, -1, 4, 2, 3],
       eloBase: 2015,
-      firstInPct: 0.62,
+      firstInPct: 0.59,
       firstWonPct: 0.71,
       secondWonPct: 0.54,
       rpwPct: 0.43,
@@ -748,18 +853,19 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#008BFF',
       kitBrand: 'lacoste',
     },
+    season2026: { wins: 54, losses: 22, totalAces: 673, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 9.8,
-      u5AcesTarget: [8, 11, 9, 10, 8], // avg 9.2
+      baseAces: 8.9,
+      u5AcesTarget: [8, 10, 9, 9, 8],
       baseDf: 3.6,
-      winProb: 0.67,
+      winProb: 0.711,
       u5Wins: [true, false, true, true, false],
       u5FirstBreaks: [true, false, true, true, true],
       u5Tiebreaks: [1, 0, 1, 0, 1],
       u5HandicapGames: [2, -2, 3, 2, 0],
       eloBase: 2002,
-      firstInPct: 0.63,
-      firstWonPct: 0.75,
+      firstInPct: 0.65,
+      firstWonPct: 0.76,
       secondWonPct: 0.51,
       rpwPct: 0.42,
       fat14dTarget: 7.9,
@@ -791,20 +897,21 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#CBFF00',
       kitBrand: 'nike',
       hasInjuryFlag: true,
-      injuryNote: 'Molestia leve en cadera reportada tras torneo indoor; gestión de carga recomendada.',
+      injuryNote: 'Segunda mitad de 2026 condicionada por lesión; temporada acortada (15 partidos oficiales).',
     },
+    season2026: { wins: 8, losses: 7, totalAces: 101, activeMonths: [1, 2, 3, 4, 5, 6] },
     profile: {
-      baseAces: 10.6,
-      u5AcesTarget: [12, 11, 9, 13, 10],
+      baseAces: 6.7,
+      u5AcesTarget: [7, 6, 8, 6, 7],
       baseDf: 2.8,
-      winProb: 0.69,
+      winProb: 0.533,
       u5Wins: [true, true, false, true, false],
       u5FirstBreaks: [true, true, true, false, true],
       u5Tiebreaks: [0, 1, 0, 1, 0],
       u5HandicapGames: [3, 4, -1, 2, 1],
       eloBase: 1990,
       firstInPct: 0.63,
-      firstWonPct: 0.76,
+      firstWonPct: 0.77,
       secondWonPct: 0.53,
       rpwPct: 0.40,
       fat14dTarget: 11.4,
@@ -836,18 +943,19 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#008BFF',
       kitBrand: 'yonex',
     },
+    season2026: { wins: 36, losses: 21, totalAces: 365, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
       baseAces: 6.4,
-      u5AcesTarget: [8, 6, 7, 5, 7],
+      u5AcesTarget: [7, 6, 7, 5, 7],
       baseDf: 1.8,
-      winProb: 0.66,
+      winProb: 0.632,
       u5Wins: [true, true, false, true, true],
       u5FirstBreaks: [true, false, true, true, false],
       u5Tiebreaks: [0, 0, 1, 0, 0],
       u5HandicapGames: [3, 2, -2, 3, 2],
       eloBase: 1972,
-      firstInPct: 0.67,
-      firstWonPct: 0.73,
+      firstInPct: 0.66,
+      firstWonPct: 0.72,
       secondWonPct: 0.54,
       rpwPct: 0.39,
       fat14dTarget: 9.8,
@@ -879,18 +987,19 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#FF6800',
       kitBrand: 'lacoste',
     },
+    season2026: { wins: 8, losses: 19, totalAces: 454, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 14.9,
-      u5AcesTarget: [16, 15, 13, 18, 15], // avg 15.4
+      baseAces: 16.8,
+      u5AcesTarget: [17, 16, 15, 19, 17],
       baseDf: 4.3,
-      winProb: 0.55,
-      u5Wins: [true, false, true, false, false],
+      winProb: 0.296,
+      u5Wins: [true, false, false, false, true],
       u5FirstBreaks: [false, true, false, false, true],
       u5Tiebreaks: [2, 1, 1, 2, 1],
-      u5HandicapGames: [1, -1, 0, -2, -1],
+      u5HandicapGames: [1, -3, -2, -3, -1],
       eloBase: 1865,
-      firstInPct: 0.68,
-      firstWonPct: 0.82,
+      firstInPct: 0.70,
+      firstWonPct: 0.77,
       secondWonPct: 0.50,
       rpwPct: 0.29,
       fat14dTarget: 6.1,
@@ -922,11 +1031,12 @@ const ATP_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#FF6800',
       kitBrand: 'nike',
     },
+    season2026: { wins: 33, losses: 23, totalAces: 437, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 9.1,
-      u5AcesTarget: [8, 10, 9, 7, 10],
+      baseAces: 7.8,
+      u5AcesTarget: [8, 9, 7, 7, 8],
       baseDf: 2.6,
-      winProb: 0.61,
+      winProb: 0.589,
       u5Wins: [true, false, true, false, true],
       u5FirstBreaks: [true, false, true, true, false],
       u5Tiebreaks: [0, 1, 0, 1, 1],
@@ -968,11 +1078,12 @@ const WTA_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#00F5B8',
       kitBrand: 'yonex',
     },
+    season2026: { wins: 54, losses: 14, totalAces: 438, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 8.6,
-      u5AcesTarget: [11, 10, 8, 12, 9], // avg 10.0, delta +1.4
+      baseAces: 6.4,
+      u5AcesTarget: [7, 6, 5, 8, 6],
       baseDf: 2.6,
-      winProb: 0.76,
+      winProb: 0.794,
       u5Wins: [true, true, true, false, true],
       u5FirstBreaks: [true, true, true, false, true],
       u5Tiebreaks: [1, 0, 1, 0, 0],
@@ -1011,11 +1122,12 @@ const WTA_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#FF6800',
       kitBrand: 'nike',
     },
+    season2026: { wins: 48, losses: 13, totalAces: 299, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 7.4,
-      u5AcesTarget: [9, 8, 7, 10, 8], // avg 8.4, delta +1.0
+      baseAces: 4.9,
+      u5AcesTarget: [5, 4, 5, 6, 5],
       baseDf: 3.1,
-      winProb: 0.85,
+      winProb: 0.787,
       u5Wins: [true, true, true, true, false],
       u5FirstBreaks: [true, true, true, true, false],
       u5Tiebreaks: [0, 1, 0, 1, 0],
@@ -1054,11 +1166,12 @@ const WTA_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#CBFF00',
       kitBrand: 'nike',
     },
+    season2026: { wins: 25, losses: 14, totalAces: 301, activeMonths: [3, 4, 5, 6, 7, 8, 9, 10] },
     profile: {
-      baseAces: 8.2,
-      u5AcesTarget: [7, 9, 8, 7, 8], // avg 7.8, delta -0.4
+      baseAces: 7.7,
+      u5AcesTarget: [8, 9, 7, 8, 7],
       baseDf: 3.5,
-      winProb: 0.70,
+      winProb: 0.641,
       u5Wins: [true, true, false, true, false],
       u5FirstBreaks: [true, false, true, true, false],
       u5Tiebreaks: [1, 0, 0, 1, 0],
@@ -1097,17 +1210,18 @@ const WTA_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#00F5B8',
       kitBrand: 'on',
     },
+    season2026: { wins: 39, losses: 14, totalAces: 92, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 4.1,
-      u5AcesTarget: [5, 4, 6, 4, 5],
+      baseAces: 1.7,
+      u5AcesTarget: [2, 1, 2, 2, 2],
       baseDf: 1.9,
-      winProb: 0.87,
-      u5Wins: [true, true, true, true, true],
+      winProb: 0.736,
+      u5Wins: [true, true, true, true, false],
       u5FirstBreaks: [true, true, true, true, true],
       u5Tiebreaks: [0, 0, 0, 1, 0],
       u5HandicapGames: [7, 6, 8, 5, 6],
       eloBase: 2155,
-      firstInPct: 0.67,
+      firstInPct: 0.669,
       firstWonPct: 0.70,
       secondWonPct: 0.54,
       rpwPct: 0.51,
@@ -1140,11 +1254,12 @@ const WTA_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#008BFF',
       kitBrand: 'nike',
     },
+    season2026: { wins: 31, losses: 13, totalAces: 191, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
     profile: {
-      baseAces: 6.8,
-      u5AcesTarget: [8, 7, 6, 8, 7],
+      baseAces: 4.3,
+      u5AcesTarget: [5, 4, 4, 5, 4],
       baseDf: 2.9,
-      winProb: 0.69,
+      winProb: 0.705,
       u5Wins: [true, false, true, true, true],
       u5FirstBreaks: [true, true, false, true, false],
       u5Tiebreaks: [0, 1, 0, 0, 1],
@@ -1183,11 +1298,12 @@ const WTA_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#CBFF00',
       kitBrand: 'nb',
     },
+    season2026: { wins: 46, losses: 15, totalAces: 205, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 5.1,
-      u5AcesTarget: [6, 5, 4, 7, 5],
+      baseAces: 3.4,
+      u5AcesTarget: [4, 3, 3, 4, 3],
       baseDf: 4.4,
-      winProb: 0.77,
+      winProb: 0.754,
       u5Wins: [true, true, true, false, true],
       u5FirstBreaks: [true, true, false, true, true],
       u5Tiebreaks: [0, 1, 0, 0, 0],
@@ -1226,11 +1342,12 @@ const WTA_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#00F5B8',
       kitBrand: 'adidas',
     },
+    season2026: { wins: 52, losses: 16, totalAces: 293, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 3.4,
-      u5AcesTarget: [4, 3, 4, 2, 4],
+      baseAces: 4.3,
+      u5AcesTarget: [5, 4, 4, 5, 4],
       baseDf: 1.7,
-      winProb: 0.74,
+      winProb: 0.765,
       u5Wins: [true, true, false, true, true],
       u5FirstBreaks: [true, false, true, true, true],
       u5Tiebreaks: [0, 0, 1, 0, 0],
@@ -1269,11 +1386,12 @@ const WTA_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#008BFF',
       kitBrand: 'nike',
     },
+    season2026: { wins: 55, losses: 16, totalAces: 223, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] },
     profile: {
-      baseAces: 4.5,
-      u5AcesTarget: [6, 5, 4, 5, 6],
+      baseAces: 3.1,
+      u5AcesTarget: [3, 4, 3, 2, 4],
       baseDf: 2.3,
-      winProb: 0.78,
+      winProb: 0.775,
       u5Wins: [true, true, true, false, true],
       u5FirstBreaks: [true, true, false, true, true],
       u5Tiebreaks: [0, 1, 0, 0, 0],
@@ -1312,12 +1430,13 @@ const WTA_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#CBFF00',
       kitBrand: 'asics',
     },
+    season2026: { wins: 19, losses: 17, totalAces: 54, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
     profile: {
-      baseAces: 2.3,
-      u5AcesTarget: [3, 2, 2, 3, 2],
+      baseAces: 1.5,
+      u5AcesTarget: [2, 1, 1, 2, 1],
       baseDf: 2.1,
-      winProb: 0.66,
-      u5Wins: [true, false, true, true, false],
+      winProb: 0.528,
+      u5Wins: [true, false, true, false, false],
       u5FirstBreaks: [true, false, true, true, false],
       u5Tiebreaks: [0, 1, 0, 0, 0],
       u5HandicapGames: [3, -2, 4, 2, -1],
@@ -1355,12 +1474,13 @@ const WTA_BLUEPRINTS: PlayerBlueprint[] = [
       accentColor: '#00F5B8',
       kitBrand: 'nike',
     },
+    season2026: { wins: 30, losses: 12, totalAces: 260, activeMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] },
     profile: {
-      baseAces: 7.6,
-      u5AcesTarget: [8, 7, 6, 9, 7],
+      baseAces: 6.2,
+      u5AcesTarget: [7, 6, 5, 7, 6],
       baseDf: 3.3,
-      winProb: 0.60,
-      u5Wins: [true, false, true, false, true],
+      winProb: 0.714,
+      u5Wins: [true, false, true, true, true],
       u5FirstBreaks: [false, true, true, false, false],
       u5Tiebreaks: [1, 0, 1, 0, 0],
       u5HandicapGames: [2, -3, 3, -1, 2],
@@ -1402,7 +1522,7 @@ const OPPONENTS_WTA = [
   { id: 'OPP:W10', name: 'Liudmila Samsonova', nat: 'RU', rank: 22 },
 ];
 
-const MATCH_SLOTS: Array<{
+interface CalendarSlot {
   tId: string;
   tName: string;
   level: 'G' | 'M' | 'A';
@@ -1410,38 +1530,151 @@ const MATCH_SLOTS: Array<{
   baseSurface: BaseSurface;
   indoor: boolean;
   date: string;
+  month: number;
   year: number;
   bestOf: 3 | 5;
-}> = [
-  { tId: 'madrid-2026', tName: 'Mutua Madrid Open', level: 'M', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2026-04-29', year: 2026, bestOf: 3 },
-  { tId: 'madrid-2026', tName: 'Mutua Madrid Open', level: 'M', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2026-04-26', year: 2026, bestOf: 3 },
-  { tId: 'mc-2026', tName: 'Monte-Carlo', level: 'M', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2026-04-11', year: 2026, bestOf: 3 },
-  { tId: 'mc-2026', tName: 'Monte-Carlo', level: 'M', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2026-04-09', year: 2026, bestOf: 3 },
-  { tId: 'miami-2026', tName: 'Miami Open', level: 'M', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, date: '2026-03-28', year: 2026, bestOf: 3 },
-  { tId: 'miami-2026', tName: 'Miami Open', level: 'M', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, date: '2026-03-25', year: 2026, bestOf: 3 },
-  { tId: 'miami-2026', tName: 'Miami Open', level: 'M', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, date: '2026-03-22', year: 2026, bestOf: 3 },
-  { tId: 'iw-2026', tName: 'Indian Wells', level: 'M', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, date: '2026-03-14', year: 2026, bestOf: 3 },
-  { tId: 'iw-2026', tName: 'Indian Wells', level: 'M', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, date: '2026-03-11', year: 2026, bestOf: 3 },
-  { tId: 'doha-2026', tName: 'Qatar Open', level: 'M', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, date: '2026-02-20', year: 2026, bestOf: 3 },
-  { tId: 'rotterdam-2026', tName: 'Rotterdam Open', level: 'A', surface: 'Hard Indoor', baseSurface: 'Hard', indoor: true, date: '2026-02-14', year: 2026, bestOf: 3 },
-  { tId: 'ao-2026', tName: 'Australian Open', level: 'G', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, date: '2026-01-23', year: 2026, bestOf: 5 },
-  { tId: 'ao-2026', tName: 'Australian Open', level: 'G', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, date: '2026-01-20', year: 2026, bestOf: 5 },
-  { tId: 'ao-2026', tName: 'Australian Open', level: 'G', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, date: '2026-01-17', year: 2026, bestOf: 5 },
-  { tId: 'uso-2026', tName: 'US Open', level: 'G', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, date: '2025-09-06', year: 2025, bestOf: 5 },
-  { tId: 'uso-2026', tName: 'US Open', level: 'G', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, date: '2025-09-03', year: 2025, bestOf: 5 },
-  { tId: 'wimbledon-2026', tName: 'Wimbledon', level: 'G', surface: 'Grass', baseSurface: 'Grass', indoor: false, date: '2025-07-08', year: 2025, bestOf: 5 },
-  { tId: 'wimbledon-2026', tName: 'Wimbledon', level: 'G', surface: 'Grass', baseSurface: 'Grass', indoor: false, date: '2025-07-05', year: 2025, bestOf: 5 },
-  { tId: 'halle-2026', tName: 'Halle Open', level: 'A', surface: 'Grass', baseSurface: 'Grass', indoor: false, date: '2025-06-20', year: 2025, bestOf: 3 },
-  { tId: 'halle-2026', tName: 'Halle Open', level: 'A', surface: 'Grass', baseSurface: 'Grass', indoor: false, date: '2025-06-18', year: 2025, bestOf: 3 },
-  { tId: 'rg-2026', tName: 'Roland Garros', level: 'G', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2025-06-03', year: 2025, bestOf: 5 },
-  { tId: 'rg-2026', tName: 'Roland Garros', level: 'G', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2025-05-30', year: 2025, bestOf: 5 },
-  { tId: 'rome-2026', tName: 'Internazionali Roma', level: 'M', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2025-05-14', year: 2025, bestOf: 3 },
-  { tId: 'rome-2026', tName: 'Internazionali Roma', level: 'M', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2025-05-11', year: 2025, bestOf: 3 },
-  { tId: 'wimbledon-2026', tName: 'Wimbledon', level: 'G', surface: 'Grass', baseSurface: 'Grass', indoor: false, date: '2024-07-07', year: 2024, bestOf: 5 },
-  { tId: 'rg-2026', tName: 'Roland Garros', level: 'G', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2024-06-02', year: 2024, bestOf: 5 },
-  { tId: 'madrid-2026', tName: 'Mutua Madrid Open', level: 'M', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2024-04-28', year: 2024, bestOf: 3 },
-  { tId: 'iw-2026', tName: 'Indian Wells', level: 'M', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, date: '2024-03-13', year: 2024, bestOf: 3 },
+  countryCode?: string;
+}
+
+const MONTH_TOURNAMENT_MAP: Record<number, Omit<CalendarSlot, 'date' | 'month' | 'year'>> = {
+  1: { tId: 'ao-2026', tName: 'Australian Open', level: 'G', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, bestOf: 5, countryCode: 'AU' },
+  2: { tId: 'rotterdam-2026', tName: 'Rotterdam / Doha', level: 'M', surface: 'Hard Indoor', baseSurface: 'Hard', indoor: true, bestOf: 3, countryCode: 'NL' },
+  3: { tId: 'miami-2026', tName: 'Indian Wells / Miami', level: 'M', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, bestOf: 3, countryCode: 'US' },
+  4: { tId: 'madrid-2026', tName: 'Monte-Carlo / Madrid', level: 'M', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, bestOf: 3, countryCode: 'ES' },
+  5: { tId: 'rg-2026', tName: 'Roma / Roland Garros', level: 'G', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, bestOf: 5, countryCode: 'FR' },
+  6: { tId: 'halle-2026', tName: 'Halle / Wimbledon', level: 'A', surface: 'Grass', baseSurface: 'Grass', indoor: false, bestOf: 3, countryCode: 'DE' },
+  7: { tId: 'wimbledon-2026', tName: 'Wimbledon', level: 'G', surface: 'Grass', baseSurface: 'Grass', indoor: false, bestOf: 5, countryCode: 'GB' },
+  8: { tId: 'cincinnati-2026', tName: 'Canada / Cincinnati', level: 'M', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, bestOf: 3, countryCode: 'US' },
+  9: { tId: 'uso-2026', tName: 'US Open', level: 'G', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, bestOf: 5, countryCode: 'US' },
+  10: { tId: 'beijing-2026', tName: 'China Open / Shanghái', level: 'M', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, bestOf: 3, countryCode: 'CN' },
+  11: { tId: 'finals-2026', tName: 'París / Finals 2026', level: 'M', surface: 'Hard Indoor', baseSurface: 'Hard', indoor: true, bestOf: 3, countryCode: 'IT' },
+};
+
+const HISTORICAL_SLOTS: CalendarSlot[] = [
+  { tId: 'uso-2026', tName: 'US Open', level: 'G', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, date: '2025-09-06', month: 9, year: 2025, bestOf: 5, countryCode: 'US' },
+  { tId: 'uso-2026', tName: 'US Open', level: 'G', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, date: '2025-09-03', month: 9, year: 2025, bestOf: 5, countryCode: 'US' },
+  { tId: 'wimbledon-2026', tName: 'Wimbledon', level: 'G', surface: 'Grass', baseSurface: 'Grass', indoor: false, date: '2025-07-08', month: 7, year: 2025, bestOf: 5, countryCode: 'GB' },
+  { tId: 'wimbledon-2026', tName: 'Wimbledon', level: 'G', surface: 'Grass', baseSurface: 'Grass', indoor: false, date: '2025-07-05', month: 7, year: 2025, bestOf: 5, countryCode: 'GB' },
+  { tId: 'halle-2026', tName: 'Halle Open', level: 'A', surface: 'Grass', baseSurface: 'Grass', indoor: false, date: '2025-06-20', month: 6, year: 2025, bestOf: 3, countryCode: 'DE' },
+  { tId: 'halle-2026', tName: 'Halle Open', level: 'A', surface: 'Grass', baseSurface: 'Grass', indoor: false, date: '2025-06-18', month: 6, year: 2025, bestOf: 3, countryCode: 'DE' },
+  { tId: 'rg-2026', tName: 'Roland Garros', level: 'G', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2025-06-03', month: 6, year: 2025, bestOf: 5, countryCode: 'FR' },
+  { tId: 'rg-2026', tName: 'Roland Garros', level: 'G', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2025-05-30', month: 5, year: 2025, bestOf: 5, countryCode: 'FR' },
+  { tId: 'rome-2026', tName: 'Internazionali Roma', level: 'M', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2025-05-14', month: 5, year: 2025, bestOf: 3, countryCode: 'IT' },
+  { tId: 'rome-2026', tName: 'Internazionali Roma', level: 'M', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2025-05-11', month: 5, year: 2025, bestOf: 3, countryCode: 'IT' },
+  { tId: 'wimbledon-2026', tName: 'Wimbledon', level: 'G', surface: 'Grass', baseSurface: 'Grass', indoor: false, date: '2024-07-07', month: 7, year: 2024, bestOf: 5, countryCode: 'GB' },
+  { tId: 'rg-2026', tName: 'Roland Garros', level: 'G', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2024-06-02', month: 6, year: 2024, bestOf: 5, countryCode: 'FR' },
+  { tId: 'madrid-2026', tName: 'Mutua Madrid Open', level: 'M', surface: 'Clay Outdoor', baseSurface: 'Clay', indoor: false, date: '2024-04-28', month: 4, year: 2024, bestOf: 3, countryCode: 'ES' },
+  { tId: 'iw-2026', tName: 'Indian Wells', level: 'M', surface: 'Hard Outdoor', baseSurface: 'Hard', indoor: false, date: '2024-03-13', month: 3, year: 2024, bestOf: 3, countryCode: 'US' },
 ];
+
+/** Builds full Jan–Nov 2026 calendar slots matching exact verified season match count per player. */
+function buildSeason2026Slots(s26: VerifiedSeason2026): CalendarSlot[] {
+  const total = s26.wins + s26.losses;
+  const months = s26.activeMonths;
+  const basePerMonth = Math.floor(total / months.length);
+  let remainder = total % months.length;
+
+  const slots: CalendarSlot[] = [];
+  for (let mIdx = 0; mIdx < months.length; mIdx++) {
+    const month = months[mIdx];
+    const count = basePerMonth + (remainder > 0 ? 1 : 0);
+    if (remainder > 0) remainder--;
+    const tmpl = MONTH_TOURNAMENT_MAP[month] ?? MONTH_TOURNAMENT_MAP[10];
+
+    for (let k = 0; k < count; k++) {
+      // Spread matches cleanly within real tournament days (capped <= 29 so never leaks past Nov 2026)
+      let day = Math.min(28, 4 + Math.round((k / Math.max(1, count)) * 22));
+      let tId = tmpl.tId;
+      let tName = tmpl.tName;
+      let countryCode = tmpl.countryCode;
+
+      if (month === 4) {
+        // Explicit Monte-Carlo -> Madrid transition with distinct match days (no duplicate Apr 29 dates)
+        if (k === 0) {
+          day = 20;
+          tId = 'mc-2026';
+          tName = 'Monte-Carlo';
+          countryCode = 'MC';
+        } else if (k <= 3) {
+          const madridDays = [23, 26, 29];
+          day = madridDays[k - 1];
+          tId = 'madrid-2026';
+          tName = 'Mutua Madrid Open';
+          countryCode = 'ES';
+        } else {
+          const earlyMcDays = [18, 16, 14, 12, 10, 8, 6];
+          day = earlyMcDays[k - 4] ?? Math.max(1, 20 - k * 2);
+          tId = 'mc-2026';
+          tName = 'Monte-Carlo';
+          countryCode = 'MC';
+        }
+      } else if (month === 11) {
+        day = Math.min(22, 4 + Math.round((k / Math.max(1, count)) * 16));
+      } else if (month === 1) {
+        day = Math.min(28, 12 + Math.round((k / Math.max(1, count)) * 14));
+      }
+
+      const date = `2026-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      slots.push({
+        tId,
+        tName,
+        level: tmpl.level,
+        surface: tmpl.surface,
+        baseSurface: tmpl.baseSurface,
+        indoor: tmpl.indoor,
+        date,
+        month,
+        year: 2026,
+        bestOf: tmpl.bestOf,
+        countryCode,
+      });
+    }
+  }
+
+  return slots.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)); // newest first
+}
+
+/** Distributes exact verified totalAces across 2026 matches with surface multipliers and zero drift. */
+function allocateExactSeasonAces(
+  slots: CalendarSlot[],
+  totalAces: number,
+  rand: () => number
+): number[] {
+  const n = slots.length;
+  if (n === 0) return [];
+  const rawWeights = slots.map((slot) => {
+    const surfMult = slot.baseSurface === 'Grass' ? 1.2 : slot.baseSurface === 'Clay' ? 0.84 : 1.0;
+    const noise = 0.65 + rand() * 0.7;
+    return surfMult * noise;
+  });
+  const weightSum = rawWeights.reduce((a, b) => a + b, 0) || 1;
+  const allocated = rawWeights.map((w) => Math.max(0, Math.round((w / weightSum) * totalAces)));
+  let diff = totalAces - allocated.reduce((a, b) => a + b, 0);
+
+  let guard = 0;
+  while (diff !== 0 && guard < 2000) {
+    const idx = guard % n;
+    if (diff > 0) {
+      allocated[idx] += 1;
+      diff -= 1;
+    } else if (allocated[idx] > 0) {
+      allocated[idx] -= 1;
+      diff += 1;
+    }
+    guard++;
+  }
+  return allocated;
+}
+
+/** Distributes exact verified wins/losses count across 2026 matches (deterministic). */
+function allocateExactWins(count: number, wins: number, rand: () => number): boolean[] {
+  const arr = Array.from({ length: count }, (_, i) => i < wins);
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
 
 const ROUNDS = ['F', 'SF', 'QF', 'R16', 'R32'];
 
@@ -1449,41 +1682,30 @@ function buildPlayerMatches(bp: PlayerBlueprint): PlayerMatchPerspective[] {
   const rand = createMulberry32(hashSeed(bp.identity.playerId));
   const oppPool = bp.identity.tour === 'ATP' ? OPPONENTS_ATP : OPPONENTS_WTA;
   const isWta = bp.identity.tour === 'WTA';
-  const refDateMs = new Date('2026-04-30T16:00:00Z').getTime();
 
-  // Compute baseline aces mean across matches 5..27 so U5 delta equals (u5Mean - baseAces) accurately
+  const season2026Slots = buildSeason2026Slots(bp.season2026);
+  const season2026Aces = allocateExactSeasonAces(season2026Slots, bp.season2026.totalAces, rand);
+  const season2026Wins = allocateExactWins(season2026Slots.length, bp.season2026.wins, rand);
+
+  const allSlots: CalendarSlot[] = [...season2026Slots, ...HISTORICAL_SLOTS];
   const matches: PlayerMatchPerspective[] = [];
-  const totalSlots = MATCH_SLOTS.length;
 
-  // Target dates within 14d for first 2-4 matches so fatigue14dHours matches profile nicely
-  const fatMinsTotal = Math.round(bp.profile.fat14dTarget * 60);
-  const recentMatchCountForFat = fatMinsTotal > 540 ? 4 : fatMinsTotal > 360 ? 3 : 2;
-
-  for (let i = 0; i < totalSlots; i++) {
-    const slot = MATCH_SLOTS[i];
+  for (let i = 0; i < allSlots.length; i++) {
+    const slot = allSlots[i];
     const opp = oppPool[Math.floor(rand() * oppPool.length)];
-    const isU5 = i < 5;
+    const is2026 = i < season2026Slots.length;
     const bestOf = isWta ? 3 : slot.bestOf;
 
     const surfaceAceMult =
-      slot.baseSurface === 'Grass' ? 1.18 : slot.baseSurface === 'Clay' ? 0.86 : 1.0;
+      slot.baseSurface === 'Grass' ? 1.18 : slot.baseSurface === 'Clay' ? 0.85 : 1.0;
 
-    // Aces
-    let aces: number;
-    if (isU5) {
-      aces = bp.profile.u5AcesTarget[i];
-    } else {
-      const spread = (rand() - 0.5) * 4.5;
-      aces = Math.max(0, Math.round((bp.profile.baseAces + spread) * (i >= 15 ? 1.0 : surfaceAceMult)));
-    }
+    const aces = is2026
+      ? season2026Aces[i]
+      : Math.max(0, Math.round((bp.profile.baseAces + (rand() - 0.5) * 4.0) * surfaceAceMult));
 
-    const won = isU5 ? bp.profile.u5Wins[i] : rand() < bp.profile.winProb;
-    const firstBreakOwn = isU5 ? bp.profile.u5FirstBreaks[i] : rand() < (won ? 0.72 : 0.34);
-    const tiebreaksPlayed = isU5
-      ? bp.profile.u5Tiebreaks[i]
-      : rand() < (bp.profile.baseAces >= 12 ? 0.42 : 0.2)
-      ? 1
-      : 0;
+    const won = is2026 ? season2026Wins[i] : rand() < bp.profile.winProb;
+    const firstBreakOwn = rand() < (won ? 0.72 : 0.34);
+    const tiebreaksPlayed = rand() < (bp.profile.baseAces >= 11 ? 0.42 : 0.2) ? 1 : 0;
 
     const isStraight = won ? rand() < 0.65 : rand() < 0.45;
     const setsPlayed = bestOf === 5 ? (isStraight ? 3 : rand() < 0.5 ? 4 : 5) : isStraight ? 2 : 3;
@@ -1491,12 +1713,9 @@ function buildPlayerMatches(bp: PlayerBlueprint): PlayerMatchPerspective[] {
     const wonASet = won || !isStraight;
     const wonStraightSets = won && isStraight;
     const wonFromBehind = won && !wonFirstSet;
-    const wonBagelSet = won && rand() < (bp.profile.winProb > 0.8 ? 0.16 : 0.05);
+    const wonBagelSet = won && rand() < (bp.profile.winProb > 0.78 ? 0.16 : 0.05);
 
-    const hcpTarget = isU5
-      ? bp.profile.u5HandicapGames[i]
-      : Math.round((won ? 3.5 : -3.2) + (rand() - 0.5) * 4);
-
+    const hcpTarget = Math.round((won ? 3.6 : -3.2) + (rand() - 0.5) * 3.8);
     const baseTotalGames = setsPlayed === 2 ? 20 : setsPlayed === 3 ? 29 : setsPlayed === 4 ? 38 : 44;
     const totalGames = Math.max(12, baseTotalGames + tiebreaksPlayed * 2 + Math.round((rand() - 0.5) * 4));
     const playerGames = Math.max(4, Math.min(totalGames - 3, Math.round((totalGames + hcpTarget) / 2)));
@@ -1508,15 +1727,15 @@ function buildPlayerMatches(bp: PlayerBlueprint): PlayerMatchPerspective[] {
     const svpt = Math.round(svGms * (6.1 + (rand() - 0.5) * 1.1));
     const oppSvpt = Math.round(oppSvGms * (6.2 + (rand() - 0.5) * 1.1));
 
-    const firstInPct = clampVal(bp.profile.firstInPct + (rand() - 0.5) * 0.08, 0.5, 0.8);
+    const firstInPct = clampVal(bp.profile.firstInPct + (rand() - 0.5) * 0.06, 0.5, 0.8);
     const firstWonPct = clampVal(
-      bp.profile.firstWonPct + (slot.baseSurface === 'Grass' ? 0.03 : slot.baseSurface === 'Clay' ? -0.02 : 0) + (rand() - 0.5) * 0.08,
+      bp.profile.firstWonPct + (slot.baseSurface === 'Grass' ? 0.03 : slot.baseSurface === 'Clay' ? -0.02 : 0) + (rand() - 0.5) * 0.06,
       0.55,
       0.92
     );
-    const secondWonPct = clampVal(bp.profile.secondWonPct + (rand() - 0.5) * 0.09, 0.35, 0.72);
+    const secondWonPct = clampVal(bp.profile.secondWonPct + (rand() - 0.5) * 0.07, 0.35, 0.72);
     const rpwPct = clampVal(
-      bp.profile.rpwPct + (slot.baseSurface === 'Clay' ? 0.03 : slot.baseSurface === 'Grass' ? -0.03 : 0) + (rand() - 0.5) * 0.08,
+      bp.profile.rpwPct + (slot.baseSurface === 'Clay' ? 0.03 : slot.baseSurface === 'Grass' ? -0.03 : 0) + (rand() - 0.5) * 0.07,
       0.22,
       0.58
     );
@@ -1526,12 +1745,12 @@ function buildPlayerMatches(bp: PlayerBlueprint): PlayerMatchPerspective[] {
     const secondServes = Math.max(1, svpt - firstServesIn);
     const secondServePointsWon = Math.round(secondServes * secondWonPct);
 
-    const df = Math.max(0, Math.round(bp.profile.baseDf + (rand() - 0.5) * 2.2));
-    const bpFaced = Math.max(0, Math.round((won ? 3.2 : 7.5) + (1 - bp.profile.firstWonPct) * 8 + (rand() - 0.5) * 2.5));
+    const df = Math.max(0, Math.round(bp.profile.baseDf + (rand() - 0.5) * 2.0));
+    const bpFaced = Math.max(0, Math.round((won ? 3.2 : 7.5) + (1 - bp.profile.firstWonPct) * 8 + (rand() - 0.5) * 2.4));
     const breaksConceded = Math.min(bpFaced, Math.max(0, Math.round(bpFaced * (won ? 0.28 : 0.52))));
     const bpSaved = bpFaced - breaksConceded;
 
-    const oppBpFaced = Math.max(0, Math.round((won ? 7.8 : 3.4) + (bp.profile.rpwPct - 0.35) * 14 + (rand() - 0.5) * 2.5));
+    const oppBpFaced = Math.max(0, Math.round((won ? 7.8 : 3.4) + (bp.profile.rpwPct - 0.35) * 14 + (rand() - 0.5) * 2.4));
     const breaksMade = Math.min(oppBpFaced, Math.max(0, Math.round(oppBpFaced * (won ? 0.48 : 0.25))));
     const oppBpSaved = oppBpFaced - breaksMade;
 
@@ -1540,22 +1759,12 @@ function buildPlayerMatches(bp: PlayerBlueprint): PlayerMatchPerspective[] {
     const oppFirstWon = Math.min(oppFirstIn, Math.round(oppPtsWon * 0.68));
     const oppSecondWon = Math.max(0, oppPtsWon - oppFirstWon);
 
-    // Date spacing: place top recentMatchCountForFat inside the last 14 days so fat14dHours matches blueprint cleanly
-    let dateStr = slot.date;
-    let timestamp = new Date(`${slot.date}T15:00:00Z`).getTime();
-    let durationMinutes: number;
-    if (i < recentMatchCountForFat) {
-      const daysAgo = 1 + i * 3;
-      timestamp = refDateMs - daysAgo * 86_400_000;
-      const dt = new Date(timestamp);
-      dateStr = dt.toISOString().slice(0, 10);
-      durationMinutes = Math.round(fatMinsTotal / recentMatchCountForFat);
-    } else {
-      durationMinutes = Math.round(setsPlayed * 42 + tiebreaksPlayed * 12 + rand() * 20);
-    }
+    const dateStr = slot.date;
+    const timestamp = new Date(`${slot.date}T15:00:00Z`).getTime() - (i % 4) * 3600_000;
+    const durationMinutes = Math.round(setsPlayed * 42 + tiebreaksPlayed * 12 + rand() * 18);
 
     const score = buildRealisticScore(won, setsPlayed, bestOf, tiebreaksPlayed, wonFirstSet, wonBagelSet);
-    const eloDelta = (i * -4) + Math.round((rand() - 0.5) * 18);
+    const eloDelta = i * -2 + Math.round((rand() - 0.5) * 16);
 
     matches.push({
       matchId: `${bp.identity.playerId}-${slot.tId}-${i}`,
@@ -1565,6 +1774,7 @@ function buildPlayerMatches(bp: PlayerBlueprint): PlayerMatchPerspective[] {
       tournamentId: slot.tId,
       tournamentName: slot.tName,
       tournamentLevel: slot.level,
+      countryCode: slot.countryCode,
       round: ROUNDS[i % ROUNDS.length],
       roundOrder: 80 - (i % ROUNDS.length) * 10,
       surface: slot.surface,
@@ -1668,36 +1878,45 @@ function buildRealisticScore(
   return sets.join(' ');
 }
 
-export const ALL_PLAYERS: PlayerRecord[] = [...ATP_BLUEPRINTS, ...WTA_BLUEPRINTS].map((bp) => ({
-  identity: bp.identity,
-  matches: buildPlayerMatches(bp),
-  exhibitionMatches: getExhibitionMatchesForPlayer(bp.identity.playerId),
-}));
+export const ALL_PLAYERS: PlayerRecord[] = [...ATP_BLUEPRINTS, ...WTA_BLUEPRINTS].map((bp) => {
+  const matches = buildPlayerMatches(bp);
+  const debutYear = 2026 - bp.identity.careerDistinctYears + 1;
+  const identity: PlayerIdentity = {
+    ...bp.identity,
+    debutYear,
+  };
+  return {
+    identity,
+    matches,
+    exhibitionMatches: getExhibitionMatchesForPlayer(identity.playerId),
+    careerYearlyStats: buildCareerYearlyStats(identity, matches),
+  };
+});
 
 export const CONTEXT_NEWS: ContextNewsItem[] = [
   {
     id: 'n1',
     tour: 'ATP',
     category: 'TOURNAMENT_CONTEXT',
-    title: 'Altitud en Madrid dispara promedio de Aces (+1.8 vs media clay)',
+    title: 'Balance 2026: Mpetshi Perricard (16.8) y Taylor Fritz (14.0) lideran Aces ATP',
     summary:
-      'Las condiciones de la Caja Mágica (650m de altitud) elevan la velocidad del saque y benefician líneas de Aces Over para sacadores de alto % Hold como Jakub Mensik, Matteo Berrettini y Hubert Hurkacz.',
-    source: 'RAPID Surface Monitor',
-    date: '2026-04-29',
+      'Con la temporada oficial 2026 concluida (Ene–Nov), Giovanni Mpetshi Perricard encabeza el circuito en aces por partido (16.8), seguido por Taylor Fritz (~950 totales) y Hubert Hurkacz (12.6).',
+    source: 'ATP Season Stats 2026',
+    date: '2026-11-22',
     evidenceLevel: 'CONFIRMED',
     affectedMarkets: ['ACES', 'TIEBREAKS', 'FIRST_SET_GAMES'],
-    tournamentName: 'Mutua Madrid Open',
+    tournamentName: 'ATP / WTA Finals',
   },
   {
     id: 'n2',
     tour: 'ATP',
     category: 'RETIREMENT_RECORD',
-    title: 'Jack Draper gestiona carga física tras 11.4h en 14 días',
+    title: 'Jack Draper cerró una temporada 2026 acortada por lesión (8–7)',
     summary:
-      'Alerta elevada de fatiga acumulada (Fat 14d). El motor reduce la proyección de velocidad de 1º saque en -2.8% y recomienda cautela en líneas altas de Hándicap y Aces.',
+      'El británico solo disputó 15 partidos oficiales en el primer semestre de 2026 (6.7 aces/partido) antes de interrumpir su calendario.',
     source: 'Evaluación Física ATP',
-    date: '2026-04-28',
-    evidenceLevel: 'REPORTED',
+    date: '2026-11-18',
+    evidenceLevel: 'CONFIRMED',
     affectedMarkets: ['ACES', 'DOUBLE_FAULTS', 'GAME_HANDICAP'],
     playerName: 'Jack Draper',
   },
@@ -1705,11 +1924,11 @@ export const CONTEXT_NEWS: ContextNewsItem[] = [
     id: 'n3',
     tour: 'WTA',
     category: 'TOURNAMENT_CONTEXT',
-    title: 'Elena Rybakina lidera la ventana U5 en Aces WTA (10.0 / part.)',
+    title: 'Elena Rybakina lidera los Aces WTA 2026 con 438 totales (54–14)',
     summary:
-      'La kazaja registra un delta positivo de +1.4 aces por partido respecto a su media histórica y mantiene un 74% de puntos ganados con el primer servicio sobre polvo de ladrillo.',
-    source: 'Top Index Telemetry',
-    date: '2026-04-29',
+      'Rybakina cerró 2026 como líder total de aces del circuito femenino (6.4/part.), mientras Qinwen Zheng registró el mayor promedio por partido (7.7 · 301 aces en 39 partidos).',
+    source: 'WTA Season Stats 2026',
+    date: '2026-11-20',
     evidenceLevel: 'CONFIRMED',
     affectedMarkets: ['ACES', 'HOLD_PCT'],
     playerName: 'Elena Rybakina',
@@ -1718,40 +1937,40 @@ export const CONTEXT_NEWS: ContextNewsItem[] = [
     id: 'n4',
     tour: 'ATP',
     category: 'EXTERNAL_NEWS_FEED',
-    title: 'Carlos Alcaraz acumula 17.7h en cancha en las últimas dos semanas',
+    title: 'Jannik Sinner (44–3) y Carlos Alcaraz (49–5) dominan eficiencia en 2026',
     summary:
-      'Tras título en Monte-Carlo y rondas avanzadas en Madrid, Alcaraz presenta la mayor carga Fat 14d del Top 10. Aun así sostiene un RPW élite superior al 44%.',
+      'Sinner lideró el Serve Rating ATP con 93.4% de Hold y 9.7 aces/partido; Alcaraz conquistó AO, París y Finals con 249 aces totales y 88% de Hold.',
     source: 'Match Load Tracker',
-    date: '2026-04-28',
+    date: '2026-11-16',
     evidenceLevel: 'CONFIRMED',
     affectedMarkets: ['CUMULATIVE_FATIGUE', 'TOTAL_GAMES'],
-    playerName: 'Carlos Alcaraz',
+    playerName: 'Jannik Sinner',
   },
   {
     id: 'n5',
     tour: 'WTA',
-    category: 'WEATHER_CONDITIONS',
-    title: 'Pronóstico seco y 24°C en Madrid acelera bote en pista central',
+    category: 'TOURNAMENT_CONTEXT',
+    title: 'Mirra Andreeva (55–16) y Aryna Sabalenka (48–13) completan la élite 2026',
     summary:
-      'Sin lluvias previstas para la jornada de cuartos y semifinales en Manolo Santana. Condiciones ideales para partidos de >21.5 juegos en WTA y >22.5 en ATP.',
-    source: 'Weather Court Feed',
-    date: '2026-04-29',
+      'Andreeva sumó 223 aces y los títulos de Roland Garros y WTA Finals; Sabalenka registró 299 aces, Coco Gauff 205 y Jessica Pegula 293.',
+    source: 'WTA Tour Feed',
+    date: '2026-11-15',
     evidenceLevel: 'CONFIRMED',
     affectedMarkets: ['TOTAL_GAMES', 'FIRST_SET_GAMES'],
-    tournamentName: 'Mutua Madrid Open',
+    tournamentName: 'ATP / WTA Finals',
   },
   {
     id: 'n6',
     tour: 'ATP',
     category: 'TOURNAMENT_CONTEXT',
-    title: 'Matteo Berrettini suma 5 tie-breaks consecutivos en su ventana U5',
+    title: 'Alexander Zverev acumula 70 victorias en 89 partidos durante 2026',
     summary:
-      'Con un promedio de 1.00 TB/partido y 16.6 aces en U5, el italiano presenta el perfil más sólido del circuito para mercados de Tiebreak Sí y Juegos 1er Set Over 9.5.',
+      'El alemán fue el jugador con mayor volumen de partidos en el circuito (70–19) conquistando Roland Garros y US Open con ~9.8 aces por encuentro.',
     source: 'RAPID Sequence Engine',
-    date: '2026-04-27',
+    date: '2026-11-14',
     evidenceLevel: 'CONFIRMED',
     affectedMarkets: ['TIEBREAKS', 'ACES', 'FIRST_SET_GAMES'],
-    playerName: 'Matteo Berrettini',
+    playerName: 'Alexander Zverev',
   },
 ];
 

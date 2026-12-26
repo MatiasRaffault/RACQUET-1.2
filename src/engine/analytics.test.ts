@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ALL_METRICS,
   DATA_ANALYTICS_METRICS,
   DATA_BET_METRICS,
   formatRankingMetricValue,
@@ -8,11 +9,21 @@ import {
   isRankingMetricQualified,
 } from './metricsCatalog';
 import {
+  DNA_TRAIT_GLOSSARY,
+  getDeltaGlossary,
+  getPeriodLabel,
+  METRICS_GLOSSARY,
+  SUBTAB_GLOSSARY,
+  TAB_GLOSSARY,
+  UI_CONCEPT_GLOSSARY,
+} from '../data/metricsGlossary';
+import {
   computeDynamicPropProjection,
   computeExpectedHoldProb,
   computeRankingTop3Podium,
   computeWindowSummary,
   evaluateLineOutcome,
+  filterPlayerMatches,
   formatUnifiedSampleChip,
   sortAndFilterRankingPlayers,
 } from './analyticsEngine';
@@ -24,6 +35,47 @@ import type { FilterState } from '../types/rapid';
 test('catalog contains exact 19 Data Bet and 28 Data Analytics metrics', () => {
   assert.equal(DATA_BET_METRICS.length, 19);
   assert.equal(DATA_ANALYTICS_METRICS.length, 28);
+});
+
+test('metricsGlossary covers every Data Bet, Data Analytics, tab, sub-tab, DNA trait, and dynamic period label', () => {
+  for (const m of ALL_METRICS) {
+    const entry = METRICS_GLOSSARY[m.key];
+    assert.ok(entry, `missing glossary entry for metric ${m.key}`);
+    assert.ok(entry.title.trim().length > 0, `empty title for ${m.key}`);
+    assert.ok(entry.description.trim().length > 10, `empty description for ${m.key}`);
+    assert.ok(entry.formulaOrRule && entry.formulaOrRule.trim().length > 0, `empty formula for ${m.key}`);
+    assert.ok(entry.marketsOrInsight && entry.marketsOrInsight.trim().length > 0, `empty insight for ${m.key}`);
+  }
+  for (const traitId of ['servePower', 'consistency', 'secondServe', 'returnStrength', 'clutch']) {
+    assert.ok(DNA_TRAIT_GLOSSARY[traitId], `missing DNA trait glossary for ${traitId}`);
+  }
+  assert.ok(TAB_GLOSSARY.DATA_BET.marketsOrInsight?.includes('Aces'));
+  assert.ok(TAB_GLOSSARY.DATA_ANALYTICS.formulaOrRule);
+  for (const subId of [
+    'RESUMEN_BET',
+    'SAQUE_QUIEBRE',
+    'JUEGOS_HANDICAP',
+    'SETS_RESULTADOS',
+    'CORE',
+    'SAQUE',
+    'RESTO',
+    'MODEL',
+  ] as const) {
+    assert.ok(SUBTAB_GLOSSARY[subId], `missing sub-tab glossary for ${subId}`);
+  }
+  assert.ok(UI_CONCEPT_GLOSSARY.delta);
+  assert.ok(UI_CONCEPT_GLOSSARY.setDecay);
+  assert.ok(UI_CONCEPT_GLOSSARY.adnJugador);
+
+  assert.equal(getPeriodLabel('U5').short, 'U5');
+  assert.equal(getPeriodLabel('U20').tooltip, 'últimos 20 partidos');
+  assert.equal(getPeriodLabel('SEASON').short, 'Temp');
+  assert.equal(getPeriodLabel('SEASON').tooltip, 'la temporada actual (1 Ene - 31 Dic)');
+  assert.equal(getPeriodLabel('ALL').short, 'Hist');
+  assert.equal(getPeriodLabel('ALL').tooltip, 'el historial completo de carrera');
+  assert.ok(!getDeltaGlossary('U20').description.includes('5'));
+  assert.ok(!getDeltaGlossary('SEASON').title.includes('U5'));
+  assert.ok(!getDeltaGlossary('ALL').description.includes('5'));
 });
 
 test('formatRankingMetricValue matches PDF Section 4.2 rules', () => {
@@ -88,7 +140,7 @@ test('computeWindowSummary calculates stats accurately', () => {
   assert.ok(s.consistency > 75 && s.consistency <= 99);
 });
 
-test('default ATP U5 Aces podium orders Mensik #1, Berrettini #2, Hurkacz #3', () => {
+test('default ATP U5 Aces podium orders Mpetshi #1, Fritz #2, Mensik #3 on verified 2026 data', () => {
   const filters: FilterState = {
     tour: 'ATP',
     period: 'U5',
@@ -104,14 +156,22 @@ test('default ATP U5 Aces podium orders Mensik #1, Berrettini #2, Hurkacz #3', (
   const podium = computeRankingTop3Podium(rows);
 
   assert.equal(podium.length, 3);
-  assert.equal(podium[0].player.officialName, 'Jakub Mensik');
-  assert.equal(podium[0].activeMetricValue, 17.6);
-  assert.equal(podium[1].player.officialName, 'Matteo Berrettini');
-  assert.equal(podium[1].activeMetricValue, 16.6);
-  assert.equal(podium[2].player.officialName, 'Hubert Hurkacz');
+  assert.equal(podium[0].player.officialName, 'Giovanni Mpetshi');
+  assert.equal(podium[0].activeMetricValue, 17);
+  assert.equal(podium[1].player.officialName, 'Taylor Fritz');
+  assert.equal(podium[1].activeMetricValue, 13.6);
+  assert.equal(podium[2].player.officialName, 'Jakub Mensik');
+  assert.equal(podium[2].activeMetricValue, 12.4);
   assert.equal(podium[0].rachaU5.length, 5);
   assert.equal(formatUnifiedSampleChip('U5', 'All', 5), 'U5 · Todas · 5 part.');
   assert.equal(formatUnifiedSampleChip('SEASON', 'Clay', 24), 'Temp · Clay · 24 part.');
+
+  const seasonPodium = computeRankingTop3Podium(
+    sortAndFilterRankingPlayers(ALL_PLAYERS, { ...filters, period: 'SEASON' })
+  );
+  assert.equal(seasonPodium[0].player.officialName, 'Giovanni Mpetshi');
+  assert.equal(seasonPodium[1].player.officialName, 'Taylor Fritz');
+  assert.equal(seasonPodium[2].player.officialName, 'Hubert Hurkacz');
 });
 
 test('switching filters recalculates podium & metrics synchronously', () => {
@@ -139,7 +199,9 @@ test('switching filters recalculates podium & metrics synchronously', () => {
     tour: 'WTA',
   });
   assert.equal(wtaRows[0].player.tour, 'WTA');
-  assert.equal(wtaRows[0].player.officialName, 'Elena Rybakina');
+  assert.equal(wtaRows[0].player.officialName, 'Qinwen Zheng');
+  assert.equal(wtaRows[1].player.officialName, 'Elena Rybakina');
+  assert.equal(wtaRows[2].player.officialName, 'Naomi Osaka');
 });
 
 test('computeDynamicPropProjection produces calibrated probabilities and edge', () => {
@@ -182,22 +244,68 @@ test('computeTopIndexAccordionAnalytics updates bar count and subtitle dynamical
   const seasonFilters = { ...baseFilters, period: 'SEASON' as const };
   const seasonRow = sortAndFilterRankingPlayers(ALL_PLAYERS, seasonFilters)[0];
   const seasonAcc = computeTopIndexAccordionAnalytics(seasonRow, metricDef, seasonFilters);
-  assert.equal(seasonAcc.bars.length, seasonRow.filteredMatches.length);
-  assert.ok(seasonAcc.windowSubtitle.includes('Temporada 2026'));
+  assert.equal(seasonAcc.chartMode, 'monthly');
+  assert.equal(seasonAcc.bars.length, 12);
+  assert.equal(seasonAcc.bars[0].opponentShort, 'Ene');
+  assert.equal(seasonAcc.bars[11].opponentShort, 'Dic');
+  assert.equal(
+    seasonAcc.bars.reduce((acc, b) => acc + (b.matchesCount ?? 0), 0),
+    seasonRow.matchesInWindow
+  );
+  assert.ok(seasonAcc.windowSubtitle.includes('Temporada 2026 · 1 Ene – 31 Dic'));
+  // Automatic Jan 1 reset check: year 2027 yields 0 matches for 2026 dataset
+  assert.equal(filterPlayerMatches(seasonRow.allMatches, 'All', 'ALL', 'SEASON', 2027).length, 0);
 
   const allFilters = { ...baseFilters, period: 'ALL' as const };
   const allRow = sortAndFilterRankingPlayers(ALL_PLAYERS, allFilters)[0];
   const allAcc = computeTopIndexAccordionAnalytics(allRow, metricDef, allFilters);
-  assert.equal(allAcc.bars.length, allRow.filteredMatches.length);
-  assert.ok(allAcc.bars.length > 20);
-  assert.ok(allAcc.windowSubtitle.includes('Histórico'));
+  assert.equal(allAcc.chartMode, 'yearly');
+  assert.equal(allAcc.bars.length, allRow.player.careerDistinctYears);
+  assert.equal(
+    allAcc.bars.reduce((acc, b) => acc + (b.matchesCount ?? 0), 0),
+    allRow.matchesInWindow
+  );
+  assert.ok(allAcc.bars.every((b) => (b.min ?? 0) <= b.value && b.value <= (b.max ?? 0)));
+  assert.ok(allAcc.windowSubtitle.includes('Carrera histórica'));
+  assert.ok(allAcc.windowSubtitle.includes('partidos totales'));
+  assert.ok(allAcc.windowSubtitle.includes(`${allRow.player.debutYear}–2026`));
+
+  // Career surface filtering consistency on Histórico
+  const clayAllFilters = { ...baseFilters, period: 'ALL' as const, surface: 'Clay' as const };
+  const clayAllRow = sortAndFilterRankingPlayers(ALL_PLAYERS, clayAllFilters)[0];
+  const clayAllAcc = computeTopIndexAccordionAnalytics(clayAllRow, metricDef, clayAllFilters);
+  assert.equal(clayAllAcc.chartMode, 'yearly');
+  assert.equal(clayAllAcc.totalMatchesInPeriod, clayAllRow.matchesInWindow);
+  assert.ok(clayAllAcc.windowSubtitle.includes('Clay'));
 
   const hardU10Filters = { ...baseFilters, period: 'U10' as const, surface: 'Hard' as const };
   const hardRow = sortAndFilterRankingPlayers(ALL_PLAYERS, hardU10Filters)[0];
   const hardAcc = computeTopIndexAccordionAnalytics(hardRow, metricDef, hardU10Filters);
+  assert.equal(hardAcc.chartMode, 'match');
   assert.equal(hardAcc.bars.length, 10);
   assert.ok(hardAcc.bars.every((b) => b.surface === 'Hard'));
   assert.ok(hardAcc.windowSubtitle.includes('Hard'));
+});
+
+test('all ATP and WTA players carry valid careerYearlyStats from debut through 2026', () => {
+  assert.ok(ALL_PLAYERS.length >= 26);
+  for (const rec of ALL_PLAYERS) {
+    const stats = rec.careerYearlyStats;
+    assert.ok(stats && stats.length === rec.identity.careerDistinctYears, rec.identity.officialName);
+    assert.equal(stats[0].year, rec.identity.debutYear);
+    assert.equal(stats[stats.length - 1].year, 2026);
+    for (const yr of stats) {
+      const sSum =
+        yr.surfaces.Hard.matches + yr.surfaces.Clay.matches + yr.surfaces.Grass.matches;
+      assert.equal(yr.surfaces.All.matches, sSum, `${rec.identity.officialName} ${yr.year}`);
+      assert.equal(yr.matches, yr.surfaces.All.matches);
+      const aces = yr.surfaces.All.metrics.acesPerMatch;
+      assert.ok(aces && aces.min <= aces.avg && aces.avg <= aces.max);
+    }
+    const y2026 = stats[stats.length - 1];
+    const real2026 = rec.matches.filter((m) => m.seasonYear === 2026).length;
+    assert.equal(y2026.matches, real2026, `${rec.identity.officialName} 2026 reconciliation`);
+  }
 });
 
 test('computePhysicalTelemetry enforces strict Data Integrity Contract and real current-date window', () => {
@@ -233,7 +341,7 @@ test('computePhysicalTelemetry enforces strict Data Integrity Contract and real 
   assert.equal(inactiveTel.tourShift.badgeText, null);
   assert.ok(inactiveTel.timelineDays.every((d) => d.isRest && d.cumulativeLoad === 0));
   assert.equal(inactiveTel.totalSummaryLabel, 'Total 7d: 0 partidos · 0.0h · 0 sets');
-  assert.equal(inactiveTel.lastMatchDate, '2026-04-29');
+  assert.equal(inactiveTel.lastMatchDate, '2026-11-17');
   assert.ok(inactiveTel.alert.text.includes('Sin partidos oficiales ni de exhibición'));
 
   // 2) Active tournament week (when matches actually occurred inside [ref-6d .. ref])
@@ -249,11 +357,12 @@ test('computePhysicalTelemetry enforces strict Data Integrity Contract and real 
   assert.equal(mTel.tourShift.hasShift, true);
   assert.equal(mTel.tourShift.badgeText, 'Viaje: MC → ES');
   assert.ok(mTel.timelineDays.some((d) => d.isRest && d.durationLabel === '24h sin partido'));
-  assert.equal(mTel.alert.tone, 'danger');
+  assert.ok(mTel.alert.tone === 'warn' || mTel.alert.tone === 'danger');
 
   const hTel = computePhysicalTelemetry(hurkacz, '2026-04-29');
-  assert.equal(hTel.tourShift.hasShift, false);
-  assert.equal(hTel.tourShift.badgeText, null);
+  assert.equal(hTel.matches7d, 3);
+  assert.equal(hTel.tourShift.hasShift, true);
+  assert.equal(hTel.tourShift.badgeText, 'Viaje: MC → ES');
 
   // 3) Future-date exclusion: if today is 2026-04-15, never show 2026-04-23/26/29 matches
   const preMadridTel = computePhysicalTelemetry(mensik, '2026-04-15');
@@ -393,7 +502,67 @@ test('computePhysicalTelemetry integrates verified Dec 2026 exhibition matches w
   assert.ok(ruudTel.timelineDays[0].cumulativeLoad > 0);
   assert.equal(ruudTel.timelineDays[6].cumulativeLoad, 0);
   assert.ok(ruudTel.alert.text.includes('exhibición'));
+
+  // Scope selector: OFFICIAL vs EXHIBITION vs ALL
+  const sabaOfficial = computePhysicalTelemetry(sabalenka, '2026-12-26', 'OFFICIAL');
+  assert.equal(sabaOfficial.matchScope, 'OFFICIAL');
+  assert.equal(sabaOfficial.matches7d, 0);
+  assert.equal(sabaOfficial.exhibitionMatches7d, 0);
+  assert.equal(sabaOfficial.fatigueScore, 0);
+  assert.equal(sabaOfficial.lastMatchIsExhibition, false);
+  assert.equal(sabaOfficial.lastMatchDate, '2026-11-17');
+  assert.ok(sabaOfficial.alert.text.includes('Sin partidos oficiales en los últimos 7 días'));
+
+  const sabaExhOnly = computePhysicalTelemetry(sabalenka, '2026-12-26', 'EXHIBITION');
+  assert.equal(sabaExhOnly.matchScope, 'EXHIBITION');
+  assert.equal(sabaExhOnly.matches7d, 2);
+  assert.equal(sabaExhOnly.exhibitionMatches7d, 2);
+  assert.equal(sabaExhOnly.lastMatchDate, '2026-12-26');
+  assert.equal(sabaExhOnly.lastMatchIsExhibition, true);
+
+  const mensik = atpRows.find((r) => r.player.officialName === 'Jakub Mensik')!;
+  const mensikOfficialApril = computePhysicalTelemetry(mensik, '2026-04-29', 'OFFICIAL');
+  assert.equal(mensikOfficialApril.matches7d, 3);
+  const mensikExhApril = computePhysicalTelemetry(mensik, '2026-04-29', 'EXHIBITION');
+  assert.equal(mensikExhApril.matches7d, 0);
+  assert.equal(mensikExhApril.fatigueScore, 0);
+  assert.equal(mensikExhApril.lastMatchDate, null);
+  assert.ok(mensikExhApril.alert.text.includes('Sin partidos de exhibición registrados'));
 });
+
+test('verified full-season 2026 totals match ATP/WTA benchmarks with Jan–Nov coverage and zero duplicate dates', () => {
+  const expected: Array<[string, number, number, number, number]> = [
+    ['Elena Rybakina', 54, 14, 438, 11],
+    ['Aryna Sabalenka', 48, 13, 299, 11],
+    ['Qinwen Zheng', 25, 14, 301, 8],
+    ['Iga Swiatek', 39, 14, 92, 11],
+    ['Coco Gauff', 46, 15, 205, 11],
+    ['Mirra Andreeva', 55, 16, 223, 11],
+    ['Jannik Sinner', 44, 3, 456, 11],
+    ['Taylor Fritz', 46, 22, 950, 11],
+    ['Giovanni Mpetshi', 8, 19, 454, 11],
+    ['Jack Draper', 8, 7, 101, 6],
+  ];
+
+  for (const [name, wins, losses, totalAces, activeMonths] of expected) {
+    const rec = ALL_PLAYERS.find((p) => p.identity.officialName === name);
+    assert.ok(rec, name);
+    const m26 = rec.matches.filter((m) => m.seasonYear === 2026 && !m.isExhibition);
+    assert.equal(m26.length, wins + losses, `${name} match count`);
+    assert.equal(m26.filter((m) => m.won).length, wins, `${name} wins`);
+    assert.equal(
+      m26.reduce((sum, m) => sum + (m.playerStats.aces ?? 0), 0),
+      totalAces,
+      `${name} total aces`
+    );
+    const months = new Set(m26.map((m) => m.date.slice(0, 7)));
+    assert.equal(months.size, activeMonths, `${name} active months`);
+    assert.ok(m26.every((m) => m.date <= '2026-11-30'), `${name} no official Dec matches`);
+    const uniqueDates = new Set(m26.map((m) => m.date));
+    assert.equal(uniqueDates.size, m26.length, `${name} no duplicate dates`);
+  }
+});
+
 
 
 

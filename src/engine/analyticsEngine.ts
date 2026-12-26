@@ -854,14 +854,32 @@ export function computeMatchAggregates(
 }
 
 /**
+ * Returns the active calendar year (auto-resets every Jan 1).
+ * Accepts an optional reference date for deterministic unit testing.
+ */
+export function getCurrentCalendarYear(referenceDate?: Date | string): number {
+  if (typeof referenceDate === 'string') {
+    const parsed = Number(referenceDate.slice(0, 4));
+    if (Number.isFinite(parsed) && parsed >= 1970) return parsed;
+  }
+  if (referenceDate instanceof Date) {
+    return referenceDate.getUTCFullYear();
+  }
+  return new Date().getFullYear();
+}
+
+/**
  * Filter matches by Surface, Tournament, and Period.
  * Note: Returns newest-first array.
+ * - "SEASON" strictly filters the active calendar year [YYYY-01-01 .. YYYY-12-31].
+ * - "ALL" includes all recorded matches.
  */
 export function filterPlayerMatches(
   allMatches: PlayerMatchPerspective[],
   surface: LiveSurfaceKey,
   tournament: string,
-  period: RankingStatsWindowKey
+  period: RankingStatsWindowKey,
+  referenceYear?: number
 ): PlayerMatchPerspective[] {
   let list = allMatches.filter((m) => m.status === 'Finished');
 
@@ -874,8 +892,12 @@ export function filterPlayerMatches(
 
   const rule = WINDOW_ELIGIBILITY[period];
   if (period === 'SEASON') {
-    const latestYear = allMatches[0]?.seasonYear ?? 2026;
-    return list.filter((m) => m.seasonYear === latestYear);
+    const activeYear = referenceYear ?? getCurrentCalendarYear();
+    const startIso = `${activeYear}-01-01`;
+    const endIso = `${activeYear}-12-31`;
+    return list.filter(
+      (m) => m.seasonYear === activeYear && m.date >= startIso && m.date <= endIso
+    );
   }
   if (period === 'ALL') {
     return list;
@@ -1051,15 +1073,54 @@ export function sortAndFilterRankingPlayers(
 
     const physicalLoad = computePhysicalLoad(rec.matches);
     const metrics = computeMatchAggregates(filteredMatches, filters.tour, physicalLoad);
-    const activeVal = metrics[filters.metricKey] ?? null;
-
-    const observedSample = filteredMatches.filter(
+    let matchesInWindow = filteredMatches.length;
+    let observedSample = filteredMatches.filter(
       (m) => extractMatchMetricValue(m, filters.metricKey) !== null
     ).length;
 
+    const careerStats = rec.careerYearlyStats ?? [];
+    let careerMetricOverride: number | null = null;
+    if (filters.period === 'ALL' && filters.tournament === 'ALL' && careerStats.length > 0) {
+      let totalCareerMatches = 0;
+      const weightedSums: Record<string, number> = {};
+      const weightedCounts: Record<string, number> = {};
+
+      for (const yearRow of careerStats) {
+        const surfSlice = yearRow.surfaces[filters.surface];
+        if (!surfSlice || surfSlice.matches <= 0) continue;
+        totalCareerMatches += surfSlice.matches;
+        for (const [mKey, dist] of Object.entries(surfSlice.metrics)) {
+          weightedSums[mKey] = (weightedSums[mKey] ?? 0) + dist.avg * surfSlice.matches;
+          weightedCounts[mKey] = (weightedCounts[mKey] ?? 0) + surfSlice.matches;
+        }
+      }
+
+      if (totalCareerMatches > 0) {
+        matchesInWindow = totalCareerMatches;
+        observedSample = totalCareerMatches;
+        for (const [mKey, sumVal] of Object.entries(weightedSums)) {
+          if (mKey === 'fatigue14dHours') continue;
+          const cnt = weightedCounts[mKey];
+          if (cnt > 0) {
+            const mDef = getMetricDef(mKey);
+            const raw = sumVal / cnt;
+            metrics[mKey] =
+              mDef.format === 'num2' || mDef.format === 'mult2'
+                ? round2(raw)
+                : mDef.format === 'int' || mDef.format === 'pct'
+                ? Math.round(raw)
+                : round1(raw);
+          }
+        }
+        careerMetricOverride = metrics[filters.metricKey] ?? null;
+      }
+    }
+
+    const activeVal = metrics[filters.metricKey] ?? null;
+
     const qualified = isRankingMetricQualified(
       filters.period,
-      filteredMatches.length,
+      matchesInWindow,
       observedSample,
       filters.metricKey,
       rec.identity.careerDistinctYears,
@@ -1067,8 +1128,10 @@ export function sortAndFilterRankingPlayers(
       isSpecificTournament
     );
 
-    const { rachaU5, u5Avg, baselineAvg, delta, longestStreak, hitsCount } =
+    const { rachaU5, u5Avg, baselineAvg: rawBaselineAvg, delta: rawDelta, longestStreak, hitsCount } =
       computeRachaU5AndDelta(filteredMatches, baselineMatches, filters.metricKey);
+    const baselineAvg = careerMetricOverride !== null ? round1(careerMetricOverride) : rawBaselineAvg;
+    const delta = careerMetricOverride !== null ? round1(u5Avg - baselineAvg) : rawDelta;
 
     const seriesNewToOld = filteredMatches
       .map((m) => extractMatchMetricValue(m, filters.metricKey))
@@ -1089,12 +1152,13 @@ export function sortAndFilterRankingPlayers(
       baselineAvgForMetric: baselineAvg,
       longestStreak,
       hitsCount,
-      matchesInWindow: filteredMatches.length,
+      matchesInWindow,
       observedSample,
       qualified,
       filteredMatches,
       allMatches: rec.matches,
       exhibitionMatches: rec.exhibitionMatches ?? [],
+      careerYearlyStats: careerStats,
       dna,
       physicalLoad,
       windowSummary,

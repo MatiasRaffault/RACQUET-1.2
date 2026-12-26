@@ -159,6 +159,7 @@ export interface PlayerIdentity {
   rankDelta: number;
   careerDistinctYears: number;
   careerActiveYears: number;
+  debutYear?: number;
   jerseyPrimary: string;
   jerseySecondary: string;
   skinTone: string;
@@ -171,10 +172,28 @@ export interface PlayerIdentity {
   injuryNote?: string;
 }
 
+export interface YearlyMetricDistribution {
+  avg: number;
+  min: number;
+  max: number;
+}
+
+export interface CareerYearlySurfaceStats {
+  matches: number;
+  metrics: Record<string, YearlyMetricDistribution>;
+}
+
+export interface CareerYearlyStat {
+  year: number;
+  matches: number;
+  surfaces: Record<LiveSurfaceKey, CareerYearlySurfaceStats>;
+}
+
 export interface PlayerRecord {
   identity: PlayerIdentity;
   matches: PlayerMatchPerspective[]; // sorted newest-first (official tour matches)
   exhibitionMatches?: PlayerMatchPerspective[]; // verified exhibition matches for physical load/timeline
+  careerYearlyStats?: CareerYearlyStat[]; // year-by-year career history from debutYear through current year
 }
 
 export interface MetricDefinition {
@@ -316,6 +335,7 @@ export interface ComputedPlayerRow {
   filteredMatches: PlayerMatchPerspective[];
   allMatches: PlayerMatchPerspective[];
   exhibitionMatches?: PlayerMatchPerspective[];
+  careerYearlyStats?: CareerYearlyStat[];
   dna: PlayerDNA;
   physicalLoad: PhysicalLoadReport;
   windowSummary: WindowStatsSummary;
