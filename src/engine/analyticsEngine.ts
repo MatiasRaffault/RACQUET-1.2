@@ -1004,7 +1004,13 @@ export function sortAndFilterRankingPlayers(
 ): ComputedPlayerRow[] {
   const def = getMetricDef(filters.metricKey);
   const maxRank = getTierMaxRank(filters.tier);
-  const q = filters.search.trim().toLowerCase();
+  const normalizeText = (s: string) =>
+    s
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+  const q = normalizeText(filters.search.trim());
+  const rankDigits = q.replace(/^#/, '');
   const isTournamentFiltered = filters.tournament !== 'ALL';
   const isSpecificTournament = filters.tournament !== 'ALL';
 
@@ -1015,10 +1021,18 @@ export function sortAndFilterRankingPlayers(
     if (rec.identity.latestRank > maxRank) continue;
 
     if (q.length > 0) {
-      const nameMatch = rec.identity.officialName.toLowerCase().includes(q);
-      const countryMatch = rec.identity.countryName.toLowerCase().includes(q);
-      const tournMatch = rec.matches.some((m) => m.tournamentName.toLowerCase().includes(q));
-      if (!nameMatch && !countryMatch && !tournMatch) continue;
+      const nameMatch =
+        normalizeText(rec.identity.officialName).includes(q) ||
+        normalizeText(rec.identity.shortName).includes(q);
+      const countryMatch =
+        normalizeText(rec.identity.countryName).includes(q) ||
+        normalizeText(rec.identity.nationality) === q;
+      const rankMatch =
+        rankDigits.length > 0 &&
+        /^\d+$/.test(rankDigits) &&
+        String(rec.identity.latestRank) === rankDigits;
+      const tournMatch = rec.matches.some((m) => normalizeText(m.tournamentName).includes(q));
+      if (!nameMatch && !countryMatch && !rankMatch && !tournMatch) continue;
     }
 
     const filteredMatches = filterPlayerMatches(
@@ -1080,6 +1094,7 @@ export function sortAndFilterRankingPlayers(
       qualified,
       filteredMatches,
       allMatches: rec.matches,
+      exhibitionMatches: rec.exhibitionMatches ?? [],
       dna,
       physicalLoad,
       windowSummary,

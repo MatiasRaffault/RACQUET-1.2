@@ -58,7 +58,8 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
     filters.surface === 'All' &&
     filters.tier === 'TOP_100' &&
     filters.tournament === 'ALL' &&
-    filters.metricKey === 'acesPerMatch';
+    filters.metricKey === 'acesPerMatch' &&
+    filters.search.trim() === '';
 
   return (
     <section

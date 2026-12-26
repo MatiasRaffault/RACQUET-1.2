@@ -19,6 +19,7 @@ import { computeTopIndexAccordionAnalytics } from '../engine/topIndexAccordionAn
 import {
   computePhysicalTelemetry,
   computeSurfaceBreakdown,
+  formatReadableDateEs,
   type TimelineDaySlot,
 } from '../engine/physicalTelemetry';
 import { formatRankingMetricValue } from '../engine/metricsCatalog';
@@ -265,7 +266,6 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
   const curveSvgH = 110;
   const curvePadTop = 14;
   const curvePadBottom = 12;
-  const matchDays7d = telemetry.timelineDays.filter((d) => !d.isRest).length;
   const peakLoad7d = Math.max(...telemetry.timelineDays.map((d) => d.cumulativeLoad), 0);
   const curvePoints = telemetry.timelineDays.map((slot, i) => {
     const x = ((i + 0.5) / 7) * curveSvgW;
@@ -737,19 +737,33 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#CBD5E1]">En cancha (14d):</span>
                 <span className="font-bold text-white tabular-nums whitespace-nowrap">
-                  {telemetry.hours14d.toFixed(1)}h
+                  {telemetry.hours14dLabel}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#CBD5E1]">Descanso fuera:</span>
                 <span className="font-bold text-white tabular-nums whitespace-nowrap">
-                  {telemetry.offCourtRestHours}h
+                  {telemetry.offCourtRestLabel}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[#CBD5E1]">Partidos (7d):</span>
                 <span className="font-bold text-white tabular-nums whitespace-nowrap">
-                  {matchDays7d} · Pico {peakLoad7d}%
+                  {telemetry.matches7d}
+                  {telemetry.exhibitionMatches7d > 0
+                    ? ` (${telemetry.exhibitionMatches7d} exh.)`
+                    : ''}{' '}
+                  · Pico {peakLoad7d}%
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#CBD5E1]">Último partido:</span>
+                <span className="font-bold text-white tabular-nums whitespace-nowrap">
+                  {telemetry.lastMatchDate
+                    ? `${formatReadableDateEs(telemetry.lastMatchDate, false)}${
+                        telemetry.lastMatchIsExhibition ? ' (Exh.)' : ''
+                      }`
+                    : 'Sin registros'}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -765,17 +779,29 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
           <div className="bg-[#070D19] border border-white/10 rounded-xl p-4 flex flex-col justify-between min-w-0">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <h4 className="text-[13px] font-bold text-white leading-tight">
-                  Línea Cronológica de 7 Días con Curva de Carga Acumulada (Día 1 a Día 7)
-                </h4>
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <h4 className="text-[13px] font-bold text-white leading-tight">
+                    Línea Cronológica de 7 Días con Curva de Carga Acumulada
+                  </h4>
+                  <span className="text-[10.5px] font-bold px-2 py-0.5 rounded-md bg-[#A855F7]/15 border border-[#A855F7]/45 text-[#E9D5FF] whitespace-nowrap">
+                    Oficiales + Exhibiciones
+                  </span>
+                </div>
+                <span className="text-[11.5px] font-semibold text-[#CBD5E1] tabular-nums whitespace-nowrap">
+                  {telemetry.windowRangeLabel}
+                </span>
               </div>
 
               {/* 7-Day Column Headers */}
               <div className="grid grid-cols-7 gap-1.5 mt-3">
                 {telemetry.timelineDays.map((slot) => (
                   <div key={`hdr-${slot.date}`} className="text-center min-w-0">
-                    <div className="text-[12px] font-semibold text-[#E2E8F0] leading-tight">
-                      {slot.dayLabel}
+                    <div
+                      className={`text-[12px] font-semibold leading-tight ${
+                        slot.isToday ? 'text-[#00F5B8]' : 'text-[#E2E8F0]'
+                      }`}
+                    >
+                      {slot.isToday ? 'Hoy' : slot.dayLabel}
                     </div>
                     <div className="text-[10.5px] text-[#CBD5E1] tabular-nums">
                       {formatShortDayDate(slot.date)}
@@ -790,6 +816,17 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                 <div className="pointer-events-none absolute inset-x-0 top-[50%] border-t border-dashed border-white/[0.07]" />
                 <div className="pointer-events-none absolute inset-x-0 top-[75%] border-t border-dashed border-white/[0.07]" />
 
+                {telemetry.matches7d === 0 && (
+                  <div className="pointer-events-none absolute inset-x-0 top-4 z-10 flex justify-center px-3">
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0B1120]/90 border border-[#00F5B8]/35 px-3 py-1 text-[12px] font-semibold text-[#E2E8F0] shadow-sm">
+                      <span className="w-2 h-2 rounded-full bg-[#00F5B8]" aria-hidden="true" />
+                      {peakLoad7d === 0
+                        ? 'Sin partidos oficiales ni de exhibición en los últimos 7 días · Carga acumulada 0%'
+                        : 'Sin partidos en los últimos 7 días · Descenso de carga previa'}
+                    </span>
+                  </div>
+                )}
+
                 <svg
                   viewBox={`0 0 ${curveSvgW} ${curveSvgH}`}
                   preserveAspectRatio="none"
@@ -797,13 +834,35 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                   aria-hidden="true"
                 >
                   <defs>
-                    <linearGradient id={gradIdCurve} x1="0%" y1="0%" x2="100%" y2="0%">
-                      <stop offset="0%" stopColor="#00F5B8" />
-                      <stop offset="52%" stopColor="#FF8A00" />
-                      <stop offset="100%" stopColor="#FF4D4D" />
+                    <linearGradient
+                      id={gradIdCurve}
+                      gradientUnits="userSpaceOnUse"
+                      x1="0"
+                      y1="0"
+                      x2={curveSvgW}
+                      y2="0"
+                    >
+                      {telemetry.timelineDays.map((slot, i) => (
+                        <stop
+                          key={`gstop-${slot.date}`}
+                          offset={`${(i / Math.max(1, telemetry.timelineDays.length - 1)) * 100}%`}
+                          stopColor={getLoadNodeColor(slot.cumulativeLoad)}
+                        />
+                      ))}
                     </linearGradient>
-                    <linearGradient id={gradIdArea} x1="0%" y1="0%" x2="0%" y2="100%">
-                      <stop offset="0%" stopColor="#FF8A00" stopOpacity="0.26" />
+                    <linearGradient
+                      id={gradIdArea}
+                      gradientUnits="userSpaceOnUse"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2={curveSvgH}
+                    >
+                      <stop
+                        offset="0%"
+                        stopColor={getLoadNodeColor(peakLoad7d)}
+                        stopOpacity={peakLoad7d === 0 ? '0.10' : '0.24'}
+                      />
                       <stop offset="100%" stopColor="#00F5B8" stopOpacity="0.02" />
                     </linearGradient>
                   </defs>
@@ -855,7 +914,13 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                     title={
                       slot.isRest
                         ? `${slot.date} · Descanso (24h sin partido)`
-                        : `${slot.date} · ${slot.tournamentName ?? ''} vs ${slot.opponentName} · ${slot.durationLabel} · ${slot.secondaryLabel} · ${slot.setsPlayed} sets`
+                        : `${slot.date} · ${slot.hasExhibition ? '[Exhibición] ' : ''}${
+                            slot.tournamentName ?? ''
+                          } vs ${slot.opponentName}${
+                            slot.scoreSummary ? ` (${slot.scoreSummary})` : ''
+                          } · ${slot.durationLabel} · ${slot.secondaryLabel} · ${
+                            slot.setsPlayed
+                          } sets`
                     }
                   >
                     <span
@@ -873,6 +938,13 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                       </div>
                     ) : (
                       <div className="min-w-0 w-full space-y-0.5">
+                        {slot.hasExhibition && (
+                          <div className="flex justify-center mb-0.5">
+                            <span className="inline-flex items-center px-1.5 py-[1px] rounded text-[9.5px] font-extrabold tracking-wider uppercase bg-[#A855F7]/20 border border-[#A855F7]/55 text-[#E9D5FF] leading-none">
+                              EXH
+                            </span>
+                          </div>
+                        )}
                         <div className="text-[12px] font-bold text-white truncate">
                           vs {slot.opponentShort}
                         </div>

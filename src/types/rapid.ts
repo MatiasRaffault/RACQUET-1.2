@@ -106,7 +106,9 @@ export interface PlayerMatchPerspective {
   seasonYear: number;
   tournamentId: string;
   tournamentName: string;
-  tournamentLevel: 'G' | 'M' | 'A' | 'C';
+  tournamentLevel: 'G' | 'M' | 'A' | 'C' | 'E';
+  isExhibition?: boolean;
+  countryCode?: string;
   round: string;
   roundOrder: number;
   surface: RapidSurface;
@@ -171,7 +173,8 @@ export interface PlayerIdentity {
 
 export interface PlayerRecord {
   identity: PlayerIdentity;
-  matches: PlayerMatchPerspective[]; // sorted newest-first
+  matches: PlayerMatchPerspective[]; // sorted newest-first (official tour matches)
+  exhibitionMatches?: PlayerMatchPerspective[]; // verified exhibition matches for physical load/timeline
 }
 
 export interface MetricDefinition {
@@ -312,6 +315,7 @@ export interface ComputedPlayerRow {
   qualified: boolean;
   filteredMatches: PlayerMatchPerspective[];
   allMatches: PlayerMatchPerspective[];
+  exhibitionMatches?: PlayerMatchPerspective[];
   dna: PlayerDNA;
   physicalLoad: PhysicalLoadReport;
   windowSummary: WindowStatsSummary;

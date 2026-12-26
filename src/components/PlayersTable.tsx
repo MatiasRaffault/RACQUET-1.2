@@ -6,6 +6,7 @@ import {
   Maximize2,
   Minimize2,
   SlidersHorizontal,
+  X,
 } from 'lucide-react';
 import type {
   ComputedPlayerRow,
@@ -192,8 +193,24 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
             </div>
           </div>
 
-          {/* Column Selector & Expandir Button */}
+          {/* Active Search Chip + Column Selector & Expandir Button */}
           <div className="flex flex-nowrap items-center gap-1.5 shrink-0">
+            {filters.search.trim().length > 0 && (
+              <div className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-[#00F5B8]/12 border border-[#00F5B8]/40 text-xs font-semibold text-[#00F5B8] whitespace-nowrap shrink-0">
+                <span>
+                  &ldquo;{filters.search.trim()}&rdquo; ({rows.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onFilterChange({ search: '' })}
+                  aria-label="Quitar filtro de búsqueda"
+                  className="hover:text-white transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             <button
               ref={toggleBtnRef}
               type="button"
@@ -318,9 +335,29 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
               <tr>
                 <td
                   colSpan={sortedMetricDefs.length + 4}
-                  className="py-12 px-4 text-center text-sm text-[#94A3B8]"
+                  className="py-12 px-4 text-center text-sm text-[#CBD5E1]"
                 >
-                  No se encontraron jugadores con los filtros seleccionados.
+                  <div>No se encontraron jugadores con los filtros seleccionados.</div>
+                  {filters.search.trim().length > 0 && (
+                    <div className="mt-3 flex items-center justify-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onFilterChange({ search: '' })}
+                        className="px-3 py-1.5 rounded-lg bg-[#00F5B8]/15 border border-[#00F5B8]/40 text-xs font-semibold text-[#00F5B8] hover:bg-[#00F5B8]/25 transition-colors"
+                      >
+                        Limpiar búsqueda &ldquo;{filters.search.trim()}&rdquo;
+                      </button>
+                      {filters.tier !== 'TOP_100' && (
+                        <button
+                          type="button"
+                          onClick={() => onFilterChange({ tier: 'TOP_100' })}
+                          className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/15 text-xs font-semibold text-white hover:bg-white/10 transition-colors"
+                        >
+                          Ampliar a Top 100
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </td>
               </tr>
             ) : (

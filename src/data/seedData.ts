@@ -7,6 +7,7 @@ import type {
   RapidSurface,
   TournamentInfo,
 } from '../types/rapid';
+import { getExhibitionMatchesForPlayer } from './exhibitionMatches';
 
 /** Deterministic Mulberry32 PRNG (per PDF spec page 7) */
 function createMulberry32(seed: number): () => number {
@@ -1670,6 +1671,7 @@ function buildRealisticScore(
 export const ALL_PLAYERS: PlayerRecord[] = [...ATP_BLUEPRINTS, ...WTA_BLUEPRINTS].map((bp) => ({
   identity: bp.identity,
   matches: buildPlayerMatches(bp),
+  exhibitionMatches: getExhibitionMatchesForPlayer(bp.identity.playerId),
 }));
 
 export const CONTEXT_NEWS: ContextNewsItem[] = [
