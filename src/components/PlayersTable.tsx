@@ -132,10 +132,10 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
   return (
     <section
       aria-label="Tabla de jugadores"
-      className="w-full rounded-2xl border border-white/[0.08] bg-[#0E1729] overflow-hidden"
+      className="w-full rounded-2xl border border-white/[0.08] bg-[#0B1120] overflow-hidden"
     >
       {/* Top Tabs Bar — single compact horizontal row */}
-      <div className="relative border-b border-white/[0.08] bg-[#0B1220]/70">
+      <div className="relative border-b border-white/[0.08] bg-[#080D1A]/75">
         <div className="px-3 py-2.5 flex flex-nowrap overflow-x-auto scrollbar-none items-center justify-between gap-2 text-xs">
           <div className="flex flex-nowrap items-center gap-2.5 shrink-0">
             {/* Primary mode tabs */}
@@ -236,7 +236,7 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
         {columnsOpen && (
           <div
             ref={dropdownRef}
-            className="absolute right-3 top-full mt-1 w-64 max-h-80 overflow-y-auto rounded-xl bg-[#0E1729] border border-white/[0.14] shadow-2xl p-2 z-40"
+            className="absolute right-3 top-full mt-1 w-64 max-h-80 overflow-y-auto rounded-xl bg-[#0B1120] border border-white/[0.14] shadow-2xl p-2 z-40"
           >
             <div className="px-2 py-1.5 text-[11px] font-semibold text-[#94A3B8] border-b border-white/[0.06] mb-1">
               Mostrar / Ocultar métricas
@@ -313,7 +313,7 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
               <th className="py-2.5 px-3 text-center w-14">Props</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-white/[0.05]">
+          <tbody className="divide-y divide-white/5">
             {rows.length === 0 ? (
               <tr>
                 <td
@@ -339,7 +339,7 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                       className={`group cursor-pointer transition-colors ${
                         isExpanded
                           ? 'bg-[#16223A]/80'
-                          : 'hover:bg-white/[0.04]'
+                          : 'hover:bg-white/[0.03]'
                       } ${!row.qualified ? 'opacity-65' : ''}`}
                     >
                       {/* Position */}
@@ -375,27 +375,27 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                         </div>
                       </td>
 
-                      {/* MANDATORY: Racha U5 (vs Media) · Δ */}
+                      {/* MANDATORY: Racha U5 (vs Media) · Δ — SOLID filled square badges */}
                       <td className="py-2.5 px-3">
-                        <div className="flex items-center gap-2 whitespace-nowrap">
+                        <div className="flex items-center whitespace-nowrap">
                           <div className="flex items-center gap-1" aria-label="Últimos 5 partidos vs media">
                             {row.rachaU5.map((item) => (
                               <span
                                 key={item.matchId}
                                 title={`${item.date} vs ${item.opponentName} (${item.surface}) · ${item.value.toFixed(1)} vs media ${row.baselineAvgForMetric.toFixed(1)}`}
-                                className={`w-5 h-5 rounded flex items-center justify-center text-[11px] font-bold border ${
+                                className={`w-6 h-6 rounded-[5px] flex items-center justify-center font-bold text-xs ${
                                   item.hit
-                                    ? 'bg-[#00F5B8]/15 text-[#00F5B8] border-[#00F5B8]/30'
-                                    : 'bg-[#FF4D2E]/15 text-[#FF4D2E] border-[#FF4D2E]/30'
+                                    ? 'bg-[#00F5B8] text-[#060912]'
+                                    : 'bg-[#FF4D4D] text-white'
                                 }`}
                               >
-                                {item.hit ? '✓' : '✗'}
+                                {item.hit ? '✓' : '✕'}
                               </span>
                             ))}
                           </div>
                           <span
-                            className={`font-mono tabular-nums text-xs font-semibold min-w-[54px] ${
-                              isDeltaPositive ? 'text-[#00F5B8]' : 'text-[#FF4D2E]'
+                            className={`font-mono tabular-nums text-xs font-semibold ml-2 min-w-[54px] ${
+                              isDeltaPositive ? 'text-[#00F5B8]' : 'text-[#FF4D4D]'
                             }`}
                             title={`Delta U5 (${row.u5AvgForMetric.toFixed(1)}) vs base (${row.baselineAvgForMetric.toFixed(1)})`}
                           >
@@ -433,7 +433,11 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                           }}
                           aria-label={`${isExpanded ? 'Contraer' : 'Expandir'} detalles de ${row.player.officialName}`}
                           aria-expanded={isExpanded}
-                          className="w-7 h-7 rounded-md inline-flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-white/10 transition-colors"
+                          className={
+                            isExpanded
+                              ? 'w-7 h-7 bg-[#008BFF] text-white rounded-md p-1.5 shadow-[0_0_12px_rgba(0,139,255,0.4)] inline-flex items-center justify-center transition-colors'
+                              : 'w-7 h-7 rounded-md inline-flex items-center justify-center text-[#94A3B8] hover:text-white hover:bg-white/10 transition-colors'
+                          }
                         >
                           {isExpanded ? (
                             <ChevronUp className="w-4 h-4" />
@@ -444,17 +448,32 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                       </td>
                     </tr>
 
-                    {isExpanded && (
-                      <tr>
-                        <td colSpan={sortedMetricDefs.length + 4} className="p-0">
-                          <PlayerAccordion
-                            row={row}
-                            metricDef={activeMetricDef}
-                            onOpenPropsForPlayer={onOpenPropsForPlayer}
-                          />
-                        </td>
-                      </tr>
-                    )}
+                    {isExpanded && (() => {
+                      const validVals = rows
+                        .map((r) => r.activeMetricValue)
+                        .filter((v): v is number => v !== null && Number.isFinite(v));
+                      const top100Avg =
+                        validVals.length > 0
+                          ? validVals.reduce((sum, v) => sum + v, 0) / validVals.length
+                          : null;
+                      return (
+                        <tr className="bg-[#070D19] border-y border-white/10">
+                          <td colSpan={sortedMetricDefs.length + 4} className="p-0">
+                            <div className="p-5 w-full [contain:inline-size]">
+                              <PlayerAccordion
+                                row={row}
+                                metricDef={activeMetricDef}
+                                filters={filters}
+                                top100Avg={top100Avg}
+                                compareCandidates={rows}
+                                onPeriodChange={(period) => onFilterChange({ period })}
+                                onOpenPropsForPlayer={onOpenPropsForPlayer}
+                              />
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })()}
                   </React.Fragment>
                 );
               })

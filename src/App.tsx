@@ -130,10 +130,10 @@ export default function App() {
               {/* Top Index Header */}
               <header className="flex flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <h1 className="text-[26px] font-bold tracking-tight text-white leading-none">
+                  <h1 className="text-2xl font-bold tracking-tight text-white leading-none">
                     Top Index
                   </h1>
-                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#00F5B8]/15 border border-[#00F5B8]/40 text-xs font-semibold text-[#00F5B8] font-mono tabular-nums whitespace-nowrap">
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#00F5B8]/15 border border-[#00F5B8]/30 text-xs font-semibold text-[#00F5B8] font-mono tabular-nums whitespace-nowrap">
                     {filters.tour} · {getTierMaxRankLabel(filters.tier)}
                   </span>
                 </div>

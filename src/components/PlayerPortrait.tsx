@@ -40,7 +40,8 @@ function getPlayerHeadshotUrl(player: PlayerIdentity): string | null {
 
 /**
  * Renders official real player headshots (no SVG cartoons).
- * Applies a clean typographic monogram fallback only if network load fails or no tour ID is mapped.
+ * Applies a clean high-contrast typographic fallback only if the network request fails (e.g., Cloudflare 403)
+ * or no tour headshot ID is mapped.
  */
 export const PlayerPortrait: React.FC<PlayerPortraitProps> = ({
   player,
@@ -76,7 +77,6 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = ({
         ) : (
           <span
             className="w-full h-full flex items-center justify-center font-mono text-[10px] font-bold tracking-tight text-white bg-gradient-to-br from-[#1E2E4A] to-[#0B1220]"
-            style={{ borderColor: player.accentColor }}
             title={player.officialName}
           >
             {player.initials}
@@ -86,7 +86,7 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = ({
     );
   }
 
-  // Podium variant: anchored bottom-left inside w-[46%] h-full container
+  // Podium variant: anchored bottom-0 left-2 h-[90%] over the sharp diagonal ribbon
   if (showImage) {
     return (
       <img
@@ -95,23 +95,26 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = ({
         referrerPolicy="no-referrer"
         decoding="async"
         onError={() => setHasError(true)}
-        className={`absolute bottom-0 left-0 h-[92%] w-full object-contain object-bottom z-10 pointer-events-none select-none drop-shadow-[0_6px_14px_rgba(6,9,18,0.65)] transition-transform duration-300 group-hover:scale-[1.03] ${className}`}
+        className={`absolute bottom-0 left-2 h-[90%] w-auto max-w-[48%] object-contain object-bottom z-10 pointer-events-none select-none drop-shadow-[0_8px_18px_rgba(6,9,18,0.65)] transition-transform duration-300 group-hover:scale-[1.03] ${className}`}
       />
     );
   }
 
-  // Clean non-SVG fallback if ATP CDN fails or for unmapped WTA players
+  // Strong editorial monogram pedestal fallback (fills bottom-left height cleanly without encroaching on right data cluster)
   return (
     <div
-      className={`absolute bottom-0 left-2 right-2 h-[82%] z-10 flex flex-col items-center justify-end pb-3 pointer-events-none select-none ${className}`}
+      className={`absolute bottom-0 left-3 h-[82%] w-[39%] z-10 flex flex-col items-center justify-end pointer-events-none select-none ${className}`}
       aria-label={player.officialName}
     >
-      <div
-        className="w-24 h-24 rounded-full bg-[#090E1A]/85 border-2 flex items-center justify-center shadow-[0_8px_24px_rgba(6,9,18,0.7)]"
-        style={{ borderColor: player.accentColor || '#00F5B8' }}
-      >
-        <span className="font-mono text-2xl font-bold tracking-wider text-white">
+      <div className="relative w-full max-w-[116px] h-[144px] rounded-t-full bg-gradient-to-b from-[#0B1120]/90 via-[#080D1A]/95 to-[#060912] border-t-2 border-x border-white/15 flex flex-col items-center justify-center shadow-[0_-4px_24px_rgba(6,9,18,0.6)]">
+        <span
+          className="font-mono text-4xl font-extrabold tracking-tight text-white leading-none"
+          style={{ textShadow: '0 2px 12px rgba(6,9,18,0.9)' }}
+        >
           {player.initials}
+        </span>
+        <span className="mt-1.5 text-[9.5px] font-mono font-semibold uppercase tracking-widest text-slate-400">
+          {player.nationality} #{player.latestRank}
         </span>
       </div>
     </div>

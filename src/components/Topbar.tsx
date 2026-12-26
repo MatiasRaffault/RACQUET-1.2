@@ -64,8 +64,8 @@ export const Topbar: React.FC<TopbarProps> = ({
     .slice(0, 4);
 
   return (
-    <header className="sticky top-0 z-40 h-16 w-full border-b border-white/[0.08] bg-[#060912]/90 backdrop-blur-md">
-      <div className="h-full px-3 sm:px-4 lg:px-5 flex items-center justify-between gap-2 sm:gap-4">
+    <header className="sticky top-0 z-40 h-14 w-full border-b border-white/[0.08] bg-[#060912]/90 backdrop-blur-md">
+      <div className="h-full px-3 sm:px-4 lg:px-5 flex items-center justify-between gap-2 sm:gap-3">
         {/* Left: Mobile Menu + Brand Mark (STRICT: no nav links in Topbar) */}
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <button
@@ -86,20 +86,20 @@ export const Topbar: React.FC<TopbarProps> = ({
           </button>
         </div>
 
-        {/* Center: Global Search */}
-        <div className="flex-1 max-w-md mx-auto hidden sm:block">
+        {/* Center-Right: Global Search */}
+        <div className="flex-1 max-w-sm ml-auto mr-1 sm:mr-2 hidden sm:block">
           <label htmlFor="global-search-input" className="sr-only">
             Buscar jugadores o torneos {tour}
           </label>
           <div className="relative">
-            <Search className="w-4 h-4 text-[#64748B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id="global-search-input"
               type="text"
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder={`Buscar jugadores o torneos ${tour}...`}
-              className="w-full h-9 pl-10 pr-8 rounded-lg bg-[#0E1729] border border-white/[0.08] text-sm text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#008BFF]/70 focus:ring-1 focus:ring-[#008BFF]/40 transition-colors"
+              className="w-full h-8 pl-9 pr-7 rounded-lg bg-[#0B1120] border border-white/[0.08] text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#008BFF]/70 focus:ring-1 focus:ring-[#008BFF]/40 transition-colors"
             />
             {search && (
               <button
@@ -119,7 +119,7 @@ export const Topbar: React.FC<TopbarProps> = ({
           <div
             role="group"
             aria-label="Seleccionar circuito"
-            className="inline-flex items-center rounded-lg bg-[#0E1729] border border-white/[0.08] p-0.5"
+            className="inline-flex items-center rounded-lg bg-[#0B1120] border border-white/[0.08] p-0.5"
           >
             {(['ATP', 'WTA'] as RapidTour[]).map((t) => {
               const active = tour === t;

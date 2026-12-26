@@ -57,7 +57,7 @@ const NAV_ITEMS: NavItemConfig[] = [
     label: 'Top Index',
     icon: Target,
     activeClasses:
-      'bg-[#008BFF] text-[#FFFFFF] shadow-[0_0_18px_rgba(0,245,184,0.35),0_0_28px_rgba(0,139,255,0.45)]',
+      'bg-gradient-to-r from-[#008BFF] to-[#00B8FF] text-white rounded-xl shadow-[0_0_20px_rgba(0,139,255,0.45)]',
   },
   {
     id: 'calendar',
@@ -83,7 +83,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
 }) => {
   const sidebarBody = (
-    <div className="w-[220px] shrink-0 h-full bg-[#090E1A] border-r border-white/[0.08] flex flex-col justify-between p-3">
+    <div className="w-60 shrink-0 h-full bg-[#080D1A] border-r border-white/[0.08] flex flex-col justify-between p-3">
       <div>
         <div className="flex items-center justify-between lg:hidden mb-3 px-1">
           <span className="text-xs font-semibold text-[#94A3B8]">Navegación</span>
@@ -112,8 +112,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 aria-current={isActive ? 'page' : undefined}
                 className={
                   isActive
-                    ? `h-10 w-full px-4 py-2 flex items-center gap-3 rounded-lg font-semibold text-sm tracking-wide transition-all duration-300 hover:scale-[1.015] ${item.activeClasses}`
-                    : 'h-10 w-full px-4 py-2 flex items-center gap-3 rounded-lg text-sm font-medium text-[#94A3B8] bg-transparent hover:bg-white/5 hover:text-white transition-all duration-200'
+                    ? `h-10 w-full px-3.5 py-2 flex items-center gap-3 rounded-xl font-semibold text-sm tracking-wide transition-all duration-300 hover:scale-[1.01] ${item.activeClasses}`
+                    : 'h-10 w-full px-3.5 py-2 flex items-center gap-3 rounded-xl text-sm font-medium text-[#94A3B8] bg-transparent hover:bg-white/5 hover:text-white transition-all duration-200'
                 }
               >
                 <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={isActive ? 2.2 : 1.8} />
@@ -124,24 +124,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
       </div>
 
-      {/* Bottom Season Calendar Card matching blueprint */}
-      <div className="relative overflow-hidden rounded-xl border border-white/[0.08] bg-gradient-to-br from-[#2B170A] via-[#121A2A] to-[#08101D] p-3.5 mt-4">
+      {/* Bottom Season Calendar Card — compact & subtle */}
+      <div className="relative overflow-hidden rounded-xl border border-white/[0.08] bg-[#0B1120] p-3 mt-4">
         <div
-          className="absolute inset-0 opacity-20 pointer-events-none"
+          className="absolute inset-0 opacity-15 pointer-events-none"
           style={{
             background:
-              'linear-gradient(135deg, rgba(255,104,0,0.5) 0%, transparent 45%, rgba(0,245,184,0.2) 100%)',
+              'linear-gradient(135deg, rgba(255,104,0,0.45) 0%, transparent 50%, rgba(0,245,184,0.18) 100%)',
           }}
         />
         <div className="relative z-10">
-          <div className="inline-flex items-center px-2 py-0.5 rounded bg-black/40 border border-white/10 text-[10px] font-mono font-semibold text-[#F8FAFC] tracking-wider mb-2">
+          <div className="inline-flex items-center px-1.5 py-0.5 rounded bg-black/40 border border-white/10 text-[9.5px] font-mono font-semibold text-[#F8FAFC] tracking-wider mb-1.5">
             TEMPORADA 2026 · {tour}
           </div>
-          <div className="text-sm font-semibold text-white leading-snug">
+          <div className="text-xs font-semibold text-white leading-snug">
             Gira de Polvo de Ladrillo
           </div>
-          <p className="mt-1 text-[11px] text-[#94A3B8] leading-relaxed">
-            Madrid en vivo, seguido por Roma y Roland Garros.
+          <p className="mt-0.5 text-[10.5px] text-[#94A3B8] leading-snug">
+            Madrid en vivo, Roma y Roland Garros.
           </p>
           <button
             type="button"
@@ -149,10 +149,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
               onSelectRoute('calendar');
               onCloseMobile();
             }}
-            className="mt-3 w-full h-8 px-2.5 rounded-lg bg-white/[0.08] hover:bg-white/[0.14] border border-white/[0.1] text-[11px] font-medium text-white flex items-center justify-between whitespace-nowrap transition-colors"
+            className="mt-2.5 w-full h-7 px-2.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.08] text-[10.5px] font-medium text-white flex items-center justify-between whitespace-nowrap transition-colors"
           >
             <span>Explorar calendario</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="w-3 h-3" />
           </button>
         </div>
       </div>
@@ -162,7 +162,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       {/* Desktop static sidebar */}
-      <aside className="hidden lg:block sticky top-16 h-[calc(100vh-4rem)] shrink-0 z-30">
+      <aside className="hidden lg:block sticky top-14 h-[calc(100vh-3.5rem)] shrink-0 z-30">
         {sidebarBody}
       </aside>
 

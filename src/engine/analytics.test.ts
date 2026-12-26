@@ -16,6 +16,7 @@ import {
   formatUnifiedSampleChip,
   sortAndFilterRankingPlayers,
 } from './analyticsEngine';
+import { computeTopIndexAccordionAnalytics } from './topIndexAccordionAnalytics';
 import { ALL_PLAYERS } from '../data/seedData';
 import type { FilterState } from '../types/rapid';
 
@@ -147,4 +148,53 @@ test('computeDynamicPropProjection produces calibrated probabilities and edge', 
   assert.ok(res.calibratedProbPct >= 2 && res.calibratedProbPct <= 98);
   assert.ok(res.projectedValue > 10);
   assert.equal(res.hits + res.misses + res.pushes, 5);
+});
+
+test('computeTopIndexAccordionAnalytics updates bar count and subtitle dynamically per period and surface', () => {
+  const metricDef = DATA_BET_METRICS.find((m) => m.key === 'acesPerMatch');
+  assert.ok(metricDef);
+  const baseFilters: FilterState = {
+    tour: 'ATP',
+    period: 'U5',
+    surface: 'All',
+    tier: 'TOP_100',
+    tournament: 'ALL',
+    metricKey: 'acesPerMatch',
+    mode: 'DATA_BET',
+    subTab: 'RESUMEN_BET',
+    search: '',
+  };
+
+  for (const [period, expectedCount] of [
+    ['U5', 5],
+    ['U10', 10],
+    ['U15', 15],
+    ['U20', 20],
+  ] as const) {
+    const f = { ...baseFilters, period };
+    const row = sortAndFilterRankingPlayers(ALL_PLAYERS, f)[0];
+    const acc = computeTopIndexAccordionAnalytics(row, metricDef, f);
+    assert.equal(acc.bars.length, expectedCount);
+    assert.ok(acc.windowSubtitle.includes(`Últimos ${expectedCount} partidos ATP`));
+  }
+
+  const seasonFilters = { ...baseFilters, period: 'SEASON' as const };
+  const seasonRow = sortAndFilterRankingPlayers(ALL_PLAYERS, seasonFilters)[0];
+  const seasonAcc = computeTopIndexAccordionAnalytics(seasonRow, metricDef, seasonFilters);
+  assert.equal(seasonAcc.bars.length, seasonRow.filteredMatches.length);
+  assert.ok(seasonAcc.windowSubtitle.includes('Temporada 2026'));
+
+  const allFilters = { ...baseFilters, period: 'ALL' as const };
+  const allRow = sortAndFilterRankingPlayers(ALL_PLAYERS, allFilters)[0];
+  const allAcc = computeTopIndexAccordionAnalytics(allRow, metricDef, allFilters);
+  assert.equal(allAcc.bars.length, allRow.filteredMatches.length);
+  assert.ok(allAcc.bars.length > 20);
+  assert.ok(allAcc.windowSubtitle.includes('Histórico'));
+
+  const hardU10Filters = { ...baseFilters, period: 'U10' as const, surface: 'Hard' as const };
+  const hardRow = sortAndFilterRankingPlayers(ALL_PLAYERS, hardU10Filters)[0];
+  const hardAcc = computeTopIndexAccordionAnalytics(hardRow, metricDef, hardU10Filters);
+  assert.equal(hardAcc.bars.length, 10);
+  assert.ok(hardAcc.bars.every((b) => b.surface === 'Hard'));
+  assert.ok(hardAcc.windowSubtitle.includes('Hard'));
 });
