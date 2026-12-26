@@ -8,6 +8,7 @@ import {
   Gauge,
   HeartPulse,
   Lightbulb,
+  Plane,
   Radio,
   Target,
   X,
@@ -15,6 +16,11 @@ import {
 } from 'lucide-react';
 import type { ComputedPlayerRow, FilterState, MetricDefinition } from '../types/rapid';
 import { computeTopIndexAccordionAnalytics } from '../engine/topIndexAccordionAnalytics';
+import {
+  computePhysicalTelemetry,
+  computeSurfaceBreakdown,
+  type TimelineDaySlot,
+} from '../engine/physicalTelemetry';
 import { formatRankingMetricValue } from '../engine/metricsCatalog';
 
 interface PlayerAccordionProps {
@@ -78,34 +84,64 @@ function getTraitStyle(value: number, isWeakness: boolean, strengthIdx: number) 
   };
 }
 
-function computeWorkloadDetails(row: ComputedPlayerRow) {
-  const matches = row.allMatches;
-  if (matches.length === 0) {
-    return {
-      matches14d: 1,
-      threeSetMatches7d: Math.max(0, Math.round(row.physicalLoad.setsLast7d / 3)),
-    };
-  }
-  const latestTs = Math.max(...matches.map((m) => m.timestamp));
-  const ms14d = 14 * 24 * 60 * 60 * 1000;
-  const ms7d = 7 * 24 * 60 * 60 * 1000;
-
-  const recent14 = matches.filter((m) => latestTs - m.timestamp <= ms14d);
-  const recent7 = matches.filter((m) => latestTs - m.timestamp <= ms7d);
-  const threeSetMatches7d = recent7.filter((m) => (m.setsPlayed ?? 0) >= 3).length;
-
-  return {
-    matches14d: Math.max(recent14.length, 1),
-    threeSetMatches7d,
-  };
-}
-
 function getMetricValueLabel(val: number, def: MetricDefinition): string {
   if (def.format === 'pct' || def.format === 'pct1') return `${Math.round(val)}%`;
   if (def.format === 'int') return `${Math.round(val)}`;
   if (def.format === 'num2') return val.toFixed(2);
   if (def.format === 'hours') return `${val.toFixed(1)}h`;
   return Number.isInteger(val) ? `${val}` : val.toFixed(1);
+}
+
+function buildSmoothCurvePath(points: Array<{ x: number; y: number }>): string {
+  if (points.length === 0) return '';
+  if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+  let d = `M ${points[0].x.toFixed(1)} ${points[0].y.toFixed(1)}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i];
+    const p1 = points[i + 1];
+    const cx = (p0.x + p1.x) / 2;
+    d += ` C ${cx.toFixed(1)} ${p0.y.toFixed(1)}, ${cx.toFixed(1)} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+function getLoadNodeColor(load: number): string {
+  if (load >= 70) return '#FF4D4D';
+  if (load >= 40) return '#FF8A00';
+  return '#00F5B8';
+}
+
+function getDayDotClasses(slot: TimelineDaySlot): string {
+  if (slot.isRest) {
+    return 'bg-[#0B1120] border-2 border-[#00F5B8]/60';
+  }
+  if (slot.intensity === 'heavy') {
+    return 'bg-[#FF4D4D] border-2 border-[#FEE2E2]/80 shadow-[0_0_10px_rgba(255,77,77,0.65)]';
+  }
+  if (slot.intensity === 'moderate') {
+    return 'bg-[#FF8A00] border-2 border-[#FED7AA]/80 shadow-[0_0_10px_rgba(255,138,0,0.6)]';
+  }
+  return 'bg-[#00F5B8] border-2 border-[#CCFBF1]/80 shadow-[0_0_10px_rgba(0,245,184,0.6)]';
+}
+
+function formatShortDayDate(isoDate: string): string {
+  const [, m, d] = isoDate.split('-');
+  const months = [
+    'ene',
+    'feb',
+    'mar',
+    'abr',
+    'may',
+    'jun',
+    'jul',
+    'ago',
+    'sep',
+    'oct',
+    'nov',
+    'dic',
+  ];
+  const mIdx = Math.max(0, Math.min(11, Number(m) - 1));
+  return `${Number(d)} ${months[mIdx]}`;
 }
 
 export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
@@ -127,6 +163,12 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
     otherPlayers.find((p) => p.player.playerId === selectedRivalId) ?? otherPlayers[0] ?? null;
 
   const analytics = computeTopIndexAccordionAnalytics(row, metricDef, filters);
+  const surfaceBreakdown = useMemo(
+    () => computeSurfaceBreakdown(row.allMatches, metricDef),
+    [row.allMatches, metricDef]
+  );
+  const telemetry = useMemo(() => computePhysicalTelemetry(row), [row]);
+
   const isScrollableChart = analytics.bars.length > 12;
   const effectiveTop100Avg =
     top100Avg !== null && top100Avg !== undefined ? top100Avg : row.baselineAvgForMetric;
@@ -186,60 +228,72 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
       ? `Peligroso al resto (${breakPct.toFixed(1)}% Break), favorece quiebres y hándicap.`
       : `Perfil equilibrado (${holdPct.toFixed(1)}% Hold · ${breakPct.toFixed(1)}% Break), ideal para props combinados.`;
 
-  // Physical load status mapping (high-contrast WCAG AAA solid pills)
-  const rawAlert = row.physicalLoad.marathonAlert;
-  const isCriticalOrHigh = rawAlert === 'Critico' || rawAlert === 'Elevado';
-  const statusPill =
-    rawAlert === 'Critico'
-      ? { label: 'Desgaste Alto', cls: 'bg-[#DC2626] text-white' }
-      : rawAlert === 'Elevado'
-      ? { label: 'Carga Elevada', cls: 'bg-[#EA580C] text-white' }
-      : rawAlert === 'Moderado'
-      ? { label: 'Moderada', cls: 'bg-[#CA8A04] text-white' }
-      : { label: 'Óptimo', cls: 'bg-[#059669] text-white' };
-
-  const { matches14d, threeSetMatches7d } = computeWorkloadDetails(row);
-  const restDays = row.physicalLoad.daysSinceLastMatch;
-  const restLabel =
-    restDays <= 0 ? 'Hoy' : restDays === 1 ? 'Hace 1 día' : `Hace ${restDays} días`;
-
-  const recoveryPct = Math.round(row.physicalLoad.recoveryIndex);
-  const recoveryBarPct = Math.min(100, Math.max(8, recoveryPct));
-  const recoveryTextColor =
-    recoveryPct < 45
-      ? 'text-[#FF4D4D]'
-      : recoveryPct < 65
-      ? 'text-[#FF8A00]'
-      : 'text-[#00F5B8]';
-  const recoveryBarBg =
-    recoveryPct < 45
-      ? 'bg-gradient-to-r from-[#DC2626] to-[#FF4D4D]'
-      : recoveryPct < 65
-      ? 'bg-gradient-to-r from-[#EA580C] to-[#FACC15]'
-      : 'bg-gradient-to-r from-[#008BFF] to-[#00F5B8]';
-
-  const alertCopy =
-    threeSetMatches7d > 0
-      ? `Riesgo físico: ${threeSetMatches7d} ${
-          threeSetMatches7d === 1 ? 'partido' : 'partidos'
-        } a 3+ sets en 7 días. Posible caída en 2°/3° set.`
-      : row.physicalLoad.longestRecentMatchMinutes >= 150
-      ? `Riesgo físico: partido maratónico de ${row.physicalLoad.longestRecentMatchMinutes} min. Impacto estimado ${row.physicalLoad.fatigueImpactOnServePct}% en saque.`
-      : `Riesgo físico: ${row.physicalLoad.fat14dHours.toFixed(1)}h acumuladas en ${matches14d} partidos. Posible fatiga en sets largos.`;
-
   const thresholdLinePct = Math.min(90, Math.max(12, (analytics.threshold / analytics.maxAxis) * 100));
 
+  // Option H: 270° radial gauge SVG geometry (radius 52, sweep 270° — generous interior room)
+  const gaugeRadius = 52;
+  const gaugeCircumference = 2 * Math.PI * gaugeRadius;
+  const gaugeArcLength = gaugeCircumference * 0.75; // 270°
+  const gaugeFilledLength = gaugeArcLength * (telemetry.fatigueScore / 100);
+  const gaugeColor =
+    telemetry.tier === 'critical'
+      ? '#FF4D4D'
+      : telemetry.tier === 'medium'
+      ? '#FF8A00'
+      : '#00F5B8';
+  const statusPillCls =
+    telemetry.tier === 'critical'
+      ? 'bg-[#DC2626] text-white'
+      : telemetry.tier === 'medium'
+      ? 'bg-[#FF8A00] text-[#060912]'
+      : 'bg-[#00F5B8] text-[#060912]';
+  const alertBoxCls =
+    telemetry.alert.tone === 'danger'
+      ? 'bg-[#DC2626]/15 border border-[#EF4444]/40 text-[#FEE2E2]'
+      : telemetry.alert.tone === 'warn'
+      ? 'bg-[#FF8A00]/15 border border-[#FF8A00]/45 text-[#FED7AA]'
+      : 'bg-[#00F5B8]/12 border border-[#00F5B8]/40 text-[#CCFBF1]';
+  const alertIconColor =
+    telemetry.alert.tone === 'danger'
+      ? 'text-[#FF6B6B]'
+      : telemetry.alert.tone === 'warn'
+      ? 'text-[#FF8A00]'
+      : 'text-[#00F5B8]';
+
+  // Option H: 7-day SVG cumulative stress curve geometry (generous 110px visual presence)
+  const curveSvgW = 700;
+  const curveSvgH = 110;
+  const curvePadTop = 14;
+  const curvePadBottom = 12;
+  const matchDays7d = telemetry.timelineDays.filter((d) => !d.isRest).length;
+  const peakLoad7d = Math.max(...telemetry.timelineDays.map((d) => d.cumulativeLoad), 0);
+  const curvePoints = telemetry.timelineDays.map((slot, i) => {
+    const x = ((i + 0.5) / 7) * curveSvgW;
+    const norm = Math.max(0, Math.min(1, slot.cumulativeLoad / 100));
+    const y = curvePadTop + (1 - norm) * (curveSvgH - curvePadTop - curvePadBottom);
+    return { x, y, slot };
+  });
+  const curveStrokePath = buildSmoothCurvePath(curvePoints);
+  const curveAreaPath =
+    curvePoints.length > 0
+      ? `${curveStrokePath} L ${curvePoints[curvePoints.length - 1].x.toFixed(1)} ${curveSvgH} L ${curvePoints[0].x.toFixed(1)} ${curveSvgH} Z`
+      : '';
+
+  const gradIdCurve = `curve-stroke-${row.player.playerId.replace(/[^a-zA-Z0-9]/g, '')}`;
+  const gradIdArea = `curve-area-${row.player.playerId.replace(/[^a-zA-Z0-9]/g, '')}`;
+
   return (
-    <div className="relative space-y-4">
+    <div className="relative space-y-4 w-full">
       {/* ============================================================
-          ROW 1 (FULL WIDTH): DYNAMIC FILTERED BAR CHART
+          ROW 1: TOP ANALYTICAL PAIR (50% BAR CHART / 50% ADN OPCIÓN 3)
          ============================================================ */}
-      <div className="bg-[#0B1120] border border-white/10 rounded-xl p-4 flex flex-col justify-between min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          {/* Left: Title + Hit Rate */}
-          <div className="flex flex-col gap-1">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-              <h3 className="text-[15px] font-bold text-white leading-tight">
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
+        {/* LEFT CARD (50%): Metric Bar Chart + Surface Breakdown */}
+        <div className="bg-[#0B1120] border border-white/10 rounded-2xl p-4 flex flex-col justify-between min-w-0">
+          <div className="flex flex-col gap-2">
+            {/* Title + Inline Quick Period Selector */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 min-w-0">
+              <h3 className="text-[15px] font-bold text-white leading-tight whitespace-nowrap">
                 {metricDef.label} · {row.player.officialName}
               </h3>
               {onPeriodChange && (
@@ -259,10 +313,10 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                           e.stopPropagation();
                           onPeriodChange(opt.key);
                         }}
-                        className={`text-[11px] font-semibold px-2 py-0.5 rounded-md transition whitespace-nowrap ${
+                        className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-md transition whitespace-nowrap ${
                           active
                             ? 'bg-[#00F5B8] text-[#060912]'
-                            : 'text-slate-400 hover:text-white'
+                            : 'text-[#CBD5E1] hover:text-white'
                         }`}
                       >
                         {opt.label}
@@ -271,201 +325,233 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                   })}
                 </div>
               )}
-              <span className="text-[12px] text-slate-300">({analytics.windowSubtitle})</span>
-              {isScrollableChart && (
-                <span className="text-[11px] font-semibold text-[#00F5B8] whitespace-nowrap">
-                  Deslizá → ({analytics.bars.length})
+            </div>
+
+            {/* Subtitle + Hit Rate + Probability Pill (always consistent row) */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="text-[22px] font-extrabold text-[#00F5B8] font-mono tabular-nums leading-none">
+                  {analytics.hitRatePct.toFixed(1)}%
                 </span>
-              )}
-            </div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span className="text-2xl font-extrabold text-[#00F5B8] font-mono tabular-nums leading-none">
-                {analytics.hitRatePct.toFixed(1)}%
-              </span>
-              <span className="text-[13px] text-slate-200 font-mono tabular-nums">
-                {analytics.hits} / {analytics.bars.length} · Over {analytics.threshold.toFixed(1)}
-              </span>
-              <span
-                className={`inline-flex items-center px-2.5 py-0.5 rounded-md border text-[12px] font-semibold whitespace-nowrap ${probBadgeClasses}`}
-              >
-                {analytics.probabilityLabel}
-              </span>
-            </div>
-          </div>
-
-          {/* Right: 4 KPI Chips */}
-          <div className="flex flex-wrap gap-2">
-            <span className="bg-[#0D1526] border border-white/15 rounded-lg px-2.5 py-1 text-[12px] text-slate-300 whitespace-nowrap">
-              Prom:{' '}
-              <strong className="font-mono tabular-nums text-white">
-                {formatRankingMetricValue(analytics.avg10, metricDef.format)}
-              </strong>
-            </span>
-            <span className="bg-[#0D1526] border border-white/15 rounded-lg px-2.5 py-1 text-[12px] text-slate-300 whitespace-nowrap">
-              Aciertos:{' '}
-              <strong className="font-mono tabular-nums text-[#00F5B8]">
-                {analytics.hits}
-              </strong>
-            </span>
-            <span className="bg-[#0D1526] border border-white/15 rounded-lg px-2.5 py-1 text-[12px] text-slate-300 whitespace-nowrap">
-              Fallos:{' '}
-              <strong className="font-mono tabular-nums text-[#FF4D4D]">
-                {analytics.misses}
-              </strong>
-            </span>
-            <span className="bg-[#0D1526] border border-white/15 rounded-lg px-2.5 py-1 text-[12px] text-slate-300 whitespace-nowrap">
-              Media Top 100:{' '}
-              <strong className="font-mono tabular-nums text-white">
-                {formatRankingMetricValue(effectiveTop100Avg, metricDef.format)}
-              </strong>
-            </span>
-          </div>
-        </div>
-
-        {/* Dynamic Bar Chart (filtered matches + 1 projection bar) */}
-        <div className="mt-1 pt-2">
-          <div className="relative flex gap-1.5 items-stretch">
-            {/* Y-axis ticks + pinned threshold pill */}
-            <div
-              className={`w-8 shrink-0 relative ${
-                isScrollableChart ? 'pb-[26px]' : 'pb-5'
-              } pt-4 select-none`}
-            >
-              <div className="h-full flex flex-col justify-between text-right text-[10px] font-mono tabular-nums text-slate-500">
-                <span>{analytics.maxAxis}</span>
-                <span>{analytics.midAxis}</span>
-                <span>0</span>
+                <span className="text-[12.5px] text-[#E2E8F0] font-mono tabular-nums">
+                  {analytics.hits} / {analytics.bars.length} · Over {analytics.threshold.toFixed(1)}
+                </span>
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-md border text-[11.5px] font-semibold whitespace-nowrap shrink-0 ${probBadgeClasses}`}
+                >
+                  {analytics.probabilityLabel}
+                </span>
               </div>
+              <div className="flex items-center gap-2 text-[11.5px] text-[#CBD5E1]">
+                <span>({analytics.windowSubtitle})</span>
+                {isScrollableChart && (
+                  <span className="font-semibold text-[#00F5B8] whitespace-nowrap">
+                    Deslizá →
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {/* 4 Compact KPI Chips */}
+            <div className="flex flex-wrap gap-1.5">
+              <span className="bg-[#0D1526] border border-white/15 rounded-lg px-2 py-1 text-[12px] text-[#CBD5E1] whitespace-nowrap">
+                Prom:{' '}
+                <strong className="font-mono tabular-nums text-white">
+                  {formatRankingMetricValue(analytics.avg10, metricDef.format)}
+                </strong>
+              </span>
+              <span className="bg-[#0D1526] border border-white/15 rounded-lg px-2 py-1 text-[12px] text-[#CBD5E1] whitespace-nowrap">
+                Aciertos:{' '}
+                <strong className="font-mono tabular-nums text-[#00F5B8]">
+                  {analytics.hits}
+                </strong>
+              </span>
+              <span className="bg-[#0D1526] border border-white/15 rounded-lg px-2 py-1 text-[12px] text-[#CBD5E1] whitespace-nowrap">
+                Fallos:{' '}
+                <strong className="font-mono tabular-nums text-[#FF4D4D]">
+                  {analytics.misses}
+                </strong>
+              </span>
+              <span className="bg-[#0D1526] border border-white/15 rounded-lg px-2 py-1 text-[12px] text-[#CBD5E1] whitespace-nowrap">
+                Media Top 100:{' '}
+                <strong className="font-mono tabular-nums text-white">
+                  {formatRankingMetricValue(effectiveTop100Avg, metricDef.format)}
+                </strong>
+              </span>
+            </div>
+          </div>
+
+          {/* Dynamic Bar Chart (filtered matches + 1 projection bar) */}
+          <div className="mt-2 pt-1">
+            <div className="relative flex gap-1.5 items-stretch">
+              {/* Y-axis ticks + pinned threshold pill */}
               <div
-                className="absolute right-[-6px] z-30 pointer-events-none"
-                style={{
-                  bottom: `calc(${isScrollableChart ? '1.625rem' : '1.25rem'} + ${
-                    (thresholdLinePct / 100) * 135
-                  }px)`,
-                }}
+                className={`w-8 shrink-0 relative ${
+                  isScrollableChart ? 'pb-[26px]' : 'pb-5'
+                } pt-4 select-none`}
               >
-                <span className="block translate-y-1/2 bg-[#062E26] border border-[#00F5B8] text-[#00F5B8] text-[9px] font-bold font-mono tabular-nums px-1 py-0.5 rounded shadow-sm whitespace-nowrap">
-                  &gt;{analytics.threshold.toFixed(1)}
-                </span>
-              </div>
-            </div>
-
-            {/* Plot area (scrollable horizontally for > 12 matches so bars stay crisp) */}
-            <div
-              className={`flex-1 w-0 min-w-0 relative ${
-                isScrollableChart ? 'overflow-x-auto scroll-smooth pb-1.5' : ''
-              }`}
-              aria-label={`Gráfico de ${analytics.bars.length} partidos`}
-            >
-              <div className={isScrollableChart ? 'inline-block min-w-full' : 'w-full'}>
-                <div className="relative h-[155px] flex items-end gap-1 pt-5 border-b border-white/10">
-                  {/* Horizontal gridlines */}
-                  <div className="absolute inset-x-0 top-5 border-t border-white/[0.06] pointer-events-none" />
-                  <div
-                    className="absolute inset-x-0 border-t border-white/[0.06] pointer-events-none"
-                    style={{ bottom: '50%' }}
-                  />
-
-                  {/* Dashed Mint Threshold Line across full plot width */}
-                  <div
-                    className="absolute inset-x-0 z-20 border-t border-dashed border-[#00F5B8]/85 pointer-events-none"
-                    style={{ bottom: `${thresholdLinePct}%` }}
-                  />
-
-                  {/* Filtered Historical Bars */}
-                  {analytics.bars.map((bar, idx) => {
-                    const barHeightPct = Math.max(
-                      8,
-                      Math.min(100, (Math.abs(bar.value) / analytics.maxAxis) * 100)
-                    );
-                    return (
-                      <div
-                        key={`${bar.matchId}-${idx}`}
-                        className={`${
-                          isScrollableChart ? 'min-w-[28px] w-[34px] shrink-0' : 'flex-1 min-w-0'
-                        } h-full flex flex-col items-center justify-end relative group`}
-                        title={`${bar.date} vs ${bar.opponentName} (${bar.surface}): ${bar.value}`}
-                      >
-                        <span className="relative z-30 text-[10px] font-bold font-mono tabular-nums text-white bg-[#0B1120]/85 px-0.5 rounded leading-tight mb-0.5">
-                          {getMetricValueLabel(bar.value, metricDef)}
-                        </span>
-                        <div
-                          className="relative z-10 w-full max-w-[30px] rounded-t-[4px] transition-all duration-200 group-hover:brightness-110"
-                          style={{
-                            height: `${barHeightPct}%`,
-                            background: bar.isHit
-                              ? 'linear-gradient(180deg, #CBFF00 0%, #00F5B8 50%, #008BFF 100%)'
-                              : 'linear-gradient(180deg, #FF8A00 0%, #FF3B30 100%)',
-                          }}
-                        />
-                      </div>
-                    );
-                  })}
-
-                  {/* Projection Bar */}
-                  <div
-                    className={`${
-                      isScrollableChart ? 'w-[38px] shrink-0' : 'flex-1 min-w-0'
-                    } h-full flex flex-col items-center justify-end relative`}
-                    title={`Proyección ponderada (U5×0.6 + Base×0.4): ${analytics.projectionValue}`}
-                  >
-                    <div className="relative z-30 flex flex-col items-center mb-0.5 leading-tight bg-[#0B1120]/90 px-0.5 rounded">
-                      <span className="text-[8px] font-bold text-[#00F5B8] tracking-wider uppercase">
-                        PROY.
-                      </span>
-                      <span className="text-[10px] font-bold font-mono tabular-nums text-[#00F5B8]">
-                        {analytics.projectionValue.toFixed(1)}
-                      </span>
-                    </div>
-                    <div
-                      className="relative z-10 w-full max-w-[30px] rounded-t-[4px]"
-                      style={{
-                        height: `${Math.max(
-                          10,
-                          Math.min(100, (Math.abs(analytics.projectionValue) / analytics.maxAxis) * 100)
-                        )}%`,
-                        backgroundColor: 'rgba(0, 245, 184, 0.12)',
-                        border: '2px dashed #00F5B8',
-                        borderBottom: 'none',
-                      }}
-                    />
-                  </div>
+                <div className="h-full flex flex-col justify-between text-right text-[10px] font-mono tabular-nums text-[#CBD5E1]">
+                  <span>{analytics.maxAxis}</span>
+                  <span>{analytics.midAxis}</span>
+                  <span>0</span>
                 </div>
+                <div
+                  className="absolute right-[-6px] z-30 pointer-events-none"
+                  style={{
+                    bottom: `calc(${isScrollableChart ? '1.625rem' : '1.25rem'} + ${
+                      (thresholdLinePct / 100) * 124
+                    }px)`,
+                  }}
+                >
+                  <span className="block translate-y-1/2 bg-[#062E26] border border-[#00F5B8] text-[#00F5B8] text-[9.5px] font-bold font-mono tabular-nums px-1 py-0.5 rounded shadow-sm whitespace-nowrap">
+                    &gt;{analytics.threshold.toFixed(1)}
+                  </span>
+                </div>
+              </div>
 
-                {/* X-axis opponent surnames + Proy. */}
-                <div className="flex gap-1 mt-1.5">
-                  {analytics.bars.map((bar, idx) => (
+              {/* Plot area (strictly contained horizontal scroll when > 12 bars) */}
+              <div
+                className={`flex-1 w-0 min-w-0 relative ${
+                  isScrollableChart ? 'overflow-x-auto scroll-smooth pb-1.5' : ''
+                }`}
+                aria-label={`Gráfico de ${analytics.bars.length} partidos`}
+              >
+                <div className={isScrollableChart ? 'inline-block min-w-full' : 'w-full'}>
+                  <div className="relative h-[142px] flex items-end gap-1 pt-5 border-b border-white/10">
+                    {/* Horizontal gridlines */}
+                    <div className="absolute inset-x-0 top-5 border-t border-white/[0.06] pointer-events-none" />
                     <div
-                      key={`lbl-${bar.matchId}-${idx}`}
+                      className="absolute inset-x-0 border-t border-white/[0.06] pointer-events-none"
+                      style={{ bottom: '50%' }}
+                    />
+
+                    {/* Dashed Mint Threshold Line */}
+                    <div
+                      className="absolute inset-x-0 z-20 border-t border-dashed border-[#00F5B8]/85 pointer-events-none"
+                      style={{ bottom: `${thresholdLinePct}%` }}
+                    />
+
+                    {/* Filtered Match Bars */}
+                    {analytics.bars.map((bar, idx) => {
+                      const barHeightPct = Math.max(
+                        8,
+                        Math.min(100, (Math.abs(bar.value) / analytics.maxAxis) * 100)
+                      );
+                      return (
+                        <div
+                          key={`${bar.matchId}-${idx}`}
+                          className={`${
+                            isScrollableChart ? 'min-w-[28px] w-[32px] shrink-0' : 'flex-1 min-w-0'
+                          } h-full flex flex-col items-center justify-end relative group`}
+                          title={`${bar.date} vs ${bar.opponentName} (${bar.surface}): ${bar.value}`}
+                        >
+                          <span className="relative z-30 text-[10px] font-bold font-mono tabular-nums text-white bg-[#0B1120]/85 px-0.5 rounded leading-tight mb-0.5">
+                            {getMetricValueLabel(bar.value, metricDef)}
+                          </span>
+                          <div
+                            className="relative z-10 w-full max-w-[28px] rounded-t-[4px] transition-all duration-200 group-hover:brightness-110"
+                            style={{
+                              height: `${barHeightPct}%`,
+                              background: bar.isHit
+                                ? 'linear-gradient(180deg, #CBFF00 0%, #00F5B8 50%, #008BFF 100%)'
+                                : 'linear-gradient(180deg, #FF8A00 0%, #FF3B30 100%)',
+                            }}
+                          />
+                        </div>
+                      );
+                    })}
+
+                    {/* Projection Bar */}
+                    <div
                       className={`${
-                        isScrollableChart ? 'min-w-[28px] w-[34px] shrink-0' : 'flex-1 min-w-0'
-                      } text-center text-[8.5px] text-slate-400 truncate`}
-                      title={`${bar.date} · ${bar.opponentName}`}
+                        isScrollableChart ? 'w-[36px] shrink-0' : 'flex-1 min-w-0'
+                      } h-full flex flex-col items-center justify-end relative`}
+                      title={`Proyección ponderada (U5×0.6 + Base×0.4): ${analytics.projectionValue}`}
                     >
-                      {bar.opponentShort}
+                      <div className="relative z-30 flex flex-col items-center mb-0.5 leading-tight bg-[#0B1120]/90 px-0.5 rounded">
+                        <span className="text-[8px] font-bold text-[#00F5B8] tracking-wider uppercase">
+                          PROY.
+                        </span>
+                        <span className="text-[10px] font-bold font-mono tabular-nums text-[#00F5B8]">
+                          {analytics.projectionValue.toFixed(1)}
+                        </span>
+                      </div>
+                      <div
+                        className="relative z-10 w-full max-w-[28px] rounded-t-[4px]"
+                        style={{
+                          height: `${Math.max(
+                            10,
+                            Math.min(
+                              100,
+                              (Math.abs(analytics.projectionValue) / analytics.maxAxis) * 100
+                            )
+                          )}%`,
+                          backgroundColor: 'rgba(0, 245, 184, 0.12)',
+                          border: '2px dashed #00F5B8',
+                          borderBottom: 'none',
+                        }}
+                      />
                     </div>
-                  ))}
-                  <div
-                    className={`${
-                      isScrollableChart ? 'w-[38px] shrink-0' : 'flex-1 min-w-0'
-                    } text-center text-[8.5px] text-[#00F5B8] font-semibold`}
-                  >
-                    Proy.
+                  </div>
+
+                  {/* X-axis opponent surnames */}
+                  <div className="flex gap-1 mt-1.5">
+                    {analytics.bars.map((bar, idx) => (
+                      <div
+                        key={`lbl-${bar.matchId}-${idx}`}
+                        className={`${
+                          isScrollableChart ? 'min-w-[28px] w-[32px] shrink-0' : 'flex-1 min-w-0'
+                        } text-center text-[8.5px] text-[#CBD5E1] truncate`}
+                        title={`${bar.date} · ${bar.opponentName}`}
+                      >
+                        {bar.opponentShort}
+                      </div>
+                    ))}
+                    <div
+                      className={`${
+                        isScrollableChart ? 'w-[36px] shrink-0' : 'flex-1 min-w-0'
+                      } text-center text-[8.5px] text-[#00F5B8] font-semibold`}
+                    >
+                      Proy.
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
-      </div>
 
-      {/* ============================================================
-          ROW 2 (EXACT 58% / 42%): v2.6 HIGH-LEGIBILITY WCAG AAA PANELS
-         ============================================================ */}
-      <div className="grid grid-cols-1 lg:grid-cols-[58fr_42fr] gap-4 items-stretch">
-        {/* LEFT (58%): ADN DEL JUGADOR */}
+          {/* Real Surface Breakdown Footer (Hard · Clay · Grass) */}
+          <div className="mt-2.5 pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-[12.5px]">
+            <div className="flex flex-wrap items-center gap-3.5">
+              {surfaceBreakdown.map((item) => (
+                <div
+                  key={item.surface}
+                  className="flex items-center gap-1.5 whitespace-nowrap"
+                  title={`${item.surface}: ${item.count} partidos`}
+                >
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: item.color }}
+                    aria-hidden="true"
+                  />
+                  <span className="text-[#CBD5E1] font-medium">{item.surface}:</span>
+                  <span className="font-bold text-white tabular-nums">
+                    {item.avg !== null
+                      ? formatRankingMetricValue(item.avg, metricDef.format)
+                      : 'N/D'}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <span className="text-[11.5px] text-[#CBD5E1] tabular-nums">
+              Base: {row.allMatches.length} part.
+            </span>
+          </div>
+        </div>
+
+        {/* RIGHT CARD (50%): ADN DEL JUGADOR (Option 3 High-Legibility) */}
         <div
-          className="bg-[#0B1120] border border-white/15 rounded-xl p-5 flex flex-col justify-between gap-4 min-w-0"
+          className="bg-[#0B1120] border border-white/15 rounded-2xl p-4 lg:p-5 flex flex-col justify-between gap-3.5 min-w-0"
           data-panel="adn-jugador"
         >
           {/* Header */}
@@ -485,8 +571,8 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
           </div>
 
           {/* 2-Column Strength / Weakness Pills */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 flex-1 items-start min-w-0">
-            {/* Column 1: PUNTOS FUERTES */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1 items-start min-w-0">
+            {/* PUNTOS FUERTES */}
             <div className="space-y-2.5 min-w-0">
               <div className="flex items-center gap-1.5 text-[13px] font-extrabold tracking-wide uppercase text-[#00F5B8]">
                 <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -499,16 +585,16 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                   return (
                     <div
                       key={trait.id}
-                      className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl min-w-0 ${style.container}`}
+                      className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl min-w-0 ${style.container}`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Icon className={`w-[18px] h-[18px] shrink-0 ${style.icon}`} aria-hidden="true" />
-                        <span className="text-[15px] font-semibold text-white leading-snug whitespace-nowrap">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Icon className={`w-4 h-4 shrink-0 ${style.icon}`} aria-hidden="true" />
+                        <span className="text-[14px] font-semibold text-white leading-snug whitespace-nowrap">
                           {trait.label}
                         </span>
                       </div>
                       <span
-                        className={`text-[15px] font-extrabold px-2.5 py-0.5 rounded-lg tabular-nums leading-tight shrink-0 ${style.badge}`}
+                        className={`text-[14px] font-extrabold px-2 py-0.5 rounded-lg tabular-nums leading-tight shrink-0 ${style.badge}`}
                       >
                         {trait.value}
                       </span>
@@ -518,7 +604,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
               </div>
             </div>
 
-            {/* Column 2: PUNTOS DÉBILES */}
+            {/* PUNTOS DÉBILES */}
             <div className="space-y-2.5 min-w-0">
               <div className="flex items-center gap-1.5 text-[13px] font-extrabold tracking-wide uppercase text-[#FF8A00]">
                 <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -531,16 +617,16 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                   return (
                     <div
                       key={trait.id}
-                      className={`flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl min-w-0 ${style.container}`}
+                      className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl min-w-0 ${style.container}`}
                     >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Icon className={`w-[18px] h-[18px] shrink-0 ${style.icon}`} aria-hidden="true" />
-                        <span className="text-[15px] font-semibold text-white leading-snug whitespace-nowrap">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Icon className={`w-4 h-4 shrink-0 ${style.icon}`} aria-hidden="true" />
+                        <span className="text-[14px] font-semibold text-white leading-snug whitespace-nowrap">
                           {trait.label}
                         </span>
                       </div>
                       <span
-                        className={`text-[15px] font-extrabold px-2.5 py-0.5 rounded-lg tabular-nums leading-tight shrink-0 ${style.badge}`}
+                        className={`text-[14px] font-extrabold px-2 py-0.5 rounded-lg tabular-nums leading-tight shrink-0 ${style.badge}`}
                       >
                         {trait.value}
                       </span>
@@ -551,113 +637,370 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
             </div>
           </div>
 
-          {/* Bottom Takeaway Box */}
+          {/* Bottom 1-line Betting Takeaway Box */}
           <div className="bg-[#0F172A]/85 border border-white/15 rounded-xl px-3.5 py-2.5 flex items-center gap-2.5">
             <Lightbulb className="w-4 h-4 text-[#38BDF8] shrink-0" aria-hidden="true" />
-            <p className="text-[14px] font-medium text-[#F1F5F9] leading-relaxed">
+            <p className="text-[13.5px] font-medium text-[#F1F5F9] leading-snug">
               {takeawayCopy}
             </p>
           </div>
         </div>
+      </div>
 
-        {/* RIGHT (42%): CARGA FÍSICA (14d) */}
-        <div
-          className="bg-[#0B1120] border border-white/15 rounded-xl p-5 flex flex-col justify-between gap-4 min-w-0"
-          data-panel="carga-fisica"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <HeartPulse className="w-5 h-5 text-[#FF4D4D] shrink-0" aria-hidden="true" />
-              <h3 className="text-[18px] font-bold text-white tracking-tight leading-tight whitespace-nowrap">
-                Carga Física (14d)
-              </h3>
-            </div>
+      {/* ============================================================
+          ROW 2 (FULL WIDTH): OPTION H — 7-DAY CHRONOLOGICAL TELEMETRY
+         ============================================================ */}
+      <section
+        className="w-full bg-[#0B1120] border border-white/10 rounded-2xl p-5"
+        data-panel="carga-fisica-option-h"
+      >
+        {/* Header Row */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <HeartPulse className="w-5 h-5 text-[#FF4D4D] shrink-0" aria-hidden="true" />
+            <h3 className="text-[14.5px] lg:text-[15px] font-extrabold text-white tracking-tight uppercase leading-tight">
+              Carga Física &amp; Telemetría de Fatiga · Opción H (Cronología 7 Días con Curva de Carga)
+            </h3>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <span
-              className={`text-[13px] font-bold px-3 py-1 rounded-full whitespace-nowrap shrink-0 ${statusPill.cls}`}
+              className={`text-[13px] font-bold px-3 py-1 rounded-full whitespace-nowrap tabular-nums ${statusPillCls}`}
             >
-              {statusPill.label}
+              {telemetry.statusPillText}
             </span>
-          </div>
-
-          {/* Telemetry Rows */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[14px] font-medium text-[#CBD5E1]">En cancha</span>
-              <span className="text-[16px] font-extrabold text-white tabular-nums whitespace-nowrap">
-                {row.physicalLoad.fat14dHours.toFixed(1)}h · {matches14d} part.
+            {telemetry.tourShift.hasShift && telemetry.tourShift.badgeText && (
+              <span className="inline-flex items-center gap-1.5 text-[12.5px] font-bold px-3 py-1 rounded-full whitespace-nowrap bg-[#FF8A00]/20 border border-[#FF8A00]/60 text-[#FDBA74]">
+                <Plane className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{telemetry.tourShift.badgeText}</span>
               </span>
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[14px] font-medium text-[#CBD5E1]">Descanso</span>
-              <span className="text-[16px] font-extrabold text-white tabular-nums whitespace-nowrap">
-                {restLabel}
-              </span>
-            </div>
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-1.5">
-                <span className="text-[14px] font-medium text-[#CBD5E1]">Recuperación</span>
-                <span
-                  className={`text-[16px] font-extrabold tabular-nums whitespace-nowrap ${recoveryTextColor}`}
-                >
-                  {recoveryPct}%
-                </span>
-              </div>
-              <div className="h-2 w-full rounded-full bg-white/15 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${recoveryBarBg}`}
-                  style={{ width: `${recoveryBarPct}%` }}
-                />
-              </div>
-            </div>
-          </div>
-
-          {/* High-Contrast Alert / Status Callout Box */}
-          <div
-            className={`rounded-xl p-3 flex items-start gap-2.5 ${
-              isCriticalOrHigh
-                ? 'bg-[#DC2626]/15 border border-[#EF4444]/50 text-[#FEE2E2]'
-                : 'bg-[#00F5B8]/12 border border-[#00F5B8]/40 text-[#E2E8F0]'
-            }`}
-          >
-            <AlertCircle
-              className={`w-4 h-4 shrink-0 mt-0.5 ${
-                isCriticalOrHigh ? 'text-[#FF6B6B]' : 'text-[#00F5B8]'
-              }`}
-              aria-hidden="true"
-            />
-            <p className="text-[13.5px] font-semibold leading-snug">
-              {isCriticalOrHigh ? alertCopy : row.sequence.summary}
-            </p>
-          </div>
-
-          {/* Accessible 40px Action Buttons */}
-          <div className="flex items-center gap-3 pt-0.5">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenPropsForPlayer(row.player.playerId);
-              }}
-              className="flex-1 h-[40px] px-4 rounded-xl font-bold text-[14px] text-white flex items-center justify-center gap-1.5 bg-gradient-to-r from-[#008BFF] to-[#00E5B0] hover:brightness-110 transition shadow-[0_0_16px_rgba(0,139,255,0.35)] whitespace-nowrap"
-            >
-              <span>Abrir en PlayerProps</span>
-              <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setCompareOpen(true);
-              }}
-              disabled={otherPlayers.length === 0}
-              className="h-[40px] px-4 rounded-xl font-semibold text-[14px] text-white border border-white/25 bg-white/[0.04] hover:bg-white/10 disabled:opacity-40 transition whitespace-nowrap shrink-0"
-            >
-              Comparar vs...
-            </button>
+            )}
           </div>
         </div>
-      </div>
+
+        {/* 3-Column Internal Grid (21fr / 52fr / 27fr) */}
+        <div className="grid grid-cols-1 xl:grid-cols-[21fr_52fr_27fr] gap-4 mt-4 items-stretch">
+          {/* A) LEFT COLUMN (21%): LOAD GAUGE & CORE METRICS */}
+          <div className="bg-[#070D19] border border-white/10 rounded-xl p-4 flex flex-col items-center justify-between gap-4 min-w-0">
+            <div className="relative w-[156px] h-[132px] flex items-center justify-center mt-1">
+              <svg
+                viewBox="0 0 140 124"
+                className="w-[156px] h-[132px]"
+                role="img"
+                aria-label={`Carga física ${telemetry.fatigueScore}% ${telemetry.tierLabel}`}
+              >
+                {/* 270° Background Track */}
+                <circle
+                  cx="70"
+                  cy="66"
+                  r={gaugeRadius}
+                  fill="none"
+                  stroke="rgba(255,255,255,0.12)"
+                  strokeWidth="11"
+                  strokeLinecap="round"
+                  strokeDasharray={`${gaugeArcLength} ${gaugeCircumference}`}
+                  transform="rotate(135 70 66)"
+                />
+                {/* Active Fatigue Arc */}
+                <circle
+                  cx="70"
+                  cy="66"
+                  r={gaugeRadius}
+                  fill="none"
+                  stroke={gaugeColor}
+                  strokeWidth="11"
+                  strokeLinecap="round"
+                  strokeDasharray={`${gaugeFilledLength} ${gaugeCircumference}`}
+                  transform="rotate(135 70 66)"
+                />
+              </svg>
+              <div className="absolute inset-0 flex flex-col items-center justify-center pb-1 pointer-events-none">
+                <span className="text-[28px] font-extrabold text-white tabular-nums leading-none">
+                  {telemetry.fatigueScore}%
+                </span>
+                <span
+                  className="text-[11.5px] font-bold mt-1.5 leading-none whitespace-nowrap"
+                  style={{ color: gaugeColor }}
+                >
+                  {telemetry.tierLabel}
+                </span>
+              </div>
+              <span className="absolute bottom-0.5 left-2 text-[11px] font-medium text-[#CBD5E1] tabular-nums">
+                0%
+              </span>
+              <span className="absolute bottom-0.5 right-1 text-[11px] font-medium text-[#CBD5E1] tabular-nums">
+                100%
+              </span>
+            </div>
+
+            <div className="w-full space-y-2 pt-3 border-t border-white/10 text-[12.5px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#CBD5E1]">En cancha (14d):</span>
+                <span className="font-bold text-white tabular-nums whitespace-nowrap">
+                  {telemetry.hours14d.toFixed(1)}h
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#CBD5E1]">Descanso fuera:</span>
+                <span className="font-bold text-white tabular-nums whitespace-nowrap">
+                  {telemetry.offCourtRestHours}h
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#CBD5E1]">Partidos (7d):</span>
+                <span className="font-bold text-white tabular-nums whitespace-nowrap">
+                  {matchDays7d} · Pico {peakLoad7d}%
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[#CBD5E1]">Viaje / Gira:</span>
+                <span className="font-bold text-white whitespace-nowrap truncate">
+                  {telemetry.tourShift.detailLabel}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* B) CENTER COLUMN (52%): 7-DAY CHRONOLOGICAL TIMELINE + CUMULATIVE CURVE */}
+          <div className="bg-[#070D19] border border-white/10 rounded-xl p-4 flex flex-col justify-between min-w-0">
+            <div>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-[13px] font-bold text-white leading-tight">
+                  Línea Cronológica de 7 Días con Curva de Carga Acumulada (Día 1 a Día 7)
+                </h4>
+              </div>
+
+              {/* 7-Day Column Headers */}
+              <div className="grid grid-cols-7 gap-1.5 mt-3">
+                {telemetry.timelineDays.map((slot) => (
+                  <div key={`hdr-${slot.date}`} className="text-center min-w-0">
+                    <div className="text-[12px] font-semibold text-[#E2E8F0] leading-tight">
+                      {slot.dayLabel}
+                    </div>
+                    <div className="text-[10.5px] text-[#CBD5E1] tabular-nums">
+                      {formatShortDayDate(slot.date)}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Upper SVG Cumulative Stress Curve + Subtle Reference Lines + Crisp HTML Nodes */}
+              <div className="relative h-[110px] w-full mt-2 rounded-lg bg-[#0B1120]/50 border border-white/[0.06] overflow-hidden">
+                <div className="pointer-events-none absolute inset-x-0 top-[25%] border-t border-dashed border-white/[0.07]" />
+                <div className="pointer-events-none absolute inset-x-0 top-[50%] border-t border-dashed border-white/[0.07]" />
+                <div className="pointer-events-none absolute inset-x-0 top-[75%] border-t border-dashed border-white/[0.07]" />
+
+                <svg
+                  viewBox={`0 0 ${curveSvgW} ${curveSvgH}`}
+                  preserveAspectRatio="none"
+                  className="w-full h-full block"
+                  aria-hidden="true"
+                >
+                  <defs>
+                    <linearGradient id={gradIdCurve} x1="0%" y1="0%" x2="100%" y2="0%">
+                      <stop offset="0%" stopColor="#00F5B8" />
+                      <stop offset="52%" stopColor="#FF8A00" />
+                      <stop offset="100%" stopColor="#FF4D4D" />
+                    </linearGradient>
+                    <linearGradient id={gradIdArea} x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stopColor="#FF8A00" stopOpacity="0.26" />
+                      <stop offset="100%" stopColor="#00F5B8" stopOpacity="0.02" />
+                    </linearGradient>
+                  </defs>
+                  <path d={curveAreaPath} fill={`url(#${gradIdArea})`} />
+                  <path
+                    d={curveStrokePath}
+                    fill="none"
+                    stroke={`url(#${gradIdCurve})`}
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                  />
+                </svg>
+
+                {/* Non-distorted circular nodes aligned to exact column centers */}
+                {curvePoints.map(({ y, slot }, i) => {
+                  const nodeColor = getLoadNodeColor(slot.cumulativeLoad);
+                  return (
+                    <div
+                      key={`cnode-${slot.date}`}
+                      className="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center"
+                      style={{
+                        left: `${((i + 0.5) / 7) * 100}%`,
+                        top: `${(y / curveSvgH) * 100}%`,
+                      }}
+                      title={`${slot.dayLabel} (${slot.date}): Carga acumulada ${slot.cumulativeLoad}%`}
+                    >
+                      <span
+                        className="block w-2.5 h-2.5 rounded-full border border-[#070D19]"
+                        style={{
+                          backgroundColor: nodeColor,
+                          boxShadow: `0 0 8px ${nodeColor}`,
+                        }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Lower 7-Day Horizontal Node Track & Daily Cards */}
+              <div className="relative grid grid-cols-7 gap-1.5 mt-3">
+                <div
+                  className="pointer-events-none absolute top-[7px] inset-x-[7%] h-[2px] bg-white/15"
+                  aria-hidden="true"
+                />
+                {telemetry.timelineDays.map((slot) => (
+                  <div
+                    key={`slot-${slot.date}`}
+                    className="relative flex flex-col items-center text-center min-w-0 px-0.5"
+                    title={
+                      slot.isRest
+                        ? `${slot.date} · Descanso (24h sin partido)`
+                        : `${slot.date} · ${slot.tournamentName ?? ''} vs ${slot.opponentName} · ${slot.durationLabel} · ${slot.secondaryLabel} · ${slot.setsPlayed} sets`
+                    }
+                  >
+                    <span
+                      className={`relative z-10 w-4 h-4 rounded-full mb-2 ${getDayDotClasses(slot)}`}
+                      aria-hidden="true"
+                    />
+                    {slot.isRest ? (
+                      <div className="min-w-0 w-full space-y-0.5">
+                        <div className="text-[12px] font-semibold text-[#00F5B8] truncate">
+                          Descanso
+                        </div>
+                        <div className="text-[11px] text-[#CBD5E1] leading-tight">
+                          24h sin partido
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="min-w-0 w-full space-y-0.5">
+                        <div className="text-[12px] font-bold text-white truncate">
+                          vs {slot.opponentShort}
+                        </div>
+                        <div className="text-[11px] font-semibold text-[#E2E8F0] tabular-nums leading-tight">
+                          {slot.durationLabel}
+                        </div>
+                        <div className="text-[11px] text-[#CBD5E1] tabular-nums leading-tight truncate">
+                          {slot.secondaryLabel}
+                        </div>
+                        <div className="text-[11px] text-[#CBD5E1] tabular-nums leading-tight">
+                          {slot.setsPlayed} sets
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Bottom Totals Bar */}
+            <div className="mt-3 pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+              <div
+                className={`inline-flex items-center gap-2 text-[12px] font-semibold px-3 py-1.5 rounded-lg ${alertBoxCls}`}
+              >
+                <AlertCircle className={`w-4 h-4 shrink-0 ${alertIconColor}`} aria-hidden="true" />
+                <span>{telemetry.alert.text}</span>
+              </div>
+              <span className="text-[12.5px] font-bold text-white tabular-nums whitespace-nowrap">
+                {telemetry.totalSummaryLabel}
+              </span>
+            </div>
+          </div>
+
+          {/* C) RIGHT COLUMN (27%): SET DECAY & DUAL CTA */}
+          <div className="bg-[#070D19] border border-white/10 rounded-xl p-4 flex flex-col justify-between min-w-0">
+            <div>
+              <h4 className="text-[12.5px] font-extrabold text-white uppercase tracking-tight mb-2.5 whitespace-nowrap">
+                Set Decay (Por Set)
+              </h4>
+
+              <div className="space-y-2.5">
+                {/* Set 1 / Baseline (2-set matches) */}
+                <div className="rounded-lg bg-[#00F5B8]/[0.08] border border-[#00F5B8]/40 px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-bold text-[#00F5B8]">Set 1</span>
+                    <span className="text-[11.5px] font-semibold text-[#CBD5E1] tabular-nums">
+                      n={telemetry.setDecay.baseline.sampleSize} · Base 2s
+                    </span>
+                  </div>
+                  <div className="text-[12.5px] font-semibold text-white tabular-nums mt-0.5 leading-snug whitespace-nowrap">
+                    {telemetry.setDecay.baseline.sufficient
+                      ? `${telemetry.setDecay.baseline.relativePct}% · ${telemetry.setDecay.baseline.acesPerSet} Aces/s · ${telemetry.setDecay.baseline.firstServePct}% 1°S`
+                      : 'Muestra insuficiente'}
+                  </div>
+                </div>
+
+                {/* Set 2 / Global average */}
+                <div className="rounded-lg bg-[#FF8A00]/[0.08] border border-[#FF8A00]/45 px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-bold text-[#FF8A00]">Set 2</span>
+                    <span className="text-[11.5px] font-semibold text-[#CBD5E1] tabular-nums">
+                      n={telemetry.setDecay.overall.sampleSize} · Prom.
+                    </span>
+                  </div>
+                  <div className="text-[12.5px] font-semibold text-white tabular-nums mt-0.5 leading-snug whitespace-nowrap">
+                    {telemetry.setDecay.overall.sufficient
+                      ? `${telemetry.setDecay.overall.relativePct}% · ${telemetry.setDecay.overall.acesPerSet} Aces/s · ${telemetry.setDecay.overall.firstServePct}% 1°S`
+                      : 'Muestra insuficiente'}
+                  </div>
+                </div>
+
+                {/* Set 3 / 3+ set matches (strict <3 guard) */}
+                <div className="rounded-lg bg-[#FF4D4D]/[0.09] border border-[#FF4D4D]/45 px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[12.5px] font-bold text-[#FF4D4D]">Set 3</span>
+                    <span className="text-[11.5px] font-semibold text-[#CBD5E1] tabular-nums">
+                      n={telemetry.setDecay.threeSet.sampleSize} · 3+ sets
+                    </span>
+                  </div>
+                  <div className="text-[12.5px] font-semibold text-white tabular-nums mt-0.5 leading-snug whitespace-nowrap">
+                    {telemetry.setDecay.threeSet.sufficient ? (
+                      <>
+                        {telemetry.setDecay.threeSet.relativePct}% ·{' '}
+                        {telemetry.setDecay.threeSet.acesPerSet} Aces/s{' '}
+                        <span className="text-[#FF8A8A]">
+                          ({telemetry.setDecay.threeSet.deltaVsBasePct}%)
+                        </span>
+                      </>
+                    ) : (
+                      'Muestra insuficiente (<3)'
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <p className="text-[11px] text-[#CBD5E1] leading-snug mt-2.5">
+                {telemetry.setDecay.transparencyNote}
+              </p>
+            </div>
+
+            {/* Bottom Dual CTAs (stacked cleanly for zero clipping at 1440px) */}
+            <div className="flex flex-col gap-2 mt-3">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenPropsForPlayer(row.player.playerId);
+                }}
+                className="w-full h-[38px] px-3 rounded-lg font-bold text-[13px] text-white flex items-center justify-center gap-1.5 bg-gradient-to-r from-[#008BFF] to-[#00E5B0] hover:brightness-110 transition shadow-[0_0_14px_rgba(0,139,255,0.35)] whitespace-nowrap"
+              >
+                <span>Abrir en PlayerProps</span>
+                <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setCompareOpen(true);
+                }}
+                disabled={otherPlayers.length === 0}
+                className="w-full h-[38px] px-3 rounded-lg font-semibold text-[13px] text-white bg-[#0B1120] border border-white/25 hover:border-[#008BFF] disabled:opacity-40 transition whitespace-nowrap"
+              >
+                Comparar vs...
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
 
       {/* Inline High-Legibility Comparison Dialog */}
       {compareOpen && activeRival && (

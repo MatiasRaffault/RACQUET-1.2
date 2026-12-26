@@ -17,6 +17,7 @@ import {
   sortAndFilterRankingPlayers,
 } from './analyticsEngine';
 import { computeTopIndexAccordionAnalytics } from './topIndexAccordionAnalytics';
+import { computePhysicalTelemetry, computeSurfaceBreakdown } from './physicalTelemetry';
 import { ALL_PLAYERS } from '../data/seedData';
 import type { FilterState } from '../types/rapid';
 
@@ -198,3 +199,67 @@ test('computeTopIndexAccordionAnalytics updates bar count and subtitle dynamical
   assert.ok(hardAcc.bars.every((b) => b.surface === 'Hard'));
   assert.ok(hardAcc.windowSubtitle.includes('Hard'));
 });
+
+test('computePhysicalTelemetry enforces strict Data Integrity Contract for Option H', () => {
+  const filters: FilterState = {
+    tour: 'ATP',
+    period: 'U10',
+    surface: 'All',
+    tier: 'TOP_100',
+    tournament: 'ALL',
+    metricKey: 'acesPerMatch',
+    mode: 'DATA_BET',
+    subTab: 'RESUMEN_BET',
+    search: '',
+  };
+  const rows = sortAndFilterRankingPlayers(ALL_PLAYERS, filters);
+  const mensik = rows.find((r) => r.player.officialName === 'Jakub Mensik')!;
+  const hurkacz = rows.find((r) => r.player.officialName === 'Hubert Hurkacz')!;
+
+  const mTel = computePhysicalTelemetry(mensik);
+  assert.equal(mTel.timelineDays.length, 7);
+  assert.equal(mTel.timelineDays[0].dayLabel, 'Día 1');
+  assert.equal(mTel.timelineDays[6].dayLabel, 'Día 7');
+  assert.equal(mTel.hasRealDistanceKm, false);
+  assert.equal(mTel.totalDistanceKm7d, null);
+  assert.ok(!mTel.totalSummaryLabel.includes('km'));
+  assert.ok(mTel.totalSummaryLabel.includes('games'));
+  assert.equal(mTel.tourShift.hasShift, true);
+  assert.equal(mTel.tourShift.badgeText, 'Viaje: MC → ES');
+  assert.ok(mTel.timelineDays.some((d) => d.isRest && d.durationLabel === '24h sin partido'));
+  assert.equal(mTel.alert.tone, 'danger');
+
+  const hTel = computePhysicalTelemetry(hurkacz);
+  assert.equal(hTel.tourShift.hasShift, false);
+  assert.equal(hTel.tourShift.badgeText, null);
+
+  // Guard: <3 real 3-set matches => Set 3 must be marked insufficient
+  const twoSetOnlyRow = {
+    ...mensik,
+    allMatches: mensik.allMatches.map((m, i) => ({ ...m, setsPlayed: i === 0 ? 3 : 2 })),
+  };
+  const lowSampleTel = computePhysicalTelemetry(twoSetOnlyRow);
+  assert.equal(lowSampleTel.setDecay.threeSet.sufficient, false);
+
+  // Guard: Fresh player (<40% fatigue) => green fresh status message
+  const freshRow = {
+    ...mensik,
+    physicalLoad: { ...mensik.physicalLoad, loadIndex: 24 },
+    allMatches: mensik.allMatches.map((m) => ({ ...m, setsPlayed: 2, durationMinutes: 75 })),
+  };
+  const freshTel = computePhysicalTelemetry(freshRow);
+  assert.equal(freshTel.tier, 'fresh');
+  assert.equal(freshTel.alert.tone, 'ok');
+  assert.equal(freshTel.alert.text, 'Fresco: baja carga reciente, sin señales de fatiga.');
+
+  // Surface breakdown strictly derived from player's matches
+  const acesDef = DATA_BET_METRICS.find((m) => m.key === 'acesPerMatch')!;
+  const breakdown = computeSurfaceBreakdown(mensik.allMatches, acesDef);
+  assert.equal(breakdown.length, 3);
+  assert.deepEqual(
+    breakdown.map((b) => b.surface),
+    ['Hard', 'Clay', 'Grass']
+  );
+  assert.ok(breakdown.find((b) => b.surface === 'Hard')!.count > 0);
+});
+
