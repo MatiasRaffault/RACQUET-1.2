@@ -1,0 +1,6 @@
+{
+  "name": "RACQUET · Top Index v2.1",
+  "description": "Dashboard analítico de tenis ATP y WTA con Podio Top 3 broadcast, motor matemático RAPID-v1.0.0, 47 métricas Data Bet y Data Analytics, Racha U5 vs Media y Screener de PlayerProps.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

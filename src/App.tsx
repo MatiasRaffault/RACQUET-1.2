@@ -1,0 +1,217 @@
+import { useMemo, useState } from 'react';
+import type { AppRoute, FilterState } from './types/rapid';
+import {
+  ALL_PLAYERS,
+  CONTEXT_NEWS,
+  FEATURED_MATCHES_TODAY,
+  TOURNAMENTS,
+} from './data/seedData';
+import {
+  computeRankingTop3Podium,
+  sortAndFilterRankingPlayers,
+} from './engine/analyticsEngine';
+import { getMetricDef, getTierMaxRankLabel } from './utils/tierLabel';
+import { Topbar } from './components/Topbar';
+import { Sidebar } from './components/Sidebar';
+import { FilterToolbar } from './components/FilterToolbar';
+import { PodiumTop3 } from './components/PodiumTop3';
+import { PlayersTable } from './components/PlayersTable';
+import {
+  CalendarView,
+  HomeView,
+  NewsView,
+  PlayerPropsView,
+  TrendsView,
+} from './components/SecondaryViews';
+
+const DEFAULT_FILTERS: FilterState = {
+  tour: 'ATP',
+  period: 'U5',
+  surface: 'All',
+  tier: 'TOP_100',
+  tournament: 'ALL',
+  metricKey: 'acesPerMatch',
+  mode: 'DATA_BET',
+  subTab: 'RESUMEN_BET',
+  search: '',
+};
+
+export default function App() {
+  const [activeRoute, setActiveRoute] = useState<AppRoute>('topIndex');
+  const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
+  const [expandedPlayerId, setExpandedPlayerId] = useState<string | null>(null);
+  const [propsSelectedPlayerId, setPropsSelectedPlayerId] = useState<string | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const handleFilterChange = (patch: Partial<FilterState>) => {
+    setFilters((prev) => ({ ...prev, ...patch }));
+  };
+
+  const handleResetFilters = () => {
+    setFilters((prev) => ({
+      ...DEFAULT_FILTERS,
+      tour: prev.tour,
+      search: '',
+    }));
+    setExpandedPlayerId(null);
+  };
+
+  const handleTourChange = (tour: 'ATP' | 'WTA') => {
+    setFilters((prev) => ({ ...prev, tour, tournament: 'ALL' }));
+    setExpandedPlayerId(null);
+  };
+
+  const rows = useMemo(
+    () => sortAndFilterRankingPlayers(ALL_PLAYERS, filters),
+    [filters]
+  );
+
+  const podium = useMemo(() => computeRankingTop3Podium(rows), [rows]);
+  const activeMetricDef = useMemo(() => getMetricDef(filters.metricKey), [filters.metricKey]);
+
+  const handleToggleExpandRow = (playerId: string) => {
+    setExpandedPlayerId((prev) => (prev === playerId ? null : playerId));
+  };
+
+  const handleSelectPodiumPlayer = (playerId: string) => {
+    setExpandedPlayerId(playerId);
+    const el = document.getElementById('top-index-table-anchor');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const handleOpenPropsForPlayer = (playerId?: string) => {
+    if (playerId) setPropsSelectedPlayerId(playerId);
+    setActiveRoute('playerProps');
+  };
+
+  const handleOpenTournamentInIndex = (tournamentId: string) => {
+    setFilters((prev) => ({
+      ...prev,
+      tournament: tournamentId,
+      period: 'ALL',
+    }));
+    setActiveRoute('topIndex');
+  };
+
+  const handleOpenPlayerInIndex = (playerId: string) => {
+    setExpandedPlayerId(playerId);
+    setActiveRoute('topIndex');
+  };
+
+  return (
+    <div className="min-h-screen bg-[#060912] text-[#F8FAFC] flex flex-col">
+      {/* Global Topbar — strictly no nav links */}
+      <Topbar
+        tour={filters.tour}
+        onTourChange={handleTourChange}
+        search={filters.search}
+        onSearchChange={(search) => handleFilterChange({ search })}
+        notifications={CONTEXT_NEWS}
+        onOpenNews={() => setActiveRoute('news')}
+        onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
+        onLogoClick={() => setActiveRoute('topIndex')}
+      />
+
+      {/* Full-width main workspace (NO right-side filter rail) */}
+      <div className="flex flex-1 min-h-0">
+        <Sidebar
+          activeRoute={activeRoute}
+          onSelectRoute={setActiveRoute}
+          tour={filters.tour}
+          mobileOpen={mobileMenuOpen}
+          onCloseMobile={() => setMobileMenuOpen(false)}
+        />
+
+        <main className="flex-1 min-w-0 p-4 lg:p-6 overflow-x-hidden">
+          {activeRoute === 'topIndex' && (
+            <div className="space-y-4 w-full">
+              {/* Top Index Header */}
+              <header className="flex flex-col gap-1">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h1 className="text-[26px] font-bold tracking-tight text-white leading-none">
+                    Top Index
+                  </h1>
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#00F5B8]/15 border border-[#00F5B8]/40 text-xs font-semibold text-[#00F5B8] font-mono tabular-nums whitespace-nowrap">
+                    {filters.tour} · {getTierMaxRankLabel(filters.tier)}
+                  </span>
+                </div>
+                <p className="text-[13px] text-[#94A3B8]">
+                  Rankings, estadísticas clave y métricas avanzadas de todos los jugadores{' '}
+                  {filters.tour}, con análisis por superficie, torneo y período.
+                </p>
+              </header>
+
+              {/* Module 3: Unified Horizontal Toolbar */}
+              <FilterToolbar
+                filters={filters}
+                tournaments={TOURNAMENTS}
+                onChange={handleFilterChange}
+                onReset={handleResetFilters}
+              />
+
+              {/* Module 4: Full-Width Top 3 Broadcast Podium */}
+              <PodiumTop3
+                podium={podium}
+                metricDef={activeMetricDef}
+                filters={filters}
+                onSelectPlayer={handleSelectPodiumPlayer}
+              />
+
+              {/* Module 5: High-Density Players Table */}
+              <div id="top-index-table-anchor">
+                <PlayersTable
+                  rows={rows}
+                  filters={filters}
+                  expandedPlayerId={expandedPlayerId}
+                  onToggleExpandRow={handleToggleExpandRow}
+                  onFilterChange={handleFilterChange}
+                  onOpenPropsForPlayer={handleOpenPropsForPlayer}
+                />
+              </div>
+            </div>
+          )}
+
+          {activeRoute === 'home' && (
+            <HomeView
+              tour={filters.tour}
+              rows={rows}
+              featuredMatches={FEATURED_MATCHES_TODAY}
+              onGoTopIndex={() => setActiveRoute('topIndex')}
+              onGoProps={handleOpenPropsForPlayer}
+            />
+          )}
+
+          {activeRoute === 'trends' && (
+            <TrendsView
+              tour={filters.tour}
+              rows={rows}
+              onOpenInTopIndex={handleOpenPlayerInIndex}
+            />
+          )}
+
+          {activeRoute === 'playerProps' && (
+            <PlayerPropsView
+              tour={filters.tour}
+              players={ALL_PLAYERS}
+              initialPlayerId={propsSelectedPlayerId}
+            />
+          )}
+
+          {activeRoute === 'calendar' && (
+            <CalendarView
+              tour={filters.tour}
+              tournaments={TOURNAMENTS}
+              onOpenTournamentInIndex={handleOpenTournamentInIndex}
+            />
+          )}
+
+          {activeRoute === 'news' && (
+            <NewsView tour={filters.tour} items={CONTEXT_NEWS} />
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
