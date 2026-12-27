@@ -1,7 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { ExternalLink, Info, ShieldCheck, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Crosshair, ExternalLink, FileText, Fingerprint, Info, ShieldCheck, X } from 'lucide-react';
 import { MarginGauge } from './MarginGauge';
+import {
+  PlayerMedicalReportCard,
+  RiskFactorFullView,
+  RiskIndexPanel,
+  type RiskFactorId,
+  type RiskViewMode,
+} from './RiskIndexModal';
 import type {
   BodyMapNode,
   BodyZoneId,
@@ -15,6 +21,7 @@ interface PlayersMedicalViewProps {
   profile: PlayerMedicalProfile;
   playerName: string;
   tour: RapidTour;
+  countryCode?: string;
 }
 
 type EventFilter = 'ALL' | MedicalEventType;
@@ -173,6 +180,7 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
   profile,
   playerName,
   tour,
+  countryCode,
 }) => {
   const [selectedZone, setSelectedZone] = useState<BodyZoneId | null>(null);
   const [selectedCellKey, setSelectedCellKey] = useState<string | null>(null);
@@ -183,23 +191,44 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
     month: number;
     event: MedicalIncidentRecord;
   } | null>(null);
-  const [isRiskModalOpen, setIsRiskModalOpen] = useState<boolean>(false);
+  const [activeBottomPanel, setActiveBottomPanel] = useState<'ledger' | 'risk'>('ledger');
+  const [expandedRiskFactorId, setExpandedRiskFactorId] = useState<RiskFactorId | null>(null);
+  const [isReportOpen, setIsReportOpen] = useState<boolean>(false);
+  const [riskView, setRiskView] = useState<RiskViewMode>('barras');
+  const calendarRef = useRef<HTMLDivElement | null>(null);
 
   // Reset filters when switching player
   useEffect(() => {
     setSelectedZone(null);
     setSelectedCellKey(null);
     setTypeFilter('ALL');
+    setExpandedRiskFactorId(null);
+    setIsReportOpen(false);
   }, [playerName]);
 
-  useEffect(() => {
-    if (!isRiskModalOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsRiskModalOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isRiskModalOpen]);
+  const jumpToEventInCalendar = (event: MedicalIncidentRecord | undefined) => {
+    setExpandedRiskFactorId(null);
+    setIsReportOpen(false);
+    setActiveBottomPanel('ledger');
+    setTypeFilter('ALL');
+    if (!event) return;
+    setSelectedCellKey(`${event.year}-${event.month}`);
+    setSelectedZone(event.zoneId ?? null);
+    requestAnimationFrame(() => {
+      calendarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  };
+
+  const latestAbsenceOrEvent = useMemo(() => {
+    return (
+      profile.events.find((e) => e.eventType === 'RETIRO' || e.eventType === 'BAJA') ??
+      profile.events[0]
+    );
+  }, [profile.events]);
+
+  const latestDiscomfortEvent = useMemo(() => {
+    return profile.events.find((e) => e.eventType === 'MOLESTIA');
+  }, [profile.events]);
 
   const heatmapFilteredEvents = useMemo(() => {
     if (typeFilter === 'ALL') return profile.events;
@@ -269,56 +298,6 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
     profile.daysSinceLastDiscomfort !== null &&
     profile.daysSinceLastDiscomfort < profile.daysSinceLastAbsence;
 
-  const factorRows = [
-    {
-      id: 'recencia',
-      title: '1. Recencia con decaimiento exponencial',
-      weight: '40%',
-      maxContribution: 40,
-      value: profile.risk.breakdown.recencia,
-      description:
-        'Cada episodio propio parte de un peso base (Grave: 100, Alerta: 55, Leve: 25) y decae con λ = 0.08 según los meses transcurridos (vida media ~8.7 meses). Lesiones antiguas quedan como residual mínimo.',
-      dataTaken: `${profile.retirosCount} retiros · ${profile.bajasCount} bajas · ${profile.molestiasCount} molestias${
-        profile.lastInjuryDateLabel ? ` · Últ.: ${profile.lastInjuryDateLabel}` : ''
-      }`,
-    },
-    {
-      id: 'carga',
-      title: '2. Carga física actual (últimos 30 días)',
-      weight: '30%',
-      maxContribution: 30,
-      value: profile.risk.breakdown.carga,
-      description:
-        'Evalúa las horas en cancha acumuladas en los últimos 30 días. Hasta 10h se considera carga saludable (0%); a partir de 24h alcanza saturación máxima (100% del factor).',
-      dataTaken: `${profile.risk.hoursLast30d.toFixed(1)}h jugadas en los últimos 30 días`,
-    },
-    {
-      id: 'recurrencia',
-      title: '3. Recurrencia en la misma zona (18 meses)',
-      weight: '20%',
-      maxContribution: 20,
-      value: profile.risk.breakdown.recurrencia,
-      description:
-        'Detecta recaídas en la misma articulación o músculo del mapa anatómico en los últimos 18 meses: 0–1 episodio = 0 pts, 2 episodios = 50 pts, 3 o más = 100 pts.',
-      dataTaken: `${profile.nodes.length} ${
-        profile.nodes.length === 1 ? 'zona histórica marcada' : 'zonas históricas marcadas'
-      } en el mapa corporal`,
-    },
-    {
-      id: 'regreso',
-      title: '4. Estado de regreso post-baja (≥30 días)',
-      weight: '10%',
-      maxContribution: 10,
-      value: profile.risk.breakdown.regreso,
-      description:
-        'Aplica margen de precaución solo tras volver de una inactividad médica ≥30 días: menos de 3 partidos = 100 pts, entre 3 y 5 partidos = 50 pts, más de 5 partidos = 0 pts.',
-      dataTaken:
-        profile.risk.matchesSinceLongAbsence === null
-          ? 'Sin fase reciente de regreso post-baja larga'
-          : `${profile.risk.matchesSinceLongAbsence} partidos disputados desde el alta`,
-    },
-  ];
-
   const filterTabs: Array<{
     id: EventFilter;
     label: string;
@@ -351,203 +330,6 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
     },
   ];
 
-  const riskModal =
-    isRiskModalOpen && typeof document !== 'undefined'
-      ? createPortal(
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="risk-modal-title"
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#060912]/80 backdrop-blur-sm"
-            onClick={() => setIsRiskModalOpen(false)}
-          >
-            <div
-              className="w-full max-w-[680px] rounded-2xl border border-[#00C8FF]/40 bg-[#0B1324] shadow-[0_24px_80px_rgba(0,0,0,0.72)] overflow-hidden"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div
-                className="h-[3px] w-full"
-                aria-hidden="true"
-                style={{
-                  background:
-                    'linear-gradient(90deg, #FF6800 0%, #CBFF00 33%, #00F5B8 66%, #00C8FF 100%)',
-                }}
-              />
-
-              <div className="flex items-start justify-between gap-4 px-5 pt-4 pb-3 border-b border-white/10">
-                <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-[#7CE8FF]">
-                    Metodología y Desglose Clínico (PDF v1.0)
-                  </div>
-                  <h2
-                    id="risk-modal-title"
-                    className="text-lg font-bold text-white mt-0.5 leading-tight"
-                  >
-                    Índice de Riesgo · {playerName}
-                  </h2>
-                </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <div className="text-right">
-                    <div
-                      className="text-xl font-extrabold font-mono tabular-nums leading-none"
-                      style={{ color: riskColor }}
-                    >
-                      {profile.riskIndexPct}%
-                    </div>
-                    <div className="text-[11px] font-mono font-bold text-slate-300 mt-0.5">
-                      {profile.clinicalStatusLong}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setIsRiskModalOpen(false)}
-                    aria-label="Cerrar ventana de desglose"
-                    className="w-8 h-8 rounded-lg bg-[#121C2E] border border-white/10 hover:border-[#00C8FF] text-slate-300 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-5 space-y-4 max-h-[82vh] overflow-y-auto scrollbar-thin-subtle">
-                <div className="rounded-xl bg-[#080F1E] border border-white/10 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-                  <div>
-                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                      Fórmula Maestra (0% – 100%)
-                    </div>
-                    <div className="text-xs font-mono text-[#7CE8FF] mt-0.5">
-                      IR = clamp(0, 100, 0.40·Recencia + 0.30·Carga + 0.20·Recurrencia + 0.10·Regreso)
-                    </div>
-                  </div>
-                  <span
-                    className={`inline-flex items-center self-start sm:self-center gap-1.5 px-2.5 py-1 rounded-md border text-[11px] font-mono font-bold whitespace-nowrap ${statusPillClass}`}
-                  >
-                    <span
-                      className="w-2 h-2 rounded-full"
-                      style={{ backgroundColor: riskColor }}
-                    />
-                    {profile.motiveLabel}
-                  </span>
-                </div>
-
-                <div className="space-y-2.5">
-                  {factorRows.map((factor) => {
-                    const barPct = Math.min(100, (factor.value / factor.maxContribution) * 100);
-                    return (
-                      <div
-                        key={factor.id}
-                        className="rounded-xl bg-[#080F1E] border border-white/10 p-3"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-xs font-bold text-white">{factor.title}</span>
-                            <span className="px-1.5 py-0.5 rounded bg-[#00C8FF]/12 border border-[#00C8FF]/30 text-[11px] font-mono font-bold text-[#7CE8FF] shrink-0">
-                              Peso {factor.weight}
-                            </span>
-                          </div>
-                          <span className="text-xs font-extrabold font-mono tabular-nums text-white shrink-0">
-                            +{factor.value.toFixed(1)}%
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-300 leading-relaxed mt-1.5">
-                          {factor.description}
-                        </p>
-                        <div className="flex items-center justify-between gap-3 mt-2">
-                          <span className="text-[11px] font-mono text-slate-400">
-                            Dato actual:{' '}
-                            <strong className="text-slate-200">{factor.dataTaken}</strong>
-                          </span>
-                          <div className="w-28 h-1.5 rounded-full bg-[#152238] overflow-hidden shrink-0">
-                            <div
-                              className="h-full rounded-full transition-all"
-                              style={{
-                                width: `${barPct}%`,
-                                backgroundColor:
-                                  barPct >= 65 ? '#FF4D4D' : barPct >= 30 ? '#F5B700' : '#00E676',
-                              }}
-                            />
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
-                    Escala de Estados Clínicos (Semáforo)
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {(
-                      [
-                        {
-                          id: 'ÓPTIMO',
-                          range: '0% – 24%',
-                          color: '#00E676',
-                          desc: 'Sin lesiones recientes ni sobrecarga física. Apto competición.',
-                        },
-                        {
-                          id: 'PRECAUCIÓN',
-                          range: '25% – 54%',
-                          color: '#F5B700',
-                          desc: 'Molestia reciente, carga alta 30d o vuelta reciente tras baja.',
-                        },
-                        {
-                          id: 'ALTO RIESGO',
-                          range: '55% – 100%',
-                          color: '#FF4D4D',
-                          desc: 'Retiro propio reciente, lesión activa o recaída con fatiga alta.',
-                        },
-                      ] as const
-                    ).map((tier) => {
-                      const active = profile.clinicalStatus === tier.id;
-                      return (
-                        <div
-                          key={tier.id}
-                          className={`rounded-lg border p-2.5 ${
-                            active
-                              ? 'bg-[#121C2E] border-white/40'
-                              : 'bg-[#080F1E]/70 border-white/10 opacity-75'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className="text-[11px] font-mono font-bold"
-                              style={{ color: tier.color }}
-                            >
-                              {tier.id}
-                            </span>
-                            <span className="text-[11px] font-mono tabular-nums text-slate-300">
-                              {tier.range}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-slate-400 leading-snug mt-1">
-                            {tier.desc}
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="text-[11px] text-slate-400 border-t border-white/10 pt-2.5 flex flex-wrap items-center justify-between gap-2">
-                  <span>
-                    Cero contaminación por rivales: walkovers o retiros de oponentes suman{' '}
-                    <strong className="text-slate-200">0%</strong>.
-                  </span>
-                  <span className="font-mono tabular-nums text-[#00E676]">
-                    {profile.isCurrentlyOut
-                      ? 'En recuperación activa'
-                      : `Sin baja oficial: ${profile.daysSinceLastAbsence}d`}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>,
-          document.body
-        )
-      : null;
-
   return (
     <>
       <div className="lg:col-span-12 grid grid-cols-1 lg:grid-cols-12 gap-3.5 min-w-0 lg:h-[514px]">
@@ -557,12 +339,9 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
             <h3 className="text-xs font-bold tracking-wider uppercase text-slate-200">
               01 · Mapa Anatómico de Lesiones
             </h3>
-            <p className="text-[11px] text-slate-400 mt-0.5">
-              Retiros, Bajas Oficiales y Molestias Propias (2022–2026)
-            </p>
           </div>
 
-          <div className="relative flex-1 min-h-[240px] flex items-center justify-center my-0.5 overflow-hidden rounded-lg bg-[radial-gradient(circle,rgba(0,200,255,0.14)_0%,transparent_72%)]">
+          <div className="relative flex-1 min-h-0 flex items-center justify-center my-0.5 overflow-hidden rounded-lg bg-[radial-gradient(circle,rgba(0,200,255,0.14)_0%,transparent_72%)]">
             <div
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 flex items-center justify-center"
@@ -626,6 +405,7 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
                         setSelectedZone((prev) =>
                           prev === node.zoneId ? null : node.zoneId
                         );
+                        setActiveBottomPanel('ledger');
                       }}
                       aria-label={`Filtrar por ${node.zoneLabel}: ${node.shortNote}`}
                       aria-pressed={isSelected}
@@ -653,6 +433,7 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
                         setSelectedZone((prev) =>
                           prev === node.zoneId ? null : node.zoneId
                         );
+                        setActiveBottomPanel('ledger');
                       }}
                       aria-label={`Filtrar por ${node.zoneLabel}: ${node.shortNote}`}
                       aria-pressed={isSelected}
@@ -699,94 +480,233 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
           </div>
 
           {/* Footer: Dual Margin Gauge Blueprint v3.1 precision radial dials */}
-          <div className="border-t border-white/10 pt-2.5 mt-1 shrink-0">
+          <div className="border-t border-white/10 pt-2 shrink-0">
             <div className="grid grid-cols-2 gap-2.5">
               {/* Wheel 1: Índice de Riesgo (PDF v1.0 4-factor model) */}
-              <div className="rounded-lg bg-[#060912]/70 border border-white/10 px-2 py-2 flex flex-col items-center justify-between gap-1 min-w-0">
-                <div className="flex items-center justify-center gap-1 w-full">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-200 whitespace-nowrap">
-                    Índice Riesgo
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setIsRiskModalOpen(true)}
-                    aria-label="Abrir explicación detallada del Índice de Riesgo"
-                    title="Ver cálculo de 4 factores (PDF v1.0)"
-                    className="text-[#00C8FF] hover:text-[#7CE8FF] transition cursor-pointer shrink-0"
-                  >
-                    <Info className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+              <div
+                className={`group relative rounded-xl px-2 py-2 flex flex-col items-center justify-between gap-1.5 min-w-0 border transition ${
+                  activeBottomPanel === 'risk'
+                    ? 'bg-gradient-to-b from-[#0D1E38] to-[#081224] border-[#00C8FF] shadow-[0_0_20px_rgba(0,200,255,0.22)]'
+                    : 'bg-[#060B16]/85 border-white/12 hover:border-[#00C8FF]/60 hover:bg-[#0A162A]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExpandedRiskFactorId(null);
+                    setIsReportOpen(false);
+                    setActiveBottomPanel('risk');
+                  }}
+                  aria-pressed={activeBottomPanel === 'risk'}
+                  aria-label={`Ver desglose del Índice de Riesgo (${profile.riskIndexPct}%) en el panel 03`}
+                  title="Tocá para ver el desglose del Índice de Riesgo en el panel 03"
+                  className="w-full flex flex-col items-center gap-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00C8FF] rounded-lg"
+                >
+                  <div className="flex items-center justify-between gap-1.5 w-full px-0.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-slate-200 leading-tight text-left">
+                      Índice Riesgo
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border-[1.5px] transition shrink-0 ${
+                        activeBottomPanel === 'risk'
+                          ? 'bg-[#00C8FF]/25 border-[#00C8FF] text-white shadow-[0_0_16px_rgba(0,200,255,0.5)]'
+                          : 'bg-[#0C1D36] border-[#00C8FF]/70 text-[#7CE8FF] shadow-[0_0_12px_rgba(0,200,255,0.25)] group-hover:bg-[#00C8FF]/25 group-hover:border-[#00C8FF] group-hover:text-white'
+                      }`}
+                    >
+                      <Fingerprint className="w-[22px] h-[22px]" strokeWidth={2.2} />
+                      <Info className="w-4 h-4" strokeWidth={2.5} />
+                    </span>
+                  </div>
 
-                <MarginGauge
-                  size={104}
-                  pct={profile.riskIndexPct}
-                  displayValue={`${profile.riskIndexPct}%`}
-                  sideLabel={profile.riskLabel}
-                  accentColorOverride={riskColor}
-                  ariaLabel={`Índice de riesgo ${profile.riskIndexPct}% ${profile.clinicalStatusLong}`}
-                  valueClassName="text-[18px] font-extrabold font-mono text-white tabular-nums tracking-tight leading-none"
-                  subLabelClassName="text-[11px] font-bold uppercase tracking-[0.12em] text-[#94A3B8] mt-0.5"
-                />
+                  <MarginGauge
+                    size={96}
+                    pct={profile.riskIndexPct}
+                    displayValue={`${profile.riskIndexPct}%`}
+                    sideLabel={profile.riskLabel}
+                    accentColorOverride={riskColor}
+                    valueColorOverride="#FFFFFF"
+                    ariaLabel={`Índice de riesgo ${profile.riskIndexPct}% ${profile.clinicalStatusLong}`}
+                    valueClassName="text-[19px] font-extrabold font-mono tabular-nums tracking-tight leading-none"
+                    subLabelClassName="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#94A3B8] mt-1"
+                  />
+                </button>
 
-                <span
-                  className={`inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-mono font-bold tracking-wide whitespace-nowrap ${statusPillClass}`}
+                <button
+                  type="button"
+                  onClick={() => jumpToEventInCalendar(latestAbsenceOrEvent)}
+                  disabled={!latestAbsenceOrEvent}
+                  title={
+                    latestAbsenceOrEvent
+                      ? `Ir a ${latestAbsenceOrEvent.dateLabel} (${latestAbsenceOrEvent.tournament}) en el calendario`
+                      : 'Sin eventos registrados en el calendario'
+                  }
+                  className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold tracking-wide whitespace-nowrap transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00C8FF] ${
+                    profile.clinicalStatus === 'ALTO RIESGO'
+                      ? 'bg-[#FF4D4D]/20 border-[#FF4D4D]/75 text-[#FF8585] shadow-[0_0_14px_rgba(255,77,77,0.3)] hover:bg-[#FF4D4D]/30 hover:text-white'
+                      : profile.clinicalStatus === 'PRECAUCIÓN'
+                      ? 'bg-[#F5B700]/18 border-[#F5B700]/70 text-[#FFD866] shadow-[0_0_12px_rgba(245,183,0,0.25)] hover:bg-[#F5B700]/28 hover:text-white'
+                      : 'bg-[#00E676]/15 border-[#00E676]/55 text-[#5EF7A6] shadow-[0_0_10px_rgba(0,230,118,0.18)] hover:bg-[#00E676]/25 hover:text-white'
+                  } ${latestAbsenceOrEvent ? 'cursor-pointer' : 'cursor-default opacity-80'}`}
                 >
                   <span
-                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      profile.clinicalStatus !== 'ÓPTIMO' ? 'animate-pulse' : ''
+                    }`}
                     style={{ backgroundColor: riskColor }}
                   />
-                  {profile.clinicalStatus}
-                </span>
+                  <span>{profile.clinicalStatus}</span>
+                  {latestAbsenceOrEvent && (
+                    <Crosshair className="w-3 h-3 opacity-85 shrink-0" aria-hidden="true" />
+                  )}
+                </button>
               </div>
 
               {/* Wheel 2: Días sin Baja Oficial (+ última molestia) */}
-              <div className="rounded-lg bg-[#060912]/70 border border-white/10 px-2 py-2 flex flex-col items-center justify-between gap-1 min-w-0">
-                <div className="flex items-center justify-center w-full">
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-200 whitespace-nowrap">
-                    Días sin Baja
-                  </span>
-                </div>
+              <div
+                className={`group relative rounded-xl px-2 py-2 flex flex-col items-center justify-between gap-1.5 min-w-0 border transition ${
+                  activeBottomPanel === 'ledger'
+                    ? 'bg-gradient-to-b from-[#0D1E38] to-[#081224] border-[#00C8FF] shadow-[0_0_20px_rgba(0,200,255,0.2)]'
+                    : 'bg-[#060B16]/85 border-white/12 hover:border-[#00C8FF]/60 hover:bg-[#0A162A]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setExpandedRiskFactorId(null);
+                    setIsReportOpen(false);
+                    setActiveBottomPanel('ledger');
+                  }}
+                  aria-pressed={activeBottomPanel === 'ledger'}
+                  aria-label="Ver Registro Cronológico y Fuentes Verificadas en el panel 03"
+                  title="Tocá para ver el Registro Cronológico en el panel 03"
+                  className="w-full flex flex-col items-center gap-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00C8FF] rounded-lg"
+                >
+                  <div className="flex items-center justify-between gap-1.5 w-full px-0.5">
+                    <span className="text-[11px] font-bold uppercase tracking-wide text-slate-200 leading-tight text-left">
+                      Días sin Baja
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border-[1.5px] transition shrink-0 ${
+                        activeBottomPanel === 'ledger'
+                          ? 'bg-[#00C8FF]/25 border-[#00C8FF] text-white shadow-[0_0_16px_rgba(0,200,255,0.5)]'
+                          : 'bg-[#0C1D36] border-[#00C8FF]/70 text-[#7CE8FF] shadow-[0_0_12px_rgba(0,200,255,0.25)] group-hover:bg-[#00C8FF]/25 group-hover:border-[#00C8FF] group-hover:text-white'
+                      }`}
+                    >
+                      <Fingerprint className="w-[22px] h-[22px]" strokeWidth={2.2} />
+                      <Info className="w-4 h-4" strokeWidth={2.5} />
+                    </span>
+                  </div>
 
-                <MarginGauge
-                  size={104}
-                  pct={streakPct}
-                  displayValue={profile.isCurrentlyOut ? '0d' : `${profile.daysSinceLastAbsence}d`}
-                  sideLabel={profile.isCurrentlyOut ? 'BAJA' : 'SIN BAJA'}
-                  accentColorOverride={streakColor}
-                  ariaLabel={
-                    profile.isCurrentlyOut
-                      ? 'En baja médica activa'
-                      : `${profile.daysSinceLastAbsence} días sin baja oficial`
-                  }
-                  valueClassName="text-[17px] font-extrabold font-mono text-white tabular-nums tracking-tight leading-none"
-                  subLabelClassName="text-[11px] font-bold uppercase tracking-[0.08em] text-[#94A3B8] mt-0.5"
-                />
+                  <MarginGauge
+                    size={96}
+                    pct={streakPct}
+                    displayValue={profile.isCurrentlyOut ? '0d' : `${profile.daysSinceLastAbsence}d`}
+                    sideLabel={profile.isCurrentlyOut ? 'BAJA' : 'SIN BAJA'}
+                    accentColorOverride={streakColor}
+                    valueColorOverride="#FFFFFF"
+                    ariaLabel={
+                      profile.isCurrentlyOut
+                        ? 'En baja médica activa'
+                        : `${profile.daysSinceLastAbsence} días sin baja oficial`
+                    }
+                    valueClassName="text-[18px] font-extrabold font-mono tabular-nums tracking-tight leading-none"
+                    subLabelClassName="text-[9.5px] font-bold uppercase tracking-[0.1em] text-[#94A3B8] mt-1"
+                  />
+                </button>
 
                 {showRecentDiscomfort ? (
-                  <span className="inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-md bg-[#00C8FF]/12 border border-[#00C8FF]/40 text-[11px] font-mono tabular-nums text-[#7CE8FF] whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={() => jumpToEventInCalendar(latestDiscomfortEvent)}
+                    title={
+                      latestDiscomfortEvent
+                        ? `Ir a ${latestDiscomfortEvent.dateLabel} (${latestDiscomfortEvent.tournament}) en el calendario`
+                        : 'Ver última molestia'
+                    }
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#00C8FF]/18 border border-[#00C8FF]/65 text-[11px] font-mono tabular-nums text-[#7CE8FF] shadow-[0_0_12px_rgba(0,200,255,0.22)] hover:bg-[#00C8FF]/28 hover:text-white cursor-pointer whitespace-nowrap transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00C8FF]"
+                  >
                     <span>Molestia:</span>
                     <strong className="text-white">{profile.daysSinceLastDiscomfort}d</strong>
-                  </span>
+                    <Crosshair className="w-3 h-3 opacity-85 shrink-0" aria-hidden="true" />
+                  </button>
                 ) : profile.isCurrentlyOut ? (
-                  <span className="inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-md bg-[#FF4D4D]/15 border border-[#FF4D4D]/45 text-[11px] font-mono font-bold text-[#FF4D4D] whitespace-nowrap">
-                    En recuperación
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => jumpToEventInCalendar(latestAbsenceOrEvent)}
+                    title="Ir a la baja activa en el calendario"
+                    className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FF4D4D]/20 border border-[#FF4D4D]/70 text-[11px] font-mono font-bold text-[#FF8585] shadow-[0_0_12px_rgba(255,77,77,0.25)] hover:bg-[#FF4D4D]/30 hover:text-white cursor-pointer whitespace-nowrap transition"
+                  >
+                    <span className="w-2 h-2 rounded-full bg-[#FF4D4D] animate-pulse shrink-0" />
+                    <span>En recuperación</span>
+                    <Crosshair className="w-3 h-3 opacity-85 shrink-0" aria-hidden="true" />
+                  </button>
                 ) : (
-                  <span className="inline-flex items-center justify-center gap-1 px-2 py-0.5 rounded-md bg-[#0B1324] border border-white/10 text-[11px] font-mono tabular-nums text-slate-300 whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setExpandedRiskFactorId(null);
+                      setIsReportOpen(false);
+                      setActiveBottomPanel('ledger');
+                    }}
+                    className="w-full inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg bg-[#0B1324] border border-white/15 hover:border-[#00C8FF]/60 text-[11px] font-mono tabular-nums text-slate-300 cursor-pointer whitespace-nowrap transition"
+                  >
                     <span>Récord:</span>
                     <strong className="text-[#7CE8FF]">{profile.longestStreakDays}d</strong>
-                  </span>
+                  </button>
                 )}
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setExpandedRiskFactorId(null);
+                setIsReportOpen((prev) => !prev);
+              }}
+              aria-pressed={isReportOpen}
+              title={
+                isReportOpen
+                  ? 'Tocá para ocultar el reporte y volver al calendario'
+                  : 'Tocá para desplegar el reporte analítico y médico del jugador'
+              }
+              className={`mt-1.5 w-full h-[28px] inline-flex items-center justify-center gap-1.5 px-3 rounded-lg border text-[11px] font-bold uppercase tracking-wider cursor-pointer transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00C8FF] ${
+                isReportOpen
+                  ? 'bg-[#00C8FF]/22 border-[#00C8FF] text-white shadow-[0_0_14px_rgba(0,200,255,0.3)]'
+                  : 'bg-[#0B172C] border-[#00C8FF]/45 text-[#7CE8FF] hover:bg-[#00C8FF]/18 hover:border-[#00C8FF] hover:text-white'
+              }`}
+            >
+              <FileText className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
+              <span>{isReportOpen ? 'Ocultar reporte' : 'Ver reporte'}</span>
+            </button>
           </div>
         </div>
 
-        {/* COLUMNA DERECHA (8/12): 02 · CALENDARIO MULTIANUAL (2022–2026) + 03 · REGISTRO CRONOLÓGICO */}
+        {/* COLUMNA DERECHA (8/12): 02 · CALENDARIO + 03 · REGISTRO/RIESGO — o GRÁFICO / REPORTE COMPLETO */}
         <div className="lg:col-span-8 flex flex-col gap-3 min-h-0 min-w-0">
+          {expandedRiskFactorId ? (
+            <RiskFactorFullView
+              profile={profile}
+              playerName={playerName}
+              factorId={expandedRiskFactorId}
+              onSelectFactor={setExpandedRiskFactorId}
+              onClose={() => setExpandedRiskFactorId(null)}
+            />
+          ) : isReportOpen ? (
+            <PlayerMedicalReportCard
+              profile={profile}
+              playerName={playerName}
+              tour={tour}
+              onClose={() => setIsReportOpen(false)}
+            />
+          ) : (
+            <>
           {/* BLOQUE SUPERIOR: 02 · CALENDARIO MULTIANUAL (2022 - 2026) */}
-          <div className="bg-[#080F1E] border border-white/10 rounded-xl p-3 shrink-0 relative">
+          <div
+            ref={calendarRef}
+            className="bg-[#080F1E] border border-white/10 rounded-xl p-3 shrink-0 relative"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <h3 className="text-xs font-bold tracking-wider uppercase text-slate-200">
                 02 · Calendario Multianual (2022 – 2026)
@@ -802,6 +722,7 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
                       onClick={() => {
                         setSelectedCellKey(null);
                         setTypeFilter(tab.id);
+                        setActiveBottomPanel('ledger');
                       }}
                       aria-pressed={isActive}
                       className={`px-2 py-0.5 rounded-md border text-[11px] font-mono font-semibold tabular-nums transition cursor-pointer whitespace-nowrap ${
@@ -856,6 +777,7 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
                           if (!ev) return;
                           setSelectedZone(null);
                           setSelectedCellKey((prev) => (prev === key ? null : key));
+                          setActiveBottomPanel('ledger');
                         }}
                         onMouseEnter={() => {
                           if (ev) setHoveredCell({ key, year: yr, month: mIdx, event: ev });
@@ -931,8 +853,18 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
             </div>
           </div>
 
-          {/* BLOQUE INFERIOR: 03 · REGISTRO CRONOLÓGICO Y FUENTES VERIFICADAS */}
-          <div className="bg-[#080F1E] border border-white/10 rounded-xl p-3 flex-1 flex flex-col min-h-0">
+          {/* BLOQUE INFERIOR: 03 · ÍNDICE DE RIESGO O REGISTRO CRONOLÓGICO */}
+          <div className="bg-[#080F1E] border border-white/10 rounded-xl p-2.5 flex-1 flex flex-col min-h-0">
+            {activeBottomPanel === 'risk' ? (
+              <RiskIndexPanel
+                profile={profile}
+                playerName={playerName}
+                initialView={riskView}
+                onViewChange={setRiskView}
+                onExpandFactor={(id) => setExpandedRiskFactorId(id)}
+              />
+            ) : (
+              <>
             <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
               <h3 className="text-xs font-bold tracking-wider uppercase text-slate-200">
                 03 · Registro Cronológico y Fuentes Verificadas
@@ -1098,11 +1030,13 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
                 </strong>
               </span>
             </div>
+              </>
+            )}
           </div>
+            </>
+          )}
         </div>
       </div>
-
-      {riskModal}
     </>
   );
 };

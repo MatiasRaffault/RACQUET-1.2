@@ -544,6 +544,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               profile={medicalProfile}
               playerName={selectedPlayer.identity.officialName}
               tour={tour}
+              countryCode={selectedPlayer.identity.nationality}
             />
           ) : (
             <>
