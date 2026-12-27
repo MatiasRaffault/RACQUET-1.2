@@ -906,12 +906,14 @@ export function filterPlayerMatches(
 }
 
 /**
- * Compute Racha U5 (vs player active metric average) and Delta (U5 avg vs baseline season/surface avg).
+ * Compute Racha streak (vs player active metric average) and Delta (window avg vs baseline season/surface avg).
+ * Matches the active period length: U5=5, U10=10, U15=15, U20=20 (capped at 20 recent matches for SEASON/ALL).
  */
 export function computeRachaU5AndDelta(
   filteredMatches: PlayerMatchPerspective[],
   baselineMatches: PlayerMatchPerspective[],
-  metricKey: string
+  metricKey: string,
+  period: RankingStatsWindowKey = 'U5'
 ): {
   rachaU5: RachaCheckItem[];
   u5Avg: number;
@@ -935,14 +937,18 @@ export function computeRachaU5AndDelta(
       ? windowVals.reduce((a, b) => a + b, 0) / windowVals.length
       : 0;
 
-  // Player mean for hit/miss check in the 5-match strip: compares against player baseline (or window avg if tight)
+  // Player mean for hit/miss check in the streak strip: compares against player baseline (or window avg if tight)
   const comparisonMean = baselineVals.length >= 6 ? baselineAvg : (windowVals.reduce((a, b) => a + b, 0) / Math.max(1, windowVals.length));
 
-  const last5Matches = (filteredMatches.length > 0 ? filteredMatches : baselineMatches).slice(0, 5);
-  const u5Vals = extractVals(last5Matches);
+  const streakLimit = Math.min(WINDOW_ELIGIBILITY[period]?.maxCount ?? 5, 20);
+  const streakMatches = (filteredMatches.length > 0 ? filteredMatches : baselineMatches).slice(
+    0,
+    streakLimit
+  );
+  const u5Vals = extractVals(streakMatches);
   const u5Avg = u5Vals.length > 0 ? u5Vals.reduce((a, b) => a + b, 0) / u5Vals.length : 0;
 
-  const rachaU5: RachaCheckItem[] = last5Matches
+  const rachaU5: RachaCheckItem[] = streakMatches
     .map((m) => {
       const val = extractMatchMetricValue(m, metricKey);
       if (val === null) return null;
@@ -1131,7 +1137,7 @@ export function sortAndFilterRankingPlayers(
     );
 
     const { rachaU5, u5Avg, baselineAvg: rawBaselineAvg, delta: rawDelta, longestStreak, hitsCount } =
-      computeRachaU5AndDelta(filteredMatches, baselineMatches, filters.metricKey);
+      computeRachaU5AndDelta(filteredMatches, baselineMatches, filters.metricKey, filters.period);
     const baselineAvg = careerMetricOverride !== null ? round1(careerMetricOverride) : rawBaselineAvg;
     const delta = careerMetricOverride !== null ? round1(u5Avg - baselineAvg) : rawDelta;
 

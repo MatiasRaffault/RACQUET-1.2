@@ -324,7 +324,7 @@ export interface ComputedPlayerRow {
   metrics: Record<string, number | null>;
   activeMetricValue: number | null;
   activeMetricDelta: number; // U5 average vs baseline (season/window)
-  rachaU5: RachaCheckItem[]; // 5 most recent matches
+  rachaU5: RachaCheckItem[]; // most recent matches for active period window (5, 10, 15, or up to 20)
   u5AvgForMetric: number;
   baselineAvgForMetric: number;
   longestStreak: number;

@@ -253,6 +253,7 @@ test('computeTopIndexAccordionAnalytics updates bar count and subtitle dynamical
   ] as const) {
     const f = { ...baseFilters, period };
     const row = sortAndFilterRankingPlayers(ALL_PLAYERS, f)[0];
+    assert.equal(row.rachaU5.length, expectedCount);
     const acc = computeTopIndexAccordionAnalytics(row, metricDef, f);
     assert.equal(acc.bars.length, expectedCount);
     assert.ok(acc.windowSubtitle.includes(`Últimos ${expectedCount} partidos ATP`));

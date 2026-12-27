@@ -375,17 +375,22 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
             <tr className="border-b border-white/[0.08] bg-[#090E1A]/60 text-[12px] font-semibold text-[#94A3B8]">
               <th className="py-2.5 px-2 text-center w-10 font-mono">#</th>
               <th className="py-2.5 px-2.5 text-left w-[210px]">Jugador</th>
-              <th className="py-2.5 px-2.5 text-left w-[224px] whitespace-nowrap">
-                <span className="inline-flex items-center gap-1">
-                  <span>Racha {periodLabel.short} (vs Media) · Δ</span>
-                  <InfoTooltip
-                    title={deltaGlossary.title}
-                    description={deltaGlossary.description}
-                    formulaOrRule={deltaGlossary.formulaOrRule}
-                    marketsOrInsight={deltaGlossary.marketsOrInsight}
-                    iconClassName="w-3.5 h-3.5"
-                  />
-                </span>
+              <th className={`py-2 px-2.5 text-left whitespace-nowrap ${filters.period === 'U5' ? 'w-[224px]' : 'w-[260px]'}`}>
+                <div className="flex flex-col leading-tight">
+                  <span className="inline-flex items-center gap-1">
+                    <span>Racha {periodLabel.short} (vs Media) · Δ</span>
+                    <InfoTooltip
+                      title={deltaGlossary.title}
+                      description={deltaGlossary.description}
+                      formulaOrRule={deltaGlossary.formulaOrRule}
+                      marketsOrInsight={deltaGlossary.marketsOrInsight}
+                      iconClassName="w-3.5 h-3.5"
+                    />
+                  </span>
+                  <span className="text-[10px] font-normal text-[#64748B] tracking-tight mt-0.5">
+                    Antiguo → Reciente
+                  </span>
+                </div>
               </th>
               {sortedMetricDefs.map((col) => {
                 const isActive = col.key === filters.metricKey;
@@ -525,36 +530,72 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                       </td>
 
                       {/* MANDATORY: Racha {period.short} (vs Media) · Δ — SOLID filled square badges */}
-                      <td className="py-2.5 px-2.5 w-[224px]">
-                        <div className="flex items-center whitespace-nowrap">
-                          <div
-                            className="flex items-center gap-1"
-                            aria-label={`Racha reciente (${periodLabel.noun}) vs media`}
-                          >
-                            {row.rachaU5.map((item) => (
-                              <span
-                                key={item.matchId}
-                                title={`${item.date} vs ${item.opponentName} (${item.surface}) · ${item.value.toFixed(1)} vs media ${row.baselineAvgForMetric.toFixed(1)}`}
-                                className={`w-[22px] h-[22px] rounded-[5px] flex items-center justify-center font-bold text-[11.5px] ${
-                                  item.hit
-                                    ? 'bg-[#00F5B8] text-[#060912]'
-                                    : 'bg-[#FF4D4D] text-white'
-                                }`}
+                      <td className={`py-2.5 px-2.5 ${filters.period === 'U5' ? 'w-[224px]' : 'w-[260px]'}`}>
+                        {(() => {
+                          const isCompactGrid = row.rachaU5.length > 5;
+                          return (
+                            <div className="flex items-center whitespace-nowrap">
+                              <div
+                                className={
+                                  isCompactGrid
+                                    ? 'grid grid-cols-10 gap-[2px] shrink-0'
+                                    : 'flex items-center gap-1 shrink-0'
+                                }
+                                aria-label={`Racha reciente (${periodLabel.noun}) vs media: ${row.hitsCount} de ${row.rachaU5.length}`}
                               >
-                                {item.hit ? '✓' : '✕'}
-                              </span>
-                            ))}
-                          </div>
-                          <span
-                            className={`font-mono tabular-nums text-[12px] font-semibold ml-1.5 min-w-[46px] ${
-                              isDeltaPositive ? 'text-[#00F5B8]' : 'text-[#FF4D4D]'
-                            }`}
-                            title={`Delta ${periodLabel.short} (${row.u5AvgForMetric.toFixed(1)}) vs base (${row.baselineAvgForMetric.toFixed(1)})`}
-                          >
-                            {deltaArrow} {deltaSign}
-                            {delta.toFixed(1)}
-                          </span>
-                        </div>
+                                {row.rachaU5.map((item, itemIdx) => {
+                                  const isNewest = itemIdx === row.rachaU5.length - 1;
+                                  const isOldest = itemIdx === 0;
+                                  const orderTag = isNewest
+                                    ? 'Último partido · '
+                                    : isOldest
+                                    ? 'Más antiguo · '
+                                    : '';
+                                  return (
+                                    <span
+                                      key={item.matchId}
+                                      title={`${orderTag}${item.date} vs ${item.opponentName} (${item.surface}) · ${item.value.toFixed(1)} vs media ${row.baselineAvgForMetric.toFixed(1)}`}
+                                      className={`${
+                                        isCompactGrid
+                                          ? 'w-[16px] h-[16px] rounded-[4px] text-[9.5px]'
+                                          : 'w-[22px] h-[22px] rounded-[5px] text-[11.5px]'
+                                      } flex items-center justify-center font-bold leading-none ${
+                                        item.hit
+                                          ? 'bg-[#00F5B8] text-[#060912]'
+                                          : 'bg-[#FF4D4D] text-white'
+                                      } ${
+                                        isNewest
+                                          ? 'ring-1 ring-white/85 ring-offset-1 ring-offset-[#0B1120]'
+                                          : ''
+                                      }`}
+                                    >
+                                      {item.hit ? '✓' : '✕'}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                              <div className="ml-1.5 min-w-[48px] flex flex-col justify-center leading-tight">
+                                <span
+                                  className={`font-mono tabular-nums text-[12px] font-semibold ${
+                                    isDeltaPositive ? 'text-[#00F5B8]' : 'text-[#FF4D4D]'
+                                  }`}
+                                  title={`Delta ${periodLabel.short} (${row.u5AvgForMetric.toFixed(1)}) vs base (${row.baselineAvgForMetric.toFixed(1)})`}
+                                >
+                                  {deltaArrow} {deltaSign}
+                                  {delta.toFixed(1)}
+                                </span>
+                                {isCompactGrid && (
+                                  <span
+                                    className="font-mono tabular-nums text-[10px] text-[#94A3B8]"
+                                    title={`${row.hitsCount} aciertos sobre ${row.rachaU5.length} partidos mostrados`}
+                                  >
+                                    {row.hitsCount}/{row.rachaU5.length}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       {/* Dynamic Metric Columns */}
