@@ -15,7 +15,7 @@ export type LiveSurfaceKey = 'All' | 'Hard' | 'Clay' | 'Grass';
 
 export type RankingStatsWindowKey = 'U5' | 'U10' | 'U15' | 'U20' | 'SEASON' | 'ALL';
 
-export type SidebarRivalTier = 'TOP_10' | 'TOP_20' | 'TOP_50' | 'TOP_100';
+export type SidebarRivalTier = 'TOP_10' | 'TOP_20' | 'TOP_50' | 'TOP_100' | 'ALL';
 
 export type PlayerPropsMode = 'DATA_BET' | 'DATA_ANALYTICS';
 

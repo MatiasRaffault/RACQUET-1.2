@@ -1573,7 +1573,6 @@ export function generatePlayerSummary(
 
   const dna = row.dna;
   const lead = getSmallSampleLead(sampleQuality, filters);
-  const topWeak = weaknesses[0];
   const segments: SummarySegment[] = [];
 
   const key = metricDef.key;

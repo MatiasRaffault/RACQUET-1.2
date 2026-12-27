@@ -10,7 +10,9 @@ export function getTierMaxRankLabel(tier: SidebarRivalTier): string {
     case 'TOP_50':
       return 'Top 50';
     case 'TOP_100':
-    default:
       return 'Top 100';
+    case 'ALL':
+    default:
+      return 'Todos';
   }
 }

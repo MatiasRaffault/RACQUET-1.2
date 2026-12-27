@@ -145,31 +145,43 @@ test('computeWindowSummary calculates stats accurately', () => {
   assert.ok(s.consistency > 75 && s.consistency <= 99);
 });
 
-test('default ATP U5 Aces podium orders Mpetshi #1, Fritz #2, Mensik #3 on verified 2026 data', () => {
+test('ATP official TOP_100 excludes #143 Mpetshi and #159 Draper while ALL orders Mpetshi #1, Fritz #2, Mensik #3', () => {
   const filters: FilterState = {
     tour: 'ATP',
     period: 'U5',
     surface: 'All',
-    tier: 'TOP_100',
+    tier: 'ALL',
     tournament: 'ALL',
     metricKey: 'acesPerMatch',
     mode: 'DATA_BET',
     subTab: 'RESUMEN_BET',
     search: '',
   };
-  const rows = sortAndFilterRankingPlayers(ALL_PLAYERS, filters);
-  const podium = computeRankingTop3Podium(rows);
+  const allRows = sortAndFilterRankingPlayers(ALL_PLAYERS, filters);
+  const allPodium = computeRankingTop3Podium(allRows);
 
-  assert.equal(podium.length, 3);
-  assert.equal(podium[0].player.officialName, 'Giovanni Mpetshi');
-  assert.equal(podium[0].activeMetricValue, 17);
-  assert.equal(podium[1].player.officialName, 'Taylor Fritz');
-  assert.equal(podium[1].activeMetricValue, 13.6);
-  assert.equal(podium[2].player.officialName, 'Jakub Mensik');
-  assert.equal(podium[2].activeMetricValue, 12.4);
-  assert.equal(podium[0].rachaU5.length, 5);
+  assert.equal(allPodium.length, 3);
+  assert.equal(allPodium[0].player.officialName, 'Giovanni Mpetshi');
+  assert.equal(allPodium[0].player.latestRank, 143);
+  assert.equal(allPodium[0].activeMetricValue, 17);
+  assert.equal(allPodium[1].player.officialName, 'Taylor Fritz');
+  assert.equal(allPodium[1].player.latestRank, 9);
+  assert.equal(allPodium[1].activeMetricValue, 13.6);
+  assert.equal(allPodium[2].player.officialName, 'Jakub Mensik');
+  assert.equal(allPodium[2].player.latestRank, 15);
+  assert.equal(allPodium[2].activeMetricValue, 12.4);
+  assert.equal(allPodium[0].rachaU5.length, 5);
   assert.equal(formatUnifiedSampleChip('U5', 'All', 5), 'U5 · Todas · 5 part.');
   assert.equal(formatUnifiedSampleChip('SEASON', 'Clay', 24), 'Temp · Clay · 24 part.');
+
+  // Strict official ATP Top 100 excludes #143 Mpetshi and #159 Draper
+  const top100Rows = sortAndFilterRankingPlayers(ALL_PLAYERS, { ...filters, tier: 'TOP_100' });
+  assert.equal(top100Rows.some((r) => r.player.playerId === 'ATP:PERR1'), false);
+  assert.equal(top100Rows.some((r) => r.player.playerId === 'ATP:DRAP1'), false);
+  assert.equal(top100Rows.every((r) => r.player.latestRank <= 100), true);
+  const top100Podium = computeRankingTop3Podium(top100Rows);
+  assert.equal(top100Podium[0].player.officialName, 'Taylor Fritz');
+  assert.equal(top100Podium[1].player.officialName, 'Jakub Mensik');
 
   const seasonPodium = computeRankingTop3Podium(
     sortAndFilterRankingPlayers(ALL_PLAYERS, { ...filters, period: 'SEASON' })

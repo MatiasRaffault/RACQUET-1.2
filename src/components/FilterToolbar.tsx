@@ -40,6 +40,7 @@ const TIER_OPTIONS: Array<{ id: SidebarRivalTier; label: string }> = [
   { id: 'TOP_20', label: 'Top 20' },
   { id: 'TOP_50', label: 'Top 50' },
   { id: 'TOP_100', label: 'Top 100' },
+  { id: 'ALL', label: 'Todos' },
 ];
 
 /** Unified compact Filter Toolbar — left-to-right tight grouping, no left accent bar */

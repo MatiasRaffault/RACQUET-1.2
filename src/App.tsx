@@ -109,11 +109,19 @@ export default function App() {
         ? 20
         : filters.tier === 'TOP_50'
         ? 50
-        : 100;
+        : filters.tier === 'TOP_100'
+        ? 100
+        : Number.POSITIVE_INFINITY;
+    const targetTier =
+      rank > 100
+        ? 'ALL'
+        : rank > tierMax
+        ? 'TOP_100'
+        : filters.tier;
     setFilters((prev) => ({
       ...prev,
       tour: player.identity.tour,
-      tier: rank > tierMax ? 'TOP_100' : prev.tier,
+      tier: rank > tierMax ? targetTier : prev.tier,
       tournament: player.identity.tour !== prev.tour ? 'ALL' : prev.tournament,
       search: player.identity.officialName,
     }));

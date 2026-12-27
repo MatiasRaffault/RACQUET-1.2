@@ -997,8 +997,10 @@ export function getTierMaxRank(tier: SidebarRivalTier): number {
     case 'TOP_50':
       return 50;
     case 'TOP_100':
-    default:
       return 100;
+    case 'ALL':
+    default:
+      return Number.POSITIVE_INFINITY;
   }
 }
 
