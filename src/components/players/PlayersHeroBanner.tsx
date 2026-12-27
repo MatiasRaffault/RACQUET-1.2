@@ -33,6 +33,7 @@ interface PlayersHeroBannerProps {
   period: RankingStatsWindowKey;
   medicalOwnCount?: number;
   medicalDaysSinceLastInjury?: number;
+  medicalIsCurrentlyOut?: boolean;
   medicalStatus?: 'ÓPTIMO' | 'PRECAUCIÓN' | 'ALTO RIESGO';
   isMedicalTabActive?: boolean;
   onToggleMedicalTab?: () => void;
@@ -95,6 +96,7 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
   period,
   medicalOwnCount,
   medicalDaysSinceLastInjury,
+  medicalIsCurrentlyOut = false,
   medicalStatus,
   isMedicalTabActive = false,
   onToggleMedicalTab,
@@ -362,10 +364,14 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
             </div>
             <div>
               <div className="text-[16px] font-bold text-white font-mono tabular-nums leading-none whitespace-nowrap">
-                {effectiveOwnCount} {effectiveOwnCount === 1 ? 'lesión' : 'lesiones'}
+                {effectiveOwnCount} {effectiveOwnCount === 1 ? 'evento' : 'eventos'}
               </div>
-              <div className="mt-0.5 text-[10px] text-[#00E676] font-mono font-semibold tabular-nums leading-tight truncate">
-                {effectiveDaysFree}d sin lesión
+              <div
+                className={`mt-0.5 text-[10px] font-mono font-semibold tabular-nums leading-tight truncate ${
+                  medicalIsCurrentlyOut ? 'text-[#FF4D4D]' : 'text-[#00E676]'
+                }`}
+              >
+                {medicalIsCurrentlyOut ? 'En recuperación' : `${effectiveDaysFree}d sin baja`}
               </div>
             </div>
             <div className="space-y-1 w-full">

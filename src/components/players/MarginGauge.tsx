@@ -3,6 +3,12 @@ import React, { useId } from 'react';
 interface MarginGaugeProps {
   pct: number;
   sideLabel: string;
+  size?: number;
+  displayValue?: string;
+  accentColorOverride?: string;
+  ariaLabel?: string;
+  valueClassName?: string;
+  subLabelClassName?: string;
 }
 
 const CENTER = 90;
@@ -11,27 +17,49 @@ const TRACK_RADIUS = 64;
 const INNER_RADIUS = 52;
 const CIRCUMFERENCE = 2 * Math.PI * TRACK_RADIUS;
 
-export const MarginGauge: React.FC<MarginGaugeProps> = ({ pct, sideLabel }) => {
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = hex.trim().replace('#', '');
+  if (clean.length !== 6) return `rgba(0, 230, 118, ${alpha})`;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  if ([r, g, b].some((v) => Number.isNaN(v))) return `rgba(0, 230, 118, ${alpha})`;
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+export const MarginGauge: React.FC<MarginGaugeProps> = ({
+  pct,
+  sideLabel,
+  size = 168,
+  displayValue,
+  accentColorOverride,
+  ariaLabel,
+  valueClassName,
+  subLabelClassName,
+}) => {
   const uid = useId().replace(/:/g, '');
   const filterId = `gaugeGlow-${uid}`;
   const clamped = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
   const isPositive = clamped >= 50;
-  const accentColor = isPositive ? '#00E676' : '#FF4D4D';
-  const activeTickColor = isPositive
-    ? 'rgba(0, 230, 118, 0.48)'
-    : 'rgba(255, 77, 77, 0.48)';
+  const accentColor = accentColorOverride ?? (isPositive ? '#00E676' : '#FF4D4D');
+  const activeTickColor = hexToRgba(accentColor, 0.48);
   const dashOffset = CIRCUMFERENCE * (1 - clamped / 100);
   const activeTicks = Math.round((clamped / 100) * TICK_COUNT);
+  const centerText = displayValue ?? `${clamped.toFixed(1)}%`;
 
   return (
-    <div className="relative flex items-center justify-center shrink-0 w-[168px] h-[168px] mx-auto">
+    <div
+      className="relative flex items-center justify-center shrink-0 mx-auto"
+      style={{ width: size, height: size }}
+    >
       <svg
         viewBox="0 0 180 180"
-        width={168}
-        height={168}
-        className="w-[168px] h-[168px] overflow-visible"
+        width={size}
+        height={size}
+        className="overflow-visible"
+        style={{ width: size, height: size }}
         role="img"
-        aria-label={`Hit rate ${clamped.toFixed(1)}% ${sideLabel}`}
+        aria-label={ariaLabel ?? `Hit rate ${clamped.toFixed(1)}% ${sideLabel}`}
       >
         <defs>
           <filter id={filterId} x="-25%" y="-25%" width="150%" height="150%">
@@ -83,7 +111,7 @@ export const MarginGauge: React.FC<MarginGaugeProps> = ({ pct, sideLabel }) => {
           strokeWidth={10}
         />
 
-        {/* LAYER 3: Active progress arc with controlled celeste/orange glow */}
+        {/* LAYER 3: Active progress arc with controlled glow */}
         {clamped > 0 && (
           <circle
             cx={CENTER}
@@ -113,11 +141,21 @@ export const MarginGauge: React.FC<MarginGaugeProps> = ({ pct, sideLabel }) => {
       </svg>
 
       {/* LAYER 5: Centered typography */}
-      <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-        <span className="text-[26px] font-bold font-mono text-white tabular-nums tracking-tight leading-none">
-          {clamped.toFixed(1)}%
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-2">
+        <span
+          className={
+            valueClassName ??
+            'text-[26px] font-bold font-mono text-white tabular-nums tracking-tight leading-none'
+          }
+        >
+          {centerText}
         </span>
-        <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#94A3B8] mt-1">
+        <span
+          className={
+            subLabelClassName ??
+            'text-[10px] font-semibold uppercase tracking-[0.2em] text-[#94A3B8] mt-1'
+          }
+        >
           {sideLabel}
         </span>
       </div>

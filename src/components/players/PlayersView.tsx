@@ -454,7 +454,8 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
         activeMetricMatchesInWindow={seriesData.filteredMatches.length}
         period={period}
         medicalOwnCount={medicalProfile.ownCount}
-        medicalDaysSinceLastInjury={medicalProfile.daysSinceLastInjury}
+        medicalDaysSinceLastInjury={medicalProfile.daysSinceLastAbsence}
+        medicalIsCurrentlyOut={medicalProfile.isCurrentlyOut}
         medicalStatus={medicalProfile.clinicalStatus}
         isMedicalTabActive={activeCardTab === 'medical'}
         onToggleMedicalTab={() =>
