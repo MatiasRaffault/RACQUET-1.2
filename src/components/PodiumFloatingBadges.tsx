@@ -131,13 +131,13 @@ export const PodiumRankBadge: React.FC<PodiumRankBadgeProps> = ({ tour, rank }) 
 
   return (
     <span
-      className={`podium-chip-rank ${tierClass} inline-flex items-center justify-center px-2.5 py-1 pointer-events-none select-none shrink-0`}
+      className={`podium-chip-rank ${tierClass} inline-flex items-center justify-center px-3 sm:px-3.5 py-1.5 pointer-events-none select-none shrink-0`}
       data-podium-badge="rank"
       title={`Ranking oficial ${tour}: #${rank}`}
       aria-label={`Ranking oficial ${tour} número ${rank}`}
     >
       <span
-        className="whitespace-nowrap tabular-nums text-[11.5px] tracking-[-0.01em]"
+        className="whitespace-nowrap tabular-nums text-[13.5px] font-black tracking-[0.01em]"
         style={{ transform: 'skewX(11deg)' }}
       >
         {tour} #{rank}

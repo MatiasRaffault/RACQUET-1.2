@@ -374,7 +374,7 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
           <thead>
             <tr className="border-b border-white/[0.08] bg-[#090E1A]/60 text-[12px] font-semibold text-[#94A3B8]">
               <th className="py-2.5 px-2 text-center w-10 font-mono">#</th>
-              <th className="py-2.5 px-2.5 text-left w-[210px]">Jugador</th>
+              <th className="py-2.5 px-2.5 text-left w-[228px]">Jugador</th>
               <th className={`py-2 px-2.5 text-left whitespace-nowrap ${filters.period === 'U5' ? 'w-[224px]' : 'w-[260px]'}`}>
                 <div className="flex flex-col leading-tight">
                   <span className="inline-flex items-center gap-1">
@@ -502,7 +502,7 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                       </td>
 
                       {/* Player Identity */}
-                      <td className="py-2.5 px-2.5 w-[210px]">
+                      <td className="py-2.5 px-2.5 w-[228px]">
                         <div className="flex items-center gap-2 min-w-0">
                           <PlayerPortrait player={row.player} variant="avatar" />
                           <div className="min-w-0">
@@ -519,10 +519,22 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-1.5 text-[11.5px] text-[#94A3B8] mt-0.5">
-                              <CountryFlag code={row.player.nationality} className="w-3.5 h-2.5 rounded-[1px] shrink-0 overflow-hidden inline-block" />
-                              <span className="font-mono tabular-nums">
-                                {row.player.nationality}, {row.player.tour} #{row.player.latestRank}
+                            <div className="flex items-center gap-1.5 mt-1">
+                              <CountryFlag code={row.player.nationality} className="w-4 h-2.5 rounded-[2px] shrink-0 overflow-hidden inline-block" />
+                              <span className="text-[11px] font-mono text-[#94A3B8]">
+                                {row.player.nationality}
+                              </span>
+                              <span
+                                className={`inline-flex items-center px-2 py-0.5 rounded-[5px] text-[11.5px] font-extrabold font-mono tabular-nums leading-none whitespace-nowrap border ${
+                                  row.player.latestRank <= 10
+                                    ? 'bg-[#F59E0B]/20 border-[#FBBF24]/55 text-[#FDE68A]'
+                                    : row.player.latestRank <= 50
+                                    ? 'bg-[#008BFF]/22 border-[#38BDF8]/50 text-[#BAE6FD]'
+                                    : 'bg-white/[0.08] border-white/20 text-[#E2E8F0]'
+                                }`}
+                                title={`Ranking oficial ${row.player.tour}: #${row.player.latestRank}`}
+                              >
+                                {row.player.tour} #{row.player.latestRank}
                               </span>
                             </div>
                           </div>

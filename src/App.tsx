@@ -192,7 +192,7 @@ export default function App() {
                     <h1 className="text-2xl font-bold tracking-tight text-white leading-none">
                       Top Index
                     </h1>
-                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#00F5B8]/15 border border-[#00F5B8]/30 text-xs font-semibold text-[#00F5B8] font-mono tabular-nums whitespace-nowrap">
+                    <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#00F5B8]/15 border border-[#00F5B8]/35 text-[13px] font-bold text-[#00F5B8] font-mono tabular-nums whitespace-nowrap">
                       {filters.tour} · {getTierMaxRankLabel(filters.tier)}
                     </span>
                     {filters.sortOrder === 'WORST' && (

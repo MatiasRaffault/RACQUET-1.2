@@ -92,7 +92,7 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
             <PlayerPortrait player={row.player} variant="podium" />
 
             {/* Top-left: Country Flag + Player Name */}
-            <div className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-2 max-w-[76%] px-2.5 py-1.5 rounded-lg bg-[#05080C]/82 border border-white/15 backdrop-blur-sm pointer-events-none shadow-sm">
+            <div className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-2 max-w-[72%] px-2.5 py-1.5 rounded-lg bg-[#05080C]/82 border border-white/15 backdrop-blur-sm pointer-events-none shadow-sm">
               <CountryFlag
                 code={row.player.nationality}
                 className="w-6 h-4 rounded-[3px] shrink-0 overflow-hidden inline-block"
@@ -104,7 +104,7 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
 
             {/* Top-right holographic ATP / WTA logo */}
             <div className="absolute top-2.5 right-2.5 z-30">
-              <TourHoloBadge tour={row.player.tour} size="sm" />
+              <TourHoloBadge tour={row.player.tour} size="md" />
             </div>
 
             {/* RIGHT SIDE: Full-space enlarged Variante 06 triple ring */}
@@ -122,7 +122,7 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
             </div>
 
             {/* BOTTOM EDGE STRIP: [ATP/WTA #rank] · [#pos METRIC] · [Δ] */}
-            <div className="absolute inset-x-0 bottom-0 z-30 flex items-center justify-center gap-2 px-2.5 pb-2 pt-3 bg-gradient-to-t from-[#060912]/92 via-[#060912]/50 to-transparent">
+            <div className="absolute inset-x-0 bottom-0 z-30 flex items-center justify-center gap-1.5 sm:gap-2 px-2 pb-2.5 pt-3 bg-gradient-to-t from-[#060912]/92 via-[#060912]/50 to-transparent">
               <PodiumRankBadge tour={row.player.tour} rank={row.player.latestRank} />
               <PodiumPositionBadge position={idx + 1} metricDef={metricDef} isWorst={isWorst} />
               <PodiumDeltaBadge

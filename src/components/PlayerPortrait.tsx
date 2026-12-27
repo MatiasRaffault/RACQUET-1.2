@@ -159,7 +159,124 @@ const ATP_HEADSHOT_IDS: Record<string, string> = {
 };
 
 /**
- * Verified official 2026 WTA player torso/headshot PNG assets (HTTP 200 verified).
+ * Local transparent studio PNG portraits (640×640 RGBA) attached for WTA Top 54 (#001–#054).
+ * Prioritized ahead of remote WTA Tour headshot URLs.
+ */
+const LOCAL_WTA_PORTRAITS: Record<string, string> = {
+  'WTA:RYBA1': '/assets/aistudio/001_Elena_Rybakina_5ab7eccb.png', // #1 Elena Rybakina
+  'WTA:ANDR1': '/assets/aistudio/002_Mirra_Andreeva_02a86c92.png', // #2 Mirra Andreeva
+  'WTA:SABA1': '/assets/aistudio/003_Aryna_Sabalenka_7a9f58b0.png', // #3 Aryna Sabalenka
+  'WTA:GAUF1': '/assets/aistudio/004_Coco_Gauff_c8e8facb.png', // #4 Coco Gauff
+  'WTA:PEGU1': '/assets/aistudio/005_Jessica_Pegula_fce66b47.png', // #5 Jessica Pegula
+  'WTA:SWIA1': '/assets/aistudio/009_Iga_Swiatek_f4303978.png', // #9 Iga Swiatek
+  'WTA:OSAK1': '/assets/aistudio/017_Naomi_Osaka_ae7919cd.png', // #17 Naomi Osaka
+  'WTA:KEYS1': '/assets/aistudio/019_Madison_Keys_ca8e9a0b.png', // #19 Madison Keys
+  'WTA:ZHEN1': '/assets/aistudio/022_Qinwen_Zheng_32efa789.png', // #22 Qinwen Zheng
+  'WTA:PAOL1': '/assets/aistudio/035_Jasmine_Paolini_a2d70265.png', // #35 Jasmine Paolini
+};
+
+/**
+ * Full catalog of attached WTA Top 100 portraits (#001–#100; 93/100 local cutouts).
+ * Ranks missing a local PNG attachment: #60, #66, #72, #78, #84, #90, #96.
+ */
+export const LOCAL_WTA_PORTRAIT_CATALOG: Record<number, string> = {
+  1: '/assets/aistudio/001_Elena_Rybakina_5ab7eccb.png',
+  2: '/assets/aistudio/002_Mirra_Andreeva_02a86c92.png',
+  3: '/assets/aistudio/003_Aryna_Sabalenka_7a9f58b0.png',
+  4: '/assets/aistudio/004_Coco_Gauff_c8e8facb.png',
+  5: '/assets/aistudio/005_Jessica_Pegula_fce66b47.png',
+  6: '/assets/aistudio/006_Elina_Svitolina_d5b7673e.png',
+  7: '/assets/aistudio/007_Linda_Noskova_28256860.png',
+  8: '/assets/aistudio/008_Karolina_Muchova_a28fcb97.png',
+  9: '/assets/aistudio/009_Iga_Swiatek_f4303978.png',
+  10: '/assets/aistudio/010_Marta_Kostyuk_cd61b5c4.png',
+  11: '/assets/aistudio/011_Diana_Shnaider_5a419b5b.png',
+  12: '/assets/aistudio/012_Maja_Chwalinska_b597ad34.png',
+  13: '/assets/aistudio/013_Iva_Jovic_a593c8ea.png',
+  14: '/assets/aistudio/014_Elise_Mertens_4f86c3ad.png',
+  15: '/assets/aistudio/015_Alexandra_Eala_229bd1b9.png',
+  16: '/assets/aistudio/016_Sorana_Cirstea_22e83d93.png',
+  17: '/assets/aistudio/017_Naomi_Osaka_ae7919cd.png',
+  18: '/assets/aistudio/018_Leylah_Fernandez_3476c876.png',
+  19: '/assets/aistudio/019_Madison_Keys_ca8e9a0b.png',
+  20: '/assets/aistudio/020_Belinda_Bencic_93af9624.png',
+  21: '/assets/aistudio/021_Victoria_Mboko_cd31a6a4.png',
+  22: '/assets/aistudio/022_Qinwen_Zheng_32efa789.png',
+  23: '/assets/aistudio/023_Amanda_Anisimova_a54772f4.png',
+  24: '/assets/aistudio/024_Marie_Bouzkova_32a80090.png',
+  25: '/assets/aistudio/025_Jelena_Ostapenko_9bb49495.png',
+  26: '/assets/aistudio/026_Anna_Kalinskaya_a5c701a5.png',
+  27: '/assets/aistudio/027_Emma_Navarro_b84f2348.png',
+  28: '/assets/aistudio/028_Anastasia_Potapova_93c05f77.png',
+  29: '/assets/aistudio/029_Maria_Sakkari_0d225712.png',
+  30: '/assets/aistudio/030_Nikola_Bartunkova_3e013e19.png',
+  31: '/assets/aistudio/031_Ekaterina_Alexandrova_f156530f.png',
+  32: '/assets/aistudio/032_Ann_Li_902c4a47.png',
+  33: '/assets/aistudio/033_Sara_Bejlek_cb0eabbe.png',
+  34: '/assets/aistudio/034_Diane_Parry_6eefffe3.png',
+  35: '/assets/aistudio/035_Jasmine_Paolini_a2d70265.png',
+  36: '/assets/aistudio/036_Peyton_Stearns_7cb2e674.png',
+  37: '/assets/aistudio/037_Talia_Gibson_f1dbae00.png',
+  38: '/assets/aistudio/038_Xinyu_Wang_9c1a8574.png',
+  39: '/assets/aistudio/039_Donna_Vekic_a115342c.png',
+  40: '/assets/aistudio/040_Liudmila_Samsonova_cb4305cb.png',
+  41: '/assets/aistudio/041_Ashlyn_Krueger_b5cea1e8.png',
+  42: '/assets/aistudio/042_Daria_Snigur_613b65e7.png',
+  43: '/assets/aistudio/043_Magda_Linette_9d64b786.png',
+  44: '/assets/aistudio/044_Hailey_Baptiste_5cf33d22.png',
+  45: '/assets/aistudio/045_Katerina_Siniakova_c25bf761.png',
+  46: '/assets/aistudio/046_Kimberly_Birrell_4d3cdbbd.png',
+  47: '/assets/aistudio/047_Cristina_Bucsa_fb12e983.png',
+  48: '/assets/aistudio/048_Barbora_Krejcikova_bcec9e67.png',
+  49: '/assets/aistudio/049_Katie_Boulter_89989c72.png',
+  50: '/assets/aistudio/050_Magdalena_Frech_0fac74be.png',
+  51: '/assets/aistudio/051_Sonay_Kartal_c497328b.png',
+  52: '/assets/aistudio/052_Karolina_Pliskova_0a472c91.png',
+  53: '/assets/aistudio/053_Lilli_Tagger_c61a97f4.png',
+  54: '/assets/aistudio/054_Yuliia_Starodubtseva_d9665697.png',
+  55: '/assets/aistudio/055_Paula_Badosa_52d98274.png',
+  56: '/assets/aistudio/056_Clara_Tauson_890f0362.png',
+  57: '/assets/aistudio/057_Alycia_Parks_25342f07.png',
+  58: '/assets/aistudio/058_Kamilla_Rakhimova_15d5471e.png',
+  59: '/assets/aistudio/059_Janice_Tjen_2e84d1d7.png',
+  61: '/assets/aistudio/061_Yulia_Putintseva_0ba8c3de.png',
+  62: '/assets/aistudio/062_Lanlana_Tararudee_fd2886d0.png',
+  63: '/assets/aistudio/063_Caty_Mcnally_e115020f.png',
+  64: '/assets/aistudio/064_Tatjana_Maria_b151b496.png',
+  65: '/assets/aistudio/065_Anhelina_Kalinina_9b5a92e3.png',
+  67: '/assets/aistudio/067_Elena-Gabriela_Ruse_b7394e5e.png',
+  68: '/assets/aistudio/068_Camila_Osorio_6a50c892.png',
+  69: '/assets/aistudio/069_Maria_Timofeeva_2e2c36d7.png',
+  70: '/assets/aistudio/070_Kaitlin_Quevedo_a89ae224.png',
+  71: '/assets/aistudio/071_Elisabetta_Cocciaretto_54bc3e10.png',
+  73: '/assets/aistudio/073_Daria_Kasatkina_9b56e4a0.png',
+  74: '/assets/aistudio/074_Anna_Bondar_c425713e.png',
+  75: '/assets/aistudio/075_Mayar_Sherif_6aa703ea.png',
+  76: '/assets/aistudio/076_Bianca_Andreescu_7f4319ca.png',
+  77: '/assets/aistudio/077_Alina_Korneeva_db1e4bf9.png',
+  79: '/assets/aistudio/079_Mananchaya_Sawangkaew_65e1a17b.png',
+  80: '/assets/aistudio/080_Katie_Volynets_f2da9836.png',
+  81: '/assets/aistudio/081_Jaqueline_Cristian_20d306e6.png',
+  82: '/assets/aistudio/082_Xiyu_Wang_49b0c1a4.png',
+  83: '/assets/aistudio/083_Alina_Charaeva_37ad3a53.png',
+  85: '/assets/aistudio/085_Tereza_Valentova_819a3c0b.png',
+  86: '/assets/aistudio/086_Harriet_Dart_53c4c706.png',
+  87: '/assets/aistudio/087_Polina_Kudermetova_74f1f758.png',
+  88: '/assets/aistudio/088_Aliaksandra_Sasnovich_d719b877.png',
+  89: '/assets/aistudio/089_Maya_Joint_f754e812.png',
+  91: '/assets/aistudio/091_Viktorija_Golubic_6fc5798f.png',
+  92: '/assets/aistudio/092_Shuai_Zhang_02016c8d.png',
+  93: '/assets/aistudio/093_Sinja_Kraus_d2202433.png',
+  94: '/assets/aistudio/094_Darja_Vidmanova_ac83a78d.png',
+  95: '/assets/aistudio/095_Taylah_Preston_5e8fb387.png',
+  97: '/assets/aistudio/097_Anna_Blinkova_78f8703f.png',
+  98: '/assets/aistudio/098_Anastasia_Zakharova_367fc530.png',
+  99: '/assets/aistudio/099_Dayana_Yastremska_4cd6fa54.png',
+  100: '/assets/aistudio/100_Jessica_Bouzas_Maneiro_046893db.png',
+};
+
+/**
+ * Verified official 2026 WTA player torso/headshot PNG assets (fallback for players outside local #001–#054 batch).
  * Used directly with referrerPolicy="no-referrer"; circular initials remain strictly as onError fallback.
  */
 const WTA_HEADSHOT_URLS: Record<string, string> = {
@@ -186,7 +303,7 @@ const WTA_HEADSHOT_URLS: Record<string, string> = {
 };
 
 function getPlayerHeadshotInfo(player: PlayerIdentity): { url: string; isLocalCutout: boolean } | null {
-  const localUrl = LOCAL_ATP_PORTRAITS[player.playerId];
+  const localUrl = LOCAL_ATP_PORTRAITS[player.playerId] ?? LOCAL_WTA_PORTRAITS[player.playerId];
   if (localUrl) {
     return { url: localUrl, isLocalCutout: true };
   }

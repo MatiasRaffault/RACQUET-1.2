@@ -215,8 +215,21 @@ export const TopIndexPlayerSearch: React.FC<TopIndexPlayerSearchProps> = ({
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-[#CBD5E1] font-mono tabular-nums">
-                            {rec.identity.tour} #{rec.identity.latestRank} · {rec.identity.countryName}
+                          <div className="flex items-center gap-1.5 mt-0.5">
+                            <span
+                              className={`inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-extrabold font-mono tabular-nums leading-none whitespace-nowrap border ${
+                                rec.identity.latestRank <= 10
+                                  ? 'bg-[#F59E0B]/20 border-[#FBBF24]/55 text-[#FDE68A]'
+                                  : rec.identity.latestRank <= 50
+                                  ? 'bg-[#008BFF]/22 border-[#38BDF8]/50 text-[#BAE6FD]'
+                                  : 'bg-white/[0.08] border-white/20 text-[#E2E8F0]'
+                              }`}
+                            >
+                              {rec.identity.tour} #{rec.identity.latestRank}
+                            </span>
+                            <span className="text-[11px] text-[#94A3B8] truncate">
+                              {rec.identity.countryName}
+                            </span>
                           </div>
                         </div>
                       </div>
