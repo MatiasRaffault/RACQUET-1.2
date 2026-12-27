@@ -47,10 +47,10 @@ const NAV_ITEMS: NavItemConfig[] = [
   },
   {
     id: 'playerProps',
-    label: 'PlayerProps',
+    label: 'Players',
     icon: Users,
     activeClasses:
-      'bg-[#00F5B8] text-[#060912] shadow-[0_0_18px_rgba(203,255,0,0.35),0_0_28px_rgba(0,139,255,0.30)]',
+      'bg-[#00C8FF] text-[#060912] shadow-[0_0_18px_rgba(0,200,255,0.42),0_0_28px_rgba(0,139,255,0.30)]',
   },
   {
     id: 'topIndex',

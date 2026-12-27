@@ -1,0 +1,939 @@
+import type {
+  BaseSurface,
+  LiveSurfaceKey,
+  MetricDefinition,
+  PlayerMatchPerspective,
+  PlayerPropsMode,
+  PlayerRecord,
+  RankingStatsWindowKey,
+  RapidTour,
+} from '../types/rapid';
+import {
+  clamp,
+  computePhysicalLoad,
+  extractMatchMetricValue,
+  filterPlayerMatches,
+  round1,
+  round2,
+} from './analyticsEngine';
+import {
+  formatRankingMetricValue,
+  getMetricDef,
+  getMetricsForMode,
+} from './metricsCatalog';
+
+export interface PlayerChartPoint {
+  matchId: string;
+  date: string;
+  opponentName: string;
+  opponentShort: string;
+  opponentRank: number | null;
+  tournamentName: string;
+  surface: BaseSurface;
+  score: string;
+  won: boolean;
+  value: number;
+}
+
+export interface LineOutcomeSummary {
+  hits: number;
+  misses: number;
+  pushes: number;
+  sample: number;
+  decisive: number;
+  hitRatePct: number;
+  avg: number;
+  frequencyLabel: string;
+  overSideLabel: 'OVER' | 'SI';
+}
+
+export type RivalTierId = 'TOP_1_10' | 'TOP_11_30' | 'TOP_31_50' | 'TOP_51_PLUS';
+
+export interface RivalTierRow {
+  id: RivalTierId;
+  label: string;
+  sample: number;
+  avg: number | null;
+  deltaPct: number | null;
+  deltaFormatted: string;
+}
+
+export function matchesRivalTier(rank: number | null, tier: RivalTierId | null): boolean {
+  if (!tier) return true;
+  if (rank === null || !Number.isFinite(rank)) return false;
+  if (tier === 'TOP_1_10') return rank >= 1 && rank <= 10;
+  if (tier === 'TOP_11_30') return rank >= 11 && rank <= 30;
+  if (tier === 'TOP_31_50') return rank >= 31 && rank <= 50;
+  return rank >= 51;
+}
+
+export interface ProjectionSummary {
+  projectedValue: number;
+  baselineAvg: number;
+  windowAvg: number;
+  deltaPct: number;
+  edgeVsLine: number;
+  confidenceLabel: 'Alta' | 'Media' | 'Baja';
+  rationale: string;
+  rivalAdjusted: boolean;
+  rivalRankUsed: number | null;
+}
+
+export interface HeroKpiData {
+  winRatePct: number;
+  wins: number;
+  losses: number;
+  winRateDeltaPct: number;
+  winSparkline: number[];
+  totalMatches: number;
+  recordedMatches: number;
+  matchSparkline: number[];
+  courtHours7d: number;
+  courtHours14d: number;
+  courtHours30d: number;
+  matches7d: number;
+  matches14d: number;
+  matches30d: number;
+  courtBars: Array<{ label: string; hours: number; matches: number }>;
+  retirementsOwn: number;
+  retirementsTotal: number;
+  injuryStatus: 'ÓPTIMO' | 'PRECAUCIÓN' | 'ALERTA';
+  injurySummary: string;
+  lastMatchLabel: string;
+  nextMatchLabel: string;
+  topIndexRating: number;
+}
+
+export interface MetricSidebarItem {
+  def: MetricDefinition;
+  windowAvg: number | null;
+  baselineAvg: number | null;
+  deltaPct: number;
+  deltaFormatted: string;
+  isPositive: boolean;
+  valueFormatted: string;
+}
+
+export interface LineRangeConfig {
+  min: number;
+  max: number;
+  step: number;
+}
+
+function getOpponentShort(fullName: string): string {
+  const parts = fullName.trim().split(/\s+/);
+  const surname = parts[parts.length - 1] ?? fullName;
+  return surname.length > 9 ? `${surname.slice(0, 8)}…` : surname;
+}
+
+export function formatSignedDeltaPct(deltaPct: number): string {
+  const rounded = Math.round(deltaPct);
+  if (rounded > 0) return `+${rounded}%`;
+  if (rounded < 0) return `${rounded}%`;
+  return '0%';
+}
+
+/**
+ * Computes a well-behaved relative delta percentage between window average and baseline average.
+ * For percentage or signed metrics (e.g. winRatePct, gameHandicapAvg), reports bounded point/relative delta
+ * so the UI never displays Infinity%, NaN%, or absurd 4000% spikes.
+ */
+export function computeDeltaPct(
+  windowAvg: number | null,
+  baselineAvg: number | null,
+  metricDef: MetricDefinition
+): number {
+  if (
+    windowAvg === null ||
+    baselineAvg === null ||
+    !Number.isFinite(windowAvg) ||
+    !Number.isFinite(baselineAvg)
+  ) {
+    return 0;
+  }
+
+  const diff = windowAvg - baselineAvg;
+  if (Math.abs(diff) < 0.001) return 0;
+
+  // Percentage metrics use percentage-point delta directly (cleaner & matches sportsbook conventions)
+  if (
+    metricDef.format === 'pct' ||
+    metricDef.format === 'pct1' ||
+    metricDef.format === 'signedPct1' ||
+    metricDef.isBinary
+  ) {
+    return clamp(Math.round(diff), -99, 99);
+  }
+
+  // Signed handicap metrics scale relative to typical 10-game spread
+  if (metricDef.isHandicap || metricDef.format === 'signed') {
+    return clamp(Math.round(diff * 12), -99, 99);
+  }
+
+  // Count / numeric / multiplier metrics use relative percentage change vs baseline
+  const denom = Math.max(Math.abs(baselineAvg), 0.5);
+  return clamp(Math.round((diff / denom) * 100), -99, 99);
+}
+
+/** Determines whether a raw metric delta is semantically positive for the player. */
+export function isDeltaSemanticallyPositive(
+  deltaPct: number,
+  metricDef: MetricDefinition
+): boolean {
+  if (deltaPct === 0) return true;
+  return metricDef.sortDir === 'asc' ? deltaPct < 0 : deltaPct > 0;
+}
+
+/** Extracts chronological (oldest -> newest) match chart points for the active filters. */
+export function getPlayerMetricSeries(
+  player: PlayerRecord,
+  metricKey: string,
+  period: RankingStatsWindowKey,
+  surface: LiveSurfaceKey,
+  maxDisplayPoints = 20,
+  rivalTier: RivalTierId | null = null,
+  h2hOpponentName: string | null = null
+): {
+  points: PlayerChartPoint[];
+  windowAvg: number | null;
+  baselineAvg: number | null;
+  filteredMatches: PlayerMatchPerspective[];
+  baselineMatches: PlayerMatchPerspective[];
+} {
+  const basePeriodMatches = filterPlayerMatches(player.matches, surface, 'ALL', period);
+  const tierMatches = rivalTier
+    ? basePeriodMatches.filter((m) => matchesRivalTier(m.opponentRank, rivalTier))
+    : basePeriodMatches;
+  const filteredMatches = h2hOpponentName
+    ? tierMatches.filter((m) => {
+        const oppLower = m.opponentName.toLowerCase();
+        const targetLower = h2hOpponentName.toLowerCase();
+        const surname = targetLower.split(/\s+/).pop() ?? targetLower;
+        return oppLower === targetLower || oppLower.includes(surname);
+      })
+    : tierMatches;
+  const baselineMatches = filterPlayerMatches(player.matches, surface, 'ALL', 'ALL');
+
+  const extractValid = (list: PlayerMatchPerspective[]): PlayerChartPoint[] =>
+    list
+      .map((m) => {
+        const val = extractMatchMetricValue(m, metricKey);
+        if (val === null || !Number.isFinite(val)) return null;
+        return {
+          matchId: m.matchId,
+          date: m.date,
+          opponentName: m.opponentName,
+          opponentShort: getOpponentShort(m.opponentName),
+          opponentRank: m.opponentRank,
+          tournamentName: m.tournamentName,
+          surface: m.baseSurface,
+          score: m.score,
+          won: m.won,
+          value: round1(val),
+        };
+      })
+      .filter((item): item is PlayerChartPoint => item !== null);
+
+  // filterPlayerMatches returns newest-first -> take slice, then reverse to oldest -> newest for chart reading
+  const allFilteredPoints = extractValid(filteredMatches);
+  const cap = period === 'U5' ? 5 : period === 'U10' ? 10 : period === 'U15' ? 15 : maxDisplayPoints;
+  const points = allFilteredPoints.slice(0, cap).reverse();
+
+  const windowAvg =
+    allFilteredPoints.length > 0
+      ? round1(
+          allFilteredPoints.reduce((acc, p) => acc + p.value, 0) / allFilteredPoints.length
+        )
+      : null;
+
+  const baselineVals = baselineMatches
+    .map((m) => extractMatchMetricValue(m, metricKey))
+    .filter((v): v is number => v !== null && Number.isFinite(v));
+
+  let baselineAvg: number | null =
+    baselineVals.length > 0
+      ? round1(baselineVals.reduce((acc, v) => acc + v, 0) / baselineVals.length)
+      : windowAvg;
+
+  // Use careerYearlyStats weighted average when available to mirror Top Index baselines
+  if (player.careerYearlyStats && player.careerYearlyStats.length > 0) {
+    let wSum = 0;
+    let wCnt = 0;
+    for (const yr of player.careerYearlyStats) {
+      const slice = yr.surfaces[surface];
+      const dist = slice?.metrics[metricKey];
+      if (slice && slice.matches > 0 && dist && Number.isFinite(dist.avg)) {
+        wSum += dist.avg * slice.matches;
+        wCnt += slice.matches;
+      }
+    }
+    if (wCnt > 0) {
+      baselineAvg = round1(wSum / wCnt);
+    }
+  }
+
+  return {
+    points,
+    windowAvg,
+    baselineAvg,
+    filteredMatches,
+    baselineMatches,
+  };
+}
+
+/** Returns clean step size for the 3-in-1 line adjuster based on metric type. */
+export function getLineStep(metricDef: MetricDefinition): number {
+  if (metricDef.isBinary) return 5;
+  if (metricDef.format === 'pct' || metricDef.format === 'pct1' || metricDef.format === 'signedPct1') {
+    return 1;
+  }
+  if (metricDef.format === 'int' && metricDef.key === 'eloSurface') return 25;
+  if (metricDef.format === 'mult2' || metricDef.format === 'num2') return 0.1;
+  return 0.5;
+}
+
+export function snapToStep(value: number, step: number): number {
+  if (step <= 0) return round1(value);
+  const snapped = Math.round(value / step) * step;
+  return step < 0.5 ? round2(snapped) : round1(snapped);
+}
+
+/** Computes a sensible default sportsbook-style cutoff line for the selected metric. */
+export function getDefaultLineValue(
+  metricDef: MetricDefinition,
+  windowAvg: number | null,
+  tour: RapidTour
+): number {
+  const step = getLineStep(metricDef);
+  const benchmark = tour === 'ATP' ? metricDef.atpBenchmark : metricDef.wtaBenchmark;
+
+  if (metricDef.isBinary) {
+    return 50;
+  }
+  if (metricDef.key === 'eloSurface') {
+    const base = windowAvg !== null ? windowAvg - 25 : benchmark;
+    return snapToStep(clamp(base, 1400, 2400), 25);
+  }
+  if (metricDef.isHandicap) {
+    if (windowAvg === null) return -0.5;
+    return snapToStep(windowAvg - 1.5, 0.5);
+  }
+
+  // Prefer slightly below windowAvg (or tour benchmark) so Over/Under visually reads cleanly like ~65-85%
+  const ref = windowAvg !== null && windowAvg > 0 ? windowAvg * 0.72 : benchmark;
+  const candidate = Number.isFinite(ref) ? ref : benchmark;
+  if (step === 0.5) {
+    const floorHalf = Math.floor(candidate) + 0.5;
+    return Math.max(0.5, floorHalf);
+  }
+  return snapToStep(candidate, step);
+}
+
+export function getLineRange(
+  metricDef: MetricDefinition,
+  seriesValues: number[],
+  projectedValue: number
+): LineRangeConfig {
+  const step = getLineStep(metricDef);
+  if (metricDef.isBinary) {
+    return { min: 10, max: 90, step: 5 };
+  }
+  if (metricDef.key === 'eloSurface') {
+    const all = [...seriesValues, projectedValue].filter((v) => Number.isFinite(v));
+    const minV = all.length > 0 ? Math.min(...all) : 1600;
+    const maxV = all.length > 0 ? Math.max(...all) : 2200;
+    return {
+      min: Math.floor((minV - 100) / 25) * 25,
+      max: Math.ceil((maxV + 100) / 25) * 25,
+      step: 25,
+    };
+  }
+  if (metricDef.isHandicap) {
+    return { min: -8.5, max: 8.5, step: 0.5 };
+  }
+  if (metricDef.format === 'pct' || metricDef.format === 'pct1' || metricDef.format === 'signedPct1') {
+    const all = [...seriesValues, projectedValue].filter((v) => Number.isFinite(v));
+    const lo = all.length > 0 ? Math.min(...all) : 20;
+    const hi = all.length > 0 ? Math.max(...all) : 80;
+    return {
+      min: Math.max(-50, Math.floor((lo - 8) / step) * step),
+      max: Math.min(100, Math.ceil((hi + 8) / step) * step),
+      step,
+    };
+  }
+
+  const all = [...seriesValues, projectedValue].filter((v) => Number.isFinite(v));
+  const rawMax = all.length > 0 ? Math.max(...all) : 10;
+  const rawMin = all.length > 0 ? Math.min(...all) : 0;
+  const min = rawMin < 0 ? Math.floor((rawMin - 1) / step) * step : 0.5;
+  const max = Math.max(min + step * 6, Math.ceil((rawMax + step) / step) * step);
+  return { min: round2(min), max: round2(max), step };
+}
+
+export function clampLineValue(val: number, range: LineRangeConfig): number {
+  const snapped = snapToStep(val, range.step);
+  return clamp(snapped, range.min, range.max);
+}
+
+/** Computes exact Over/Hit rate statistics synced with the 3-in-1 line adjuster. */
+export function computeLineStats(
+  points: PlayerChartPoint[],
+  lineValue: number,
+  metricDef: MetricDefinition
+): LineOutcomeSummary {
+  const sample = points.length;
+  if (sample === 0) {
+    return {
+      hits: 0,
+      misses: 0,
+      pushes: 0,
+      sample: 0,
+      decisive: 0,
+      hitRatePct: 0,
+      avg: 0,
+      frequencyLabel: '0.0 / 10',
+      overSideLabel: metricDef.isBinary ? 'SI' : 'OVER',
+    };
+  }
+
+  let hits = 0;
+  let misses = 0;
+  let pushes = 0;
+  let sum = 0;
+
+  for (const pt of points) {
+    sum += pt.value;
+    if (metricDef.isBinary) {
+      if (pt.value >= 100) hits++;
+      else misses++;
+      continue;
+    }
+    const diff = round2(pt.value - lineValue);
+    if (Math.abs(diff) < 0.001) pushes++;
+    else if (diff > 0) hits++;
+    else misses++;
+  }
+
+  const decisive = hits + misses;
+  const hitRatePct = decisive > 0 ? round1((hits / decisive) * 100) : 0;
+  const avg = round1(sum / sample);
+  const perTen = round1((hitRatePct / 100) * 10);
+
+  return {
+    hits,
+    misses,
+    pushes,
+    sample,
+    decisive,
+    hitRatePct,
+    avg,
+    frequencyLabel: `${perTen.toFixed(1)} / 10`,
+    overSideLabel: metricDef.isBinary ? 'SI' : 'OVER',
+  };
+}
+
+/** Computes real breakdown by opponent rank tier (Top 1-10, 11-30, 31-50, 51+). */
+export function computeRivalTierBreakdown(
+  allMatches: PlayerMatchPerspective[],
+  metricDef: MetricDefinition,
+  baselineAvg: number | null,
+  surface: LiveSurfaceKey
+): RivalTierRow[] {
+  const finished = allMatches.filter(
+    (m) => m.status === 'Finished' && (surface === 'All' || m.baseSurface === surface)
+  );
+
+  const buckets: Array<{
+    id: RivalTierRow['id'];
+    label: string;
+    match: (rank: number) => boolean;
+  }> = [
+    { id: 'TOP_1_10', label: 'vs Top 1-10', match: (r) => r >= 1 && r <= 10 },
+    { id: 'TOP_11_30', label: 'vs Top 11-30', match: (r) => r >= 11 && r <= 30 },
+    { id: 'TOP_31_50', label: 'vs Top 31-50', match: (r) => r >= 31 && r <= 50 },
+  ];
+
+  return buckets.map((b) => {
+    const vals = finished
+      .filter((m) => m.opponentRank !== null && b.match(m.opponentRank))
+      .map((m) => extractMatchMetricValue(m, metricDef.key))
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+
+    if (vals.length === 0) {
+      return {
+        id: b.id,
+        label: b.label,
+        sample: 0,
+        avg: null,
+        deltaPct: null,
+        deltaFormatted: '—',
+      };
+    }
+
+    const avg = round1(vals.reduce((a, v) => a + v, 0) / vals.length);
+    const deltaPct = computeDeltaPct(avg, baselineAvg, metricDef);
+    return {
+      id: b.id,
+      label: b.label,
+      sample: vals.length,
+      avg,
+      deltaPct,
+      deltaFormatted: formatSignedDeltaPct(deltaPct),
+    };
+  });
+}
+
+/** Computes real projected value for the PROY. bar & bottom-left engine card. */
+export function computeMetricProjection(
+  player: PlayerRecord,
+  rival: PlayerRecord | null,
+  metricDef: MetricDefinition,
+  period: RankingStatsWindowKey,
+  surface: LiveSurfaceKey,
+  windowAvg: number | null,
+  baselineAvg: number | null,
+  lineValue: number
+): ProjectionSummary {
+  const base = windowAvg ?? baselineAvg ?? (player.identity.tour === 'ATP' ? metricDef.atpBenchmark : metricDef.wtaBenchmark);
+  const full = baselineAvg ?? base;
+
+  const recentWeight = period === 'U5' ? 0.55 : period === 'U10' ? 0.65 : period === 'U15' ? 0.72 : 0.78;
+  const blended = base * recentWeight + full * (1 - recentWeight);
+
+  let surfaceFactor = 1;
+  if (metricDef.key === 'acesPerMatch' || metricDef.key === 'acePct') {
+    surfaceFactor = surface === 'Grass' ? 1.09 : surface === 'Clay' ? 0.92 : 1.01;
+  } else if (metricDef.key === 'breaksPerMatch' || metricDef.key === 'breakPct') {
+    surfaceFactor = surface === 'Clay' ? 1.08 : surface === 'Grass' ? 0.91 : 1.0;
+  } else if (metricDef.key === 'doubleFaultsPerMatch') {
+    surfaceFactor = surface === 'Grass' ? 1.03 : surface === 'Clay' ? 0.97 : 1.0;
+  }
+
+  let rivalFactor = 1;
+  let rivalRankUsed: number | null = null;
+  if (rival) {
+    rivalRankUsed = rival.identity.latestRank;
+    const rankLogEdge = clamp(
+      Math.log2(Math.max(1, rival.identity.latestRank) / Math.max(1, player.identity.latestRank)),
+      -2.2,
+      2.2
+    );
+    if (metricDef.key === 'acesPerMatch' || metricDef.key === 'acePct') {
+      rivalFactor = 1 + rankLogEdge * 0.035;
+    } else if (metricDef.isHandicap) {
+      // Shift games margin rather than multiplying zero/negative
+      const proj = round1(blended + rankLogEdge * 1.1 + (surface === 'Grass' ? 0.2 : 0));
+      const dPct = computeDeltaPct(proj, full, metricDef);
+      return {
+        projectedValue: proj,
+        baselineAvg: round1(full),
+        windowAvg: round1(base),
+        deltaPct: dPct,
+        edgeVsLine: round1(proj - lineValue),
+        confidenceLabel: Math.abs(proj - lineValue) >= 1.5 ? 'Alta' : Math.abs(proj - lineValue) >= 0.7 ? 'Media' : 'Baja',
+        rationale: `Ajustado frente a ${rival.identity.officialName} (#${rival.identity.latestRank}) en ${surface === 'All' ? 'todas las superficies' : surface}.`,
+        rivalAdjusted: true,
+        rivalRankUsed,
+      };
+    } else if (metricDef.isBinary || metricDef.format === 'pct') {
+      const shift = rankLogEdge * 4.5;
+      const proj = round1(clamp(blended + shift, 5, 98));
+      const dPct = computeDeltaPct(proj, full, metricDef);
+      return {
+        projectedValue: proj,
+        baselineAvg: round1(full),
+        windowAvg: round1(base),
+        deltaPct: dPct,
+        edgeVsLine: round1(proj - lineValue),
+        confidenceLabel: Math.abs(proj - lineValue) >= 10 ? 'Alta' : Math.abs(proj - lineValue) >= 4 ? 'Media' : 'Baja',
+        rationale: `Proyección calibrada contra ${rival.identity.officialName} (#${rival.identity.latestRank}).`,
+        rivalAdjusted: true,
+        rivalRankUsed,
+      };
+    } else {
+      rivalFactor = 1 + rankLogEdge * 0.025;
+    }
+  }
+
+  let projectedValue = blended * surfaceFactor * rivalFactor;
+  if (metricDef.isBinary || metricDef.format === 'pct' || metricDef.format === 'pct1') {
+    projectedValue = clamp(projectedValue, 0, 100);
+  } else if (!metricDef.isHandicap && metricDef.format !== 'signed' && metricDef.format !== 'signedPct1') {
+    projectedValue = Math.max(0.1, projectedValue);
+  }
+
+  const finalProj =
+    metricDef.format === 'mult2' || metricDef.format === 'num2'
+      ? round2(projectedValue)
+      : metricDef.key === 'eloSurface'
+      ? Math.round(projectedValue)
+      : round1(projectedValue);
+
+  const deltaPct = computeDeltaPct(finalProj, full, metricDef);
+  const edgeVsLine = round1(finalProj - lineValue);
+  const absEdge = Math.abs(edgeVsLine);
+  const threshold = metricDef.isBinary || metricDef.format === 'pct' ? 10 : metricDef.key === 'eloSurface' ? 40 : 1.5;
+
+  return {
+    projectedValue: finalProj,
+    baselineAvg: round1(full),
+    windowAvg: round1(base),
+    deltaPct,
+    edgeVsLine,
+    confidenceLabel: absEdge >= threshold ? 'Alta' : absEdge >= threshold * 0.45 ? 'Media' : 'Baja',
+    rationale: rival
+      ? `Proyección ajustada vs ${rival.identity.shortName} (#${rival.identity.latestRank}) · ${surface === 'All' ? 'Global' : surface}.`
+      : 'Seleccioná un rival para proyectar este mercado con datos reales del cruce.',
+    rivalAdjusted: Boolean(rival),
+    rivalRankUsed,
+  };
+}
+
+/** Computes real Hero KPI telemetry cards (Win Rate, Partidos, Tiempo en cancha, Lesiones/Abandonos). */
+export function getHeroKpis(
+  player: PlayerRecord,
+  upcomingMatch?: { opponentName: string; tournament: string; time: string; round: string } | null
+): HeroKpiData {
+  const finished = player.matches.filter((m) => m.status === 'Finished');
+  const winsRecorded = finished.filter((m) => m.won).length;
+  const lossesRecorded = finished.length - winsRecorded;
+
+  // Aggregate season W/L from current-year careerYearlyStats when available, else recorded finished matches
+  const latestYearRow = [...(player.careerYearlyStats ?? [])].sort((a, b) => b.year - a.year)[0];
+  const latestWinRateFromCareer = latestYearRow?.surfaces.All?.metrics.winRatePct?.avg ?? null;
+  const latestMatchesFromCareer = latestYearRow?.surfaces.All?.matches ?? 0;
+
+  const sWins =
+    latestMatchesFromCareer > 0 && latestWinRateFromCareer !== null
+      ? Math.round((latestWinRateFromCareer / 100) * latestMatchesFromCareer)
+      : winsRecorded;
+  const sLosses =
+    latestMatchesFromCareer > 0 && latestWinRateFromCareer !== null
+      ? Math.max(0, latestMatchesFromCareer - sWins)
+      : lossesRecorded;
+  const totalSeasonMatches = sWins + sLosses;
+
+  // Compute career-scale matches count cleanly from yearly stats or season + recorded
+  const yearlyMatches = (player.careerYearlyStats ?? []).reduce(
+    (sum, yr) => sum + (yr.surfaces.All?.matches ?? 0),
+    0
+  );
+  const totalMatches = Math.max(yearlyMatches, totalSeasonMatches, finished.length);
+  const winRatePct =
+    totalSeasonMatches > 0
+      ? round1((sWins / totalSeasonMatches) * 100)
+      : finished.length > 0
+      ? round1((winsRecorded / finished.length) * 100)
+      : 0;
+
+  // Recent win rate sparkline (rolling 12-match windows over most recent 10 checkpoints)
+  const sparkMatches = finished.slice(0, 20).reverse();
+  const winSparkline: number[] = [];
+  let runWins = 0;
+  for (let i = 0; i < sparkMatches.length; i++) {
+    if (sparkMatches[i].won) runWins++;
+    if (i >= Math.max(0, sparkMatches.length - 10)) {
+      winSparkline.push(round1((runWins / (i + 1)) * 100));
+    }
+  }
+  const recent10 = finished.slice(0, 10);
+  const recent10Wr =
+    recent10.length > 0
+      ? (recent10.filter((m) => m.won).length / recent10.length) * 100
+      : winRatePct;
+  const winRateDeltaPct = round1(recent10Wr - winRatePct);
+
+  // Match activity sparkline from yearly stats (or duration buckets)
+  const yearlyChrono = [...(player.careerYearlyStats ?? [])].sort((a, b) => a.year - b.year);
+  const matchSparkline =
+    yearlyChrono.length >= 4
+      ? yearlyChrono.slice(-10).map((yr) => yr.surfaces.All?.matches ?? 0)
+      : finished
+          .slice(0, 10)
+          .reverse()
+          .map((m) => m.totalGames ?? 18);
+
+  // Court time relative to player's latest match date (always grounded in real durations)
+  const load = computePhysicalLoad(player.matches);
+  const refTs = finished[0]?.timestamp ?? Date.now();
+  const dayMs = 86_400_000;
+  let mins7d = 0;
+  let mins14d = 0;
+  let mins30d = 0;
+  let matches7d = 0;
+  let matches14d = 0;
+  let matches30d = 0;
+
+  for (const m of finished) {
+    const ageDays = Math.max(0, (refTs - m.timestamp) / dayMs);
+    const dur = m.durationMinutes ?? 105;
+    if (ageDays <= 7) {
+      mins7d += dur;
+      matches7d++;
+    }
+    if (ageDays <= 14) {
+      mins14d += dur;
+      matches14d++;
+    }
+    if (ageDays <= 30) {
+      mins30d += dur;
+      matches30d++;
+    }
+  }
+
+  // Build 12 mini vertical bars from the 12 most recent matches' duration in hours
+  const courtBars = finished
+    .slice(0, 12)
+    .reverse()
+    .map((m, idx) => ({
+      label: `P${idx + 1}`,
+      hours: round1((m.durationMinutes ?? 100) / 60),
+      matches: 1,
+    }));
+
+  // Real retirements/walkovers
+  const retirementsOwn = player.matches.filter(
+    (m) => (m.status === 'Retired' || m.status === 'Walkover') && !m.won
+  ).length;
+  const retirementsTotal = player.matches.filter(
+    (m) => m.status === 'Retired' || m.status === 'Walkover'
+  ).length;
+
+  const injuryStatus: HeroKpiData['injuryStatus'] =
+    retirementsOwn >= 3 || load.marathonAlert === 'Critico'
+      ? 'ALERTA'
+      : retirementsOwn >= 1 || load.marathonAlert === 'Elevado'
+      ? 'PRECAUCIÓN'
+      : 'ÓPTIMO';
+
+  const injurySummary =
+    retirementsOwn > 0
+      ? `${retirementsOwn} retiro${retirementsOwn === 1 ? '' : 's'} registrado${retirementsOwn === 1 ? '' : 's'}`
+      : load.marathonAlert === 'Critico'
+      ? 'Carga crítica reciente'
+      : load.marathonAlert === 'Elevado'
+      ? 'Carga elevada reciente'
+      : 'Sin retiros ni bajas';
+
+  const latest = finished[0];
+  const lastMatchLabel = latest
+    ? `vs ${latest.opponentName} · ${latest.score}`
+    : 'Sin partido reciente';
+
+  const nextMatchLabel = upcomingMatch
+    ? `vs ${upcomingMatch.opponentName} (${upcomingMatch.round} · ${upcomingMatch.time})`
+    : 'Sin partido programado';
+
+  // Top Index rating from latest Elo or ATP/WTA points
+  const latestElo = finished[0]?.eloAfter;
+  const topIndexRating = Math.round(
+    typeof latestElo === 'number' && Number.isFinite(latestElo)
+      ? latestElo
+      : Math.min(2200, 1400 + player.identity.points / 15)
+  );
+
+  return {
+    winRatePct,
+    wins: sWins,
+    losses: sLosses,
+    winRateDeltaPct,
+    winSparkline: winSparkline.length >= 2 ? winSparkline : [winRatePct, winRatePct],
+    totalMatches,
+    recordedMatches: finished.length,
+    matchSparkline: matchSparkline.length >= 2 ? matchSparkline : [10, 12],
+    courtHours7d: round1(mins7d / 60),
+    courtHours14d: round1(mins14d / 60),
+    courtHours30d: round1(mins30d / 60),
+    matches7d,
+    matches14d,
+    matches30d,
+    courtBars,
+    retirementsOwn,
+    retirementsTotal,
+    injuryStatus,
+    injurySummary,
+    lastMatchLabel,
+    nextMatchLabel,
+    topIndexRating,
+  };
+}
+
+export interface PlayersSubTabDefinition {
+  id: string;
+  label: string;
+  metricKeys: string[];
+}
+
+export const PLAYERS_DATA_BET_SUBTABS: PlayersSubTabDefinition[] = [
+  {
+    id: 'RESUMEN_BET',
+    label: 'Resumen Bet',
+    metricKeys: [
+      'acesPerMatch',
+      'doubleFaultsPerMatch',
+      'winRatePct',
+      'gameHandicapAvg',
+      'tiebreaksPerMatch',
+    ],
+  },
+  {
+    id: 'SAQUE_QUIEBRE',
+    label: 'Saque y Quiebre',
+    metricKeys: [
+      'breaksPerMatch',
+      'firstBreakPct',
+      'firstPointPct',
+      'winBagelSetPct',
+      'winFirstSetPct',
+    ],
+  },
+  {
+    id: 'JUEGOS_HANDICAP',
+    label: 'Juegos y Hándicap',
+    metricKeys: [
+      'totalGamesPerMatch',
+      'playerGamesPerMatch',
+      'firstSetGamesPerMatch',
+      'fatigue14dHours',
+      'lossRatePct',
+    ],
+  },
+  {
+    id: 'SETS_RESULTADOS',
+    label: 'Sets y Resultados',
+    metricKeys: [
+      'totalSetsPerMatch',
+      'winASetPct',
+      'winStraightSetsPct',
+      'winFromBehindPct',
+    ],
+  },
+];
+
+export const PLAYERS_DATA_ANALYTICS_SUBTABS: PlayersSubTabDefinition[] = [
+  {
+    id: 'SAQUE_POTENCIA',
+    label: 'Saque & Potencia',
+    metricKeys: [
+      'firstServeInPct',
+      'firstServeWonPct1',
+      'secondServeWonPct1',
+      'acePct',
+      'dfPct',
+      'aceToDfRatio',
+      'netServeIndexPct',
+    ],
+  },
+  {
+    id: 'DEVOLUCION_RESTO',
+    label: 'Devolución & Resto',
+    metricKeys: [
+      'rpwPct',
+      'rpwAdjPct',
+      'breakPct',
+      'bpConvertedPct1',
+      'bpGeneratedPerReturnGame',
+      'breakEfficiencyPct',
+      'secondServePenaltyPct',
+    ],
+  },
+  {
+    id: 'CLUTCH_PRESION',
+    label: 'Clutch & Presión',
+    metricKeys: [
+      'clutchIndexPct',
+      'bpSavedPct',
+      'bpPressureDeltaPct',
+      'holdPct',
+      'holdDeltaPct',
+      'spwPct',
+      'spwAdjPct',
+    ],
+  },
+  {
+    id: 'CARGA_CONTEXTO',
+    label: 'Carga & Contexto',
+    metricKeys: [
+      'eloSurface',
+      'dominanceRatio',
+      'tpwPct',
+      'serveDependencePct',
+      'aceAdjMultiplier',
+      'setFatiguePct',
+      'servePlusOnePct',
+    ],
+  },
+];
+
+export function getPlayersSubTabsForMode(mode: PlayerPropsMode): PlayersSubTabDefinition[] {
+  return mode === 'DATA_BET' ? PLAYERS_DATA_BET_SUBTABS : PLAYERS_DATA_ANALYTICS_SUBTABS;
+}
+
+/** Builds the left-column metric cards for the active Mode + Category SubTab. */
+export function getCategoryMetricItems(
+  player: PlayerRecord,
+  mode: PlayerPropsMode,
+  subTab: string,
+  period: RankingStatsWindowKey,
+  surface: LiveSurfaceKey
+): MetricSidebarItem[] {
+  const playersTab = getPlayersSubTabsForMode(mode).find((t) => t.id === subTab);
+  const modeDefs = getMetricsForMode(mode);
+  const defs = playersTab
+    ? playersTab.metricKeys
+        .map((key) => modeDefs.find((m) => m.key === key))
+        .filter((m): m is MetricDefinition => Boolean(m))
+    : modeDefs.filter((m) => m.subTab === subTab);
+
+  return defs.map((def) => {
+    const { windowAvg, baselineAvg } = getPlayerMetricSeries(player, def.key, period, surface, 15);
+    const deltaPct = computeDeltaPct(windowAvg, baselineAvg, def);
+    return {
+      def,
+      windowAvg,
+      baselineAvg,
+      deltaPct,
+      deltaFormatted: formatSignedDeltaPct(deltaPct),
+      isPositive: isDeltaSemanticallyPositive(deltaPct, def),
+      valueFormatted: formatRankingMetricValue(windowAvg, def.format, mode),
+    };
+  });
+}
+
+/** Computes player's real rank (#1, #2...) within their tour for the active metric/period/surface. */
+export function getPlayerRankPosition(
+  allPlayers: PlayerRecord[],
+  player: PlayerRecord,
+  metricKey: string,
+  period: RankingStatsWindowKey,
+  surface: LiveSurfaceKey
+): number {
+  const def = getMetricDef(metricKey);
+  const tourPeers = allPlayers.filter((p) => p.identity.tour === player.identity.tour);
+  const scored = tourPeers.map((p) => {
+    const { windowAvg } = getPlayerMetricSeries(p, metricKey, period, surface, 20);
+    return {
+      id: p.identity.playerId,
+      val: windowAvg ?? (def.sortDir === 'asc' ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY),
+    };
+  });
+  scored.sort((a, b) => (def.sortDir === 'asc' ? a.val - b.val : b.val - a.val));
+  const idx = scored.findIndex((s) => s.id === player.identity.playerId);
+  return idx >= 0 ? idx + 1 : 1;
+}
+
+/** Formats the active line value consistently with a leading + when appropriate. */
+export function formatLineValue(lineValue: number, metricDef: MetricDefinition): string {
+  if (metricDef.isBinary) return `${Math.round(lineValue)}%`;
+  if (metricDef.key === 'eloSurface') return `${Math.round(lineValue)}`;
+  if (metricDef.isHandicap) {
+    return `${lineValue >= 0 ? '+' : ''}${lineValue.toFixed(1)}`;
+  }
+  if (metricDef.format === 'pct' || metricDef.format === 'pct1' || metricDef.format === 'signedPct1') {
+    return `${lineValue >= 0 && metricDef.format === 'signedPct1' ? '+' : ''}${lineValue.toFixed(0)}%`;
+  }
+  if (metricDef.format === 'num2' || metricDef.format === 'mult2') {
+    return lineValue.toFixed(2);
+  }
+  return lineValue.toFixed(1);
+}

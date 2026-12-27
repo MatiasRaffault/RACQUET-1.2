@@ -2075,7 +2075,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                 }}
                 className="w-full h-[36px] px-3 rounded-lg font-bold text-[13px] text-white flex items-center justify-center gap-1.5 bg-gradient-to-r from-[#008BFF] to-[#00E5B0] hover:brightness-110 transition shadow-[0_0_14px_rgba(0,139,255,0.35)] whitespace-nowrap"
               >
-                <span>Abrir en PlayerProps</span>
+                <span>Abrir en Players</span>
                 <ArrowUpRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
               <button
@@ -2243,7 +2243,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                 }}
                 className="h-[40px] px-4 rounded-xl text-[14px] font-bold text-white bg-gradient-to-r from-[#008BFF] to-[#00E5B0] hover:brightness-110 transition flex items-center gap-1.5"
               >
-                <span>Abrir en PlayerProps</span>
+                <span>Abrir en Players</span>
                 <ArrowUpRight className="w-4 h-4" />
               </button>
             </div>

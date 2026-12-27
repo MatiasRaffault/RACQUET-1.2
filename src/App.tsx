@@ -22,9 +22,9 @@ import {
   CalendarView,
   HomeView,
   NewsView,
-  PlayerPropsView,
   TrendsView,
 } from './components/SecondaryViews';
+import { PlayersView } from './components/players/PlayersView';
 
 const DEFAULT_FILTERS: FilterState = {
   tour: 'ATP',
@@ -182,7 +182,7 @@ export default function App() {
           onCloseMobile={() => setMobileMenuOpen(false)}
         />
 
-        <main className={`flex-1 min-w-0 overflow-x-hidden ${activeRoute === 'topIndex' ? 'py-4 lg:py-5' : 'p-4 lg:p-6'}`}>
+        <main className={`flex-1 min-w-0 overflow-x-hidden ${activeRoute === 'topIndex' ? 'py-4 lg:py-5' : activeRoute === 'playerProps' ? 'px-4 py-2.5 lg:px-5 lg:py-3' : 'p-4 lg:p-6'}`}>
           {activeRoute === 'topIndex' && (
             <div className="max-w-[1380px] w-full mx-auto px-5 space-y-3.5">
               {/* Top Index Header + Dedicated Player Search */}
@@ -270,10 +270,11 @@ export default function App() {
           )}
 
           {activeRoute === 'playerProps' && (
-            <PlayerPropsView
+            <PlayersView
               tour={filters.tour}
               players={ALL_PLAYERS}
               initialPlayerId={propsSelectedPlayerId}
+              featuredMatches={FEATURED_MATCHES_TODAY}
             />
           )}
 

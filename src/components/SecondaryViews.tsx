@@ -95,7 +95,7 @@ export const HomeView: React.FC<{
             onClick={() => onGoProps()}
             className="h-9 px-4 rounded-lg bg-[#0E1729] hover:bg-[#16223A] border border-white/10 text-[#00F5B8] text-xs font-semibold transition-colors"
           >
-            PlayerProps
+            Players
           </button>
         </div>
       </div>
@@ -774,7 +774,7 @@ export const NewsView: React.FC<{
             </span>
           </div>
           <p className="text-sm text-[#94A3B8] mt-1">
-            Inteligencia de contexto, condiciones climáticas, fatiga física y retiros con impacto directo en PlayerProps.
+            Inteligencia de contexto, condiciones climáticas, fatiga física y retiros con impacto directo en Players.
           </p>
         </div>
 
