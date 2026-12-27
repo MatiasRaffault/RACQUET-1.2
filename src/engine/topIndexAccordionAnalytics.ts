@@ -3,6 +3,18 @@ import { extractMatchMetricValue, getCurrentCalendarYear } from './analyticsEngi
 
 export type AccordionChartMode = 'match' | 'monthly' | 'yearly';
 
+export interface AccordionMatchDetail {
+  matchId: string;
+  date: string;
+  opponentName: string;
+  score: string;
+  won: boolean;
+  tournamentName: string;
+  round?: string;
+  surface: string;
+  value: number;
+}
+
 export interface AccordionBarPoint {
   matchId: string;
   date: string;
@@ -11,10 +23,18 @@ export interface AccordionBarPoint {
   surface: string;
   value: number;
   isHit: boolean;
+  /** Single-match metadata for U5 / U10 / U15 / U20 */
+  score?: string;
+  won?: boolean;
+  tournamentName?: string;
+  round?: string;
   /** Optional range & count metadata for Temporada (monthly) and Histórico (yearly) views */
   min?: number;
   max?: number;
   matchesCount?: number;
+  wins?: number;
+  losses?: number;
+  matches?: AccordionMatchDetail[];
   year?: number;
   monthIndex?: number;
   hasData?: boolean;
@@ -188,6 +208,27 @@ export function computeTopIndexAccordionAnalytics(
 
       const bars: AccordionBarPoint[] = activeYears.map((y) => {
         const isHit = metricDef.sortDir === 'asc' ? y.avg <= threshold : y.avg >= threshold;
+        const yearMatches: AccordionMatchDetail[] = row.allMatches
+          .filter(
+            (m) =>
+              m.seasonYear === y.year &&
+              (surfaceKey === 'All' || m.baseSurface === surfaceKey)
+          )
+          .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+          .map((m) => ({
+            matchId: m.matchId,
+            date: m.date,
+            opponentName: m.opponentName,
+            score: m.score,
+            won: m.won,
+            tournamentName: m.tournamentName,
+            round: m.round,
+            surface: m.baseSurface,
+            value: roundStat(extractMatchMetricValue(m, metricDef.key) ?? 0, metricDef.format),
+          }));
+        const yearWins = yearMatches.length > 0 ? yearMatches.filter((m) => m.won).length : undefined;
+        const yearLosses =
+          yearMatches.length > 0 ? yearMatches.length - (yearWins ?? 0) : undefined;
         return {
           matchId: `year-${y.year}`,
           date: String(y.year),
@@ -199,6 +240,9 @@ export function computeTopIndexAccordionAnalytics(
           min: y.min,
           max: y.max,
           matchesCount: y.matchesCount,
+          wins: yearWins,
+          losses: yearLosses,
+          matches: yearMatches.length > 0 ? yearMatches : undefined,
           year: y.year,
           hasData: true,
           isHit,
@@ -258,12 +302,24 @@ export function computeTopIndexAccordionAnalytics(
     );
 
     const monthBuckets: number[][] = Array.from({ length: 12 }, () => []);
+    const monthMatchBuckets: AccordionMatchDetail[][] = Array.from({ length: 12 }, () => []);
     for (const m of seasonMatches) {
       const mIdx = Number(m.date.slice(5, 7)) - 1;
       if (mIdx >= 0 && mIdx < 12) {
         const val = extractMatchMetricValue(m, metricDef.key);
         if (val !== null && Number.isFinite(val)) {
           monthBuckets[mIdx].push(val);
+          monthMatchBuckets[mIdx].push({
+            matchId: m.matchId,
+            date: m.date,
+            opponentName: m.opponentName,
+            score: m.score,
+            won: m.won,
+            tournamentName: m.tournamentName,
+            round: m.round,
+            surface: m.baseSurface,
+            value: roundStat(val, metricDef.format),
+          });
         }
       }
     }
@@ -298,6 +354,11 @@ export function computeTopIndexAccordionAnalytics(
       const mMin = roundStat(Math.min(...vals), metricDef.format);
       const mMax = roundStat(Math.max(...vals), metricDef.format);
       const isHit = metricDef.sortDir === 'asc' ? mAvg <= threshold : mAvg >= threshold;
+      const monthMatches = [...monthMatchBuckets[idx]].sort((a, b) =>
+        a.date < b.date ? 1 : a.date > b.date ? -1 : 0
+      );
+      const wins = monthMatches.filter((m) => m.won).length;
+      const losses = monthMatches.length - wins;
 
       return {
         matchId: `month-${activeYear}-${idx + 1}`,
@@ -310,6 +371,9 @@ export function computeTopIndexAccordionAnalytics(
         min: mMin,
         max: mMax,
         matchesCount: vals.length,
+        wins,
+        losses,
+        matches: monthMatches,
         monthIndex: idx,
         hasData: true,
         isHit,
@@ -391,6 +455,10 @@ export function computeTopIndexAccordionAnalytics(
       opponentName: match.opponentName,
       fullLabel: `${match.date} vs ${match.opponentName}`,
       surface: match.baseSurface,
+      score: match.score,
+      won: match.won,
+      tournamentName: match.tournamentName,
+      round: match.round,
       value: Number(value.toFixed(1)),
       hasData: true,
       isHit,

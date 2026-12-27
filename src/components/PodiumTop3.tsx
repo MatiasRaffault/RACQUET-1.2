@@ -1,5 +1,5 @@
 import React from 'react';
-import { Trophy } from 'lucide-react';
+import { TrendingDown, Trophy } from 'lucide-react';
 import type { ComputedPlayerRow, FilterState, MetricDefinition } from '../types/rapid';
 import { formatRankingMetricValue } from '../engine/metricsCatalog';
 import { clamp } from '../engine/analyticsEngine';
@@ -49,6 +49,39 @@ const RANK_ACCENTS = [
   },
 ];
 
+const WORST_ACCENTS = [
+  {
+    gradStart: '#FF4D4D',
+    gradEnd: '#FF6800',
+    glowColor: 'rgba(255, 77, 77, 0.38)',
+    badgeBorder: 'border-[#FF4D4D]/60',
+    badgeBg: 'bg-[#0B1120]/90',
+    badgeText: 'text-[#FF6B6B]',
+    contextBorder: 'border-[#FF4D4D]/50',
+    contextText: 'text-[#FF6B6B]',
+  },
+  {
+    gradStart: '#FF6800',
+    gradEnd: '#F59E0B',
+    glowColor: 'rgba(255, 104, 0, 0.34)',
+    badgeBorder: 'border-[#FF6800]/55',
+    badgeBg: 'bg-[#0B1120]/90',
+    badgeText: 'text-[#FFA15C]',
+    contextBorder: 'border-[#FF6800]/45',
+    contextText: 'text-[#FFA15C]',
+  },
+  {
+    gradStart: '#F59E0B',
+    gradEnd: '#FBBF24',
+    glowColor: 'rgba(245, 158, 11, 0.28)',
+    badgeBorder: 'border-[#F59E0B]/55',
+    badgeBg: 'bg-[#0B1120]/90',
+    badgeText: 'text-[#FCD34D]',
+    contextBorder: 'border-[#F59E0B]/45',
+    contextText: 'text-[#FCD34D]',
+  },
+];
+
 function getPeriodShortLabel(period: FilterState['period']): string {
   switch (period) {
     case 'SEASON':
@@ -78,13 +111,18 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
     );
   }
 
+  const isWorst = filters.sortOrder === 'WORST';
   const periodLabel = getPeriodShortLabel(filters.period);
   const surfaceLabel = getSurfaceShortLabel(filters.surface);
 
   return (
-    <section aria-label="Podio Top 3" className="grid grid-cols-1 lg:grid-cols-3 gap-4 w-full">
+    <section
+      aria-label={isWorst ? 'Peores 3 del ranking' : 'Podio Top 3'}
+      className="grid grid-cols-1 lg:grid-cols-3 gap-4 w-full"
+    >
       {podium.map((row, idx) => {
-        const accent = RANK_ACCENTS[idx] ?? RANK_ACCENTS[0];
+        const accent = (isWorst ? WORST_ACCENTS : RANK_ACCENTS)[idx] ?? RANK_ACCENTS[0];
+        const rankLabel = isWorst ? `PEOR ${idx + 1}` : `TOP ${idx + 1}`;
         const value = row.activeMetricValue;
         const formattedValue = formatRankingMetricValue(value, metricDef.format, filters.mode);
         const delta = row.activeMetricDelta;
@@ -123,7 +161,7 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
             }}
             tabIndex={0}
             role="button"
-            aria-label={`Ver detalle de ${row.player.officialName}, puesto ${idx + 1} en ${metricDef.label}`}
+            aria-label={`Ver detalle de ${row.player.officialName}, ${isWorst ? `peor puesto ${idx + 1}` : `puesto ${idx + 1}`} en ${metricDef.label}`}
             className="group relative h-[215px] rounded-2xl overflow-hidden bg-[#0B1120] border border-white/10 hover:border-white/25 flex items-stretch cursor-pointer transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00F5B8]"
           >
             {/* EXACT v2.4 SVG 4-BAND DIAGONAL RIBBON (Dark Top-Left Corner + Dark Right 48%) */}
@@ -146,9 +184,13 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
             <span
               className={`absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-1 px-2 py-0.5 rounded-full border ${accent.badgeBorder} ${accent.badgeBg} text-[10px] font-semibold tracking-wider uppercase pointer-events-none ${accent.badgeText}`}
             >
-              <Trophy className="w-2.5 h-2.5 shrink-0" />
+              {isWorst ? (
+                <TrendingDown className="w-2.5 h-2.5 shrink-0" />
+              ) : (
+                <Trophy className="w-2.5 h-2.5 shrink-0" />
+              )}
               <span>
-                TOP {idx + 1} · #{idx + 1} {metricDef.shortLabel.toUpperCase()}
+                {rankLabel} · #{idx + 1} {metricDef.shortLabel.toUpperCase()}
               </span>
             </span>
 
@@ -227,7 +269,7 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
                 className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#111C31] border ${accent.contextBorder} text-[10.5px] font-bold whitespace-nowrap max-w-full tabular-nums shadow-sm`}
               >
                 <span className={accent.contextText}>
-                  #{idx + 1} {metricDef.shortLabel}
+                  {isWorst ? `Peor #${idx + 1}` : `#${idx + 1}`} {metricDef.shortLabel}
                 </span>
                 <span className="text-slate-500 font-normal">-</span>
                 <span className="text-[#F8FAFC]">{periodLabel}</span>

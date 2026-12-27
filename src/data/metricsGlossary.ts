@@ -590,7 +590,10 @@ export const DNA_TRAIT_GLOSSARY: Record<string, GlossaryEntry> = {
 /**
  * Conceptos clave de la vista Top Index (Set Decay, ADN del Jugador y fallback Delta).
  */
-export const UI_CONCEPT_GLOSSARY: Record<'delta' | 'setDecay' | 'adnJugador', GlossaryEntry> = {
+export const UI_CONCEPT_GLOSSARY: Record<
+  'delta' | 'setDecay' | 'adnJugador',
+  GlossaryEntry
+> = {
   delta: getDeltaGlossary('U5'),
   setDecay: {
     title: 'Set Decay (Por Set)',
@@ -606,7 +609,7 @@ export const UI_CONCEPT_GLOSSARY: Record<'delta' | 'setDecay' | 'adnJugador', Gl
     formulaOrRule:
       'Se basa en 5 índices normalizados (0–99): Potencia de Saque, Consistencia, 2º Saque, Fuerza al Resto y Presión/Clutch, junto con Hold %, Break % y % de 1º Saque sobre la muestra filtrada.',
     marketsOrInsight:
-      'Sirve para cruzar estilos (ej. sacador élite vs restador fuerte) antes de elegir Over/Under de aces, juegos o hándicap.',
+      'Sirve para cruzar estilos (ej. sacador élite vs restador fuerte) y contextualizar cada métrica según la muestra disponible.',
   },
 };
 

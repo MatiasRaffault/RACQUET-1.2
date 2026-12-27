@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
   ArrowLeftRight,
   ArrowUpRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Gauge,
   HeartPulse,
   Lightbulb,
@@ -26,6 +28,10 @@ import {
   type TelemetryMatchScope,
   type TimelineDaySlot,
 } from '../engine/physicalTelemetry';
+import {
+  analyzePlayerDNA,
+  type SummarySegmentTone,
+} from '../engine/playerDnaAnalysis';
 import { formatRankingMetricValue } from '../engine/metricsCatalog';
 import { InfoTooltip } from './InfoTooltip';
 import {
@@ -72,10 +78,18 @@ interface TraitCard {
   icon: React.FC<{ className?: string }>;
 }
 
-function getArchetypeShortLabel(styleTag: string): string {
-  const firstPart = styleTag.split('/')[0]?.trim() ?? styleTag;
-  if (firstPart.toLowerCase().includes('big server')) return 'Big Server';
-  return firstPart;
+function getSummarySegmentClass(tone: SummarySegmentTone, bold?: boolean): string {
+  const weight = bold ? 'font-bold' : 'font-medium';
+  switch (tone) {
+    case 'strength':
+      return `${weight} text-[#00F5B8]`;
+    case 'weakness':
+      return `${weight} text-[#FF8A00]`;
+    case 'context':
+      return `${weight} text-[#38BDF8]`;
+    default:
+      return `${weight} text-[#F1F5F9]`;
+  }
 }
 
 function getTraitStyle(value: number, isWeakness: boolean, strengthIdx: number) {
@@ -193,12 +207,92 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
 }) => {
   const [compareOpen, setCompareOpen] = useState(false);
   const [hoveredBar, setHoveredBar] = useState<AccordionBarPoint | null>(null);
+  const [selectedBarId, setSelectedBarId] = useState<string | null>(null);
+  const [selectedTimelineDate, setSelectedTimelineDate] = useState<string | null>(null);
   const [localTelemetryScope, setLocalTelemetryScope] = useState<TelemetryMatchScope>('ALL');
+  const [dnaAnalysisOpen, setDnaAnalysisOpen] = useState(false);
   const activeTelemetryScope = telemetryScope ?? localTelemetryScope;
   const handleTelemetryScopeChange = (nextScope: TelemetryMatchScope) => {
     setLocalTelemetryScope(nextScope);
+    setSelectedTimelineDate(null);
     onTelemetryScopeChange?.(nextScope);
   };
+  useEffect(() => {
+    setSelectedBarId(null);
+    setHoveredBar(null);
+  }, [row.player.playerId, metricDef.key, filters.period, filters.surface, filters.tournament]);
+  useEffect(() => {
+    setDnaAnalysisOpen(false);
+  }, [row.player.playerId]);
+
+  const chartContainerRef = useRef<HTMLDivElement>(null);
+  const timelineContainerRef = useRef<HTMLDivElement>(null);
+  const chartCloseTimerRef = useRef<number | null>(null);
+  const timelineCloseTimerRef = useRef<number | null>(null);
+  const barPointerTypeRef = useRef<'mouse' | 'touch' | 'pen'>('mouse');
+
+  const clearChartCloseTimer = () => {
+    if (chartCloseTimerRef.current !== null) {
+      window.clearTimeout(chartCloseTimerRef.current);
+      chartCloseTimerRef.current = null;
+    }
+  };
+  const clearTimelineCloseTimer = () => {
+    if (timelineCloseTimerRef.current !== null) {
+      window.clearTimeout(timelineCloseTimerRef.current);
+      timelineCloseTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (chartCloseTimerRef.current !== null) window.clearTimeout(chartCloseTimerRef.current);
+      if (timelineCloseTimerRef.current !== null) window.clearTimeout(timelineCloseTimerRef.current);
+    };
+  }, []);
+
+  // Capture-phase outside tap/click & Escape dismissal ("tacto inteligente")
+  useEffect(() => {
+    if (!selectedBarId && !selectedTimelineDate && !hoveredBar) return;
+
+    const handlePointerDownOutside = (e: PointerEvent) => {
+      barPointerTypeRef.current =
+        e.pointerType === 'touch' || e.pointerType === 'pen' ? e.pointerType : 'mouse';
+      const target = e.target as Node | null;
+      if (
+        (selectedBarId || hoveredBar) &&
+        !(target && chartContainerRef.current?.contains(target))
+      ) {
+        clearChartCloseTimer();
+        setSelectedBarId(null);
+        setHoveredBar(null);
+      }
+      if (
+        selectedTimelineDate &&
+        !(target && timelineContainerRef.current?.contains(target))
+      ) {
+        clearTimelineCloseTimer();
+        setSelectedTimelineDate(null);
+      }
+    };
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        clearChartCloseTimer();
+        clearTimelineCloseTimer();
+        setSelectedBarId(null);
+        setHoveredBar(null);
+        setSelectedTimelineDate(null);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDownOutside, true);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDownOutside, true);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [selectedBarId, selectedTimelineDate, hoveredBar]);
 
   const otherPlayers = useMemo(
     () => compareCandidates.filter((c) => c.player.playerId !== row.player.playerId),
@@ -222,6 +316,16 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
   const telemetry = useMemo(
     () => computePhysicalTelemetry(row, undefined, activeTelemetryScope),
     [row, activeTelemetryScope]
+  );
+  const dnaAnalysis = useMemo(
+    () =>
+      analyzePlayerDNA(
+        row,
+        compareCandidates.length > 0 ? compareCandidates : [row],
+        metricDef,
+        filters
+      ),
+    [row, compareCandidates, metricDef, filters]
   );
 
   const isScrollableChart = isRangeMode && analytics.bars.length > 12;
@@ -304,14 +408,13 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
 
   const holdPct = row.dna.holdRatePct;
   const breakPct = row.dna.breakRatePct;
-  const archetypeShort = getArchetypeShortLabel(row.dna.styleTag);
-
-  const takeawayCopy =
-    holdPct >= 80
-      ? `Difícil de quebrar (${holdPct.toFixed(1)}% Hold), ideal para Aces y Over de games.`
-      : breakPct >= 28
-      ? `Peligroso al resto (${breakPct.toFixed(1)}% Break), favorece quiebres y hándicap.`
-      : `Perfil equilibrado (${holdPct.toFixed(1)}% Hold · ${breakPct.toFixed(1)}% Break), ideal para props combinados.`;
+  const archetypeShort = dnaAnalysis.archetype.primary.shortLabel;
+  const archetypeTooltip =
+    dnaAnalysis.archetype.secondary.length > 0
+      ? `${dnaAnalysis.archetype.primary.label} · ${dnaAnalysis.archetype.secondary
+          .map((s) => s.label)
+          .join(' · ')}`
+      : dnaAnalysis.archetype.primary.label;
 
   const thresholdLinePct = Math.min(90, Math.max(10, valueToPct(analytics.threshold)));
 
@@ -489,7 +592,25 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
           </div>
 
           {/* Dynamic Bar Chart (match mode: h-[186px] | monthly/yearly range-whisker mode: h-[252px]) */}
-          <div className="mt-2 pt-1 relative">
+          <div
+            ref={chartContainerRef}
+            className="mt-2 pt-1 relative"
+            onPointerEnter={(e) => {
+              if (e.pointerType === 'mouse') {
+                barPointerTypeRef.current = 'mouse';
+                clearChartCloseTimer();
+              }
+            }}
+            onPointerLeave={(e) => {
+              if (e.pointerType === 'mouse') {
+                clearChartCloseTimer();
+                chartCloseTimerRef.current = window.setTimeout(() => {
+                  setHoveredBar(null);
+                  setSelectedBarId(null);
+                }, 120);
+              }
+            }}
+          >
             {/* Unclipped interactive hover tooltip for Temporada (monthly) & Histórico (yearly) */}
             {isRangeMode && hoveredBar && hoveredBar.hasData && (
               <div
@@ -643,21 +764,40 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                             metricDef
                           )} · Partidos jugados: ${bar.matchesCount ?? 0}`;
 
+                          const isSelected = selectedBarId === bar.matchId;
                           return (
                             <div
                               key={`${bar.matchId}-${idx}`}
+                              role="button"
+                              tabIndex={0}
+                              aria-pressed={isSelected}
+                              aria-label={`${bar.fullLabel}: ${getMetricValueLabel(bar.value, metricDef)}`}
                               className={`${colWidthCls} h-full relative group cursor-pointer focus:outline-none`}
                               title={tooltipText}
-                              tabIndex={0}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedBarId((prev) => (prev === bar.matchId ? null : bar.matchId));
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  setSelectedBarId((prev) => (prev === bar.matchId ? null : bar.matchId));
+                                }
+                              }}
                               onMouseEnter={() => setHoveredBar(bar)}
                               onFocus={() => setHoveredBar(bar)}
                               onBlur={() => setHoveredBar(null)}
                               onMouseLeave={() => setHoveredBar(null)}
                             >
-                              {/* Hover spotlight rail */}
+                              {/* Hover/selected spotlight rail */}
                               <div
                                 className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[92%] rounded-md transition-opacity duration-150 ${
-                                  isHovered ? 'bg-white/[0.06] opacity-100' : 'opacity-0'
+                                  isSelected
+                                    ? 'bg-[#00F5B8]/10 opacity-100 ring-1 ring-[#00F5B8]/40'
+                                    : isHovered
+                                    ? 'bg-white/[0.06] opacity-100'
+                                    : 'opacity-0'
                                 }`}
                               />
 
@@ -665,7 +805,13 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                               <div
                                 className={`absolute bottom-0 left-1/2 -translate-x-1/2 z-10 w-8 max-w-[82%] rounded-t-[5px] border-t-2 transition-all duration-200 ${
                                   bar.isHit ? 'border-[#E6FF99]' : 'border-[#FED7AA]'
-                                } ${isHovered ? 'brightness-120 ring-1 ring-white/40' : ''}`}
+                                } ${
+                                  isSelected
+                                    ? 'brightness-125 ring-2 ring-[#00F5B8]'
+                                    : isHovered
+                                    ? 'brightness-120 ring-1 ring-white/40'
+                                    : ''
+                                }`}
                                 style={{
                                   height: `${Math.max(4, avgPct)}%`,
                                   background: bar.isHit
@@ -753,14 +899,45 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                           8,
                           Math.min(100, valueToPct(Math.abs(bar.value)))
                         );
+                        const isMatchSelected = selectedBarId === bar.matchId;
+                        const isMatchHovered = hoveredBar?.matchId === bar.matchId;
                         return (
-                          <div
+                          <button
                             key={`${bar.matchId}-${idx}`}
-                            className={`${colWidthCls} h-full flex flex-col items-center justify-end relative group`}
-                            title={`${bar.date} vs ${bar.opponentName} (${bar.surface}): ${bar.value}`}
+                            type="button"
+                            aria-pressed={isMatchSelected}
+                            aria-label={`${formatReadableDateEs(bar.date, true)} vs ${bar.opponentName}${
+                              bar.score ? ` · ${bar.score}` : ''
+                            }: ${getMetricValueLabel(bar.value, metricDef)}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setSelectedBarId((prev) => (prev === bar.matchId ? null : bar.matchId));
+                            }}
+                            onMouseEnter={() => setHoveredBar(bar)}
+                            onMouseLeave={() => setHoveredBar(null)}
+                            onFocus={() => setHoveredBar(bar)}
+                            onBlur={() => setHoveredBar(null)}
+                            className={`${colWidthCls} h-full flex flex-col items-center justify-end relative group cursor-pointer focus:outline-none`}
+                            title={`${formatReadableDateEs(bar.date, true)} vs ${bar.opponentName}${
+                              bar.score ? ` (${bar.won ? 'V' : 'D'} ${bar.score})` : ''
+                            } · ${bar.surface}: ${getMetricValueLabel(bar.value, metricDef)} — Clic para fijar`}
                           >
+                            {(isMatchSelected || isMatchHovered) && (
+                              <span
+                                aria-hidden="true"
+                                className={`pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-[92%] rounded-md ${
+                                  isMatchSelected
+                                    ? 'bg-[#00F5B8]/10 ring-1 ring-[#00F5B8]/50'
+                                    : 'bg-white/[0.05]'
+                                }`}
+                              />
+                            )}
                             <span
-                              className={`relative z-30 font-bold font-mono tabular-nums text-white rounded leading-tight mb-0.5 whitespace-nowrap ${
+                              className={`relative z-30 font-bold font-mono tabular-nums rounded leading-tight mb-0.5 whitespace-nowrap ${
+                                isMatchSelected
+                                  ? 'text-[#00F5B8] bg-[#0B1120] ring-1 ring-[#00F5B8]/60'
+                                  : 'text-white'
+                              } ${
                                 !isRangeMode && analytics.bars.length >= 11
                                   ? 'text-[9.5px] tracking-tighter px-0 py-0 bg-transparent'
                                   : 'text-[11.5px] px-1 py-[1px] bg-[#0B1120]/90'
@@ -769,7 +946,11 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                               {getMetricValueLabel(bar.value, metricDef)}
                             </span>
                             <div
-                              className={`relative z-10 ${matchBarWidthClass} rounded-t-[5px] transition-all duration-200 group-hover:brightness-110`}
+                              className={`relative z-10 ${matchBarWidthClass} rounded-t-[5px] transition-all duration-200 ${
+                                isMatchSelected
+                                  ? 'brightness-125 ring-2 ring-white/80'
+                                  : 'group-hover:brightness-115'
+                              }`}
                               style={{
                                 height: `${barHeightPct}%`,
                                 background: bar.isHit
@@ -777,7 +958,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                                   : 'linear-gradient(180deg, #FF8A00 0%, #FF3B30 100%)',
                               }}
                             />
-                          </div>
+                          </button>
                         );
                       })}
 
@@ -842,10 +1023,17 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                           : 'min-w-[32px] w-[36px] shrink-0'
                         : 'w-full min-w-0';
                       const isHovered = hoveredBar?.matchId === bar.matchId;
+                      const isSelected = selectedBarId === bar.matchId;
                       return (
-                        <div
+                        <button
                           key={`lbl-${bar.matchId}-${idx}`}
-                          className={`${colWidthCls} text-center ${
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            if (bar.hasData === false) return;
+                            setSelectedBarId((prev) => (prev === bar.matchId ? null : bar.matchId));
+                          }}
+                          className={`${colWidthCls} text-center cursor-pointer transition-colors ${
                             isRangeMode
                               ? 'text-[12px] font-mono font-semibold tabular-nums tracking-tight truncate'
                               : isDenseMatchMode
@@ -853,23 +1041,25 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                               : 'text-[10.5px] font-medium truncate'
                           } ${
                             bar.hasData === false
-                              ? 'text-slate-500'
+                              ? 'text-slate-500 cursor-default'
+                              : isSelected
+                              ? 'text-[#00F5B8] font-bold'
                               : isHovered
                               ? 'text-[#00F5B8]'
-                              : 'text-[#E2E8F0]'
+                              : 'text-[#E2E8F0] hover:text-white'
                           }`}
                           title={
                             isRangeMode
                               ? `${bar.fullLabel}${
                                   bar.hasData ? ` · ${bar.matchesCount ?? 0} part.` : ' · Sin partidos'
                                 }`
-                              : `${bar.date} · ${bar.opponentName}`
+                              : `${formatReadableDateEs(bar.date, true)} · vs ${bar.opponentName}`
                           }
                         >
                           {isRangeMode
                             ? bar.opponentShort
                             : getCompactMatchLabel(bar.opponentShort, isDenseMatchMode)}
-                        </div>
+                        </button>
                       );
                     })}
                     <div
@@ -885,6 +1075,189 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                 </div>
               </div>
             </div>
+
+            {/* Interactive Match / Period Detail Drawer (click or tap any column) */}
+            {(() => {
+              const pinnedBar =
+                selectedBarId !== null
+                  ? analytics.bars.find((b) => b.matchId === selectedBarId && b.hasData !== false) ?? null
+                  : null;
+              const inspectedBar =
+                pinnedBar ??
+                (hoveredBar && hoveredBar.hasData !== false ? hoveredBar : null);
+
+              if (!inspectedBar) {
+                return (
+                  <div className="mt-2.5 flex items-center justify-center rounded-lg border border-dashed border-white/10 bg-[#0B1120]/40 px-3 py-1.5 text-[11.5px] text-[#94A3B8]">
+                    Toca cualquier columna del gráfico para ver fecha, rival, torneo y resultado.
+                  </div>
+                );
+              }
+
+              // Single match mode (U5 / U10 / U15 / U20)
+              if (!isRangeMode) {
+                return (
+                  <div
+                    role="region"
+                    aria-label="Detalle del partido seleccionado"
+                    className={`mt-2.5 rounded-lg border px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[12px] transition-colors ${
+                      pinnedBar
+                        ? 'border-[#00F5B8]/55 bg-[#060C18]/95 shadow-[0_4px_18px_rgba(0,245,184,0.12)]'
+                        : 'border-white/15 bg-[#0B1120]/90'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+                      {inspectedBar.won !== undefined && (
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-[10.5px] font-extrabold uppercase tracking-wider shrink-0 ${
+                            inspectedBar.won
+                              ? 'bg-[#00F5B8]/20 border border-[#00F5B8]/50 text-[#00F5B8]'
+                              : 'bg-[#FF4D4D]/20 border border-[#FF4D4D]/50 text-[#FF8A8A]'
+                          }`}
+                        >
+                          {inspectedBar.won ? 'Victoria' : 'Derrota'}
+                        </span>
+                      )}
+                      <span className="font-mono font-semibold text-[#CBD5E1] tabular-nums whitespace-nowrap">
+                        {formatReadableDateEs(inspectedBar.date, true)}
+                      </span>
+                      <span className="text-white font-bold truncate">
+                        vs {inspectedBar.opponentName}
+                      </span>
+                      {inspectedBar.score && (
+                        <span className="font-mono font-extrabold text-white bg-white/[0.08] border border-white/15 px-2 py-0.5 rounded tabular-nums whitespace-nowrap">
+                          {inspectedBar.score}
+                        </span>
+                      )}
+                      <span className="text-[#94A3B8] whitespace-nowrap">
+                        {[inspectedBar.tournamentName, inspectedBar.round, inspectedBar.surface]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span
+                        className={`font-mono font-extrabold text-[13px] tabular-nums whitespace-nowrap ${
+                          inspectedBar.isHit ? 'text-[#00F5B8]' : 'text-[#FF8A00]'
+                        }`}
+                      >
+                        {getMetricValueLabel(inspectedBar.value, metricDef)} {metricDef.shortLabel}
+                      </span>
+                      {pinnedBar && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedBarId(null);
+                          }}
+                          aria-label="Cerrar detalle del partido"
+                          className="p-0.5 rounded hover:bg-white/10 text-[#94A3B8] hover:text-white transition-colors cursor-pointer"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              }
+
+              // Range mode (Temporada / Histórico) pinned panel with real matches list
+              if (!pinnedBar) {
+                return (
+                  <div className="mt-2.5 flex items-center justify-center rounded-lg border border-dashed border-white/10 bg-[#0B1120]/40 px-3 py-1.5 text-[11.5px] text-[#94A3B8]">
+                    Toca un {analytics.barUnitLabel === 'meses' ? 'mes' : 'año'} para fijar el resumen y ver sus partidos con fecha y resultado.
+                  </div>
+                );
+              }
+
+              return (
+                <div
+                  role="region"
+                  aria-label={`Detalle de ${pinnedBar.fullLabel}`}
+                  className="mt-2.5 rounded-lg border border-[#00F5B8]/50 bg-[#060C18]/95 p-2.5 space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <span className="font-bold text-white">{pinnedBar.fullLabel}</span>
+                      <span className="font-mono text-[#CBD5E1] tabular-nums">
+                        Prom:{' '}
+                        <strong className={pinnedBar.isHit ? 'text-[#00F5B8]' : 'text-[#FF8A00]'}>
+                          {getMetricValueLabel(pinnedBar.value, metricDef)}
+                        </strong>
+                      </span>
+                      {pinnedBar.max !== undefined && pinnedBar.min !== undefined && (
+                        <span className="font-mono text-[#94A3B8] tabular-nums">
+                          Máx {getMetricValueLabel(pinnedBar.max, metricDef)} · Mín{' '}
+                          {getMetricValueLabel(pinnedBar.min, metricDef)}
+                        </span>
+                      )}
+                      {pinnedBar.wins !== undefined && pinnedBar.losses !== undefined && (
+                        <span className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10 font-mono text-[11px] font-semibold text-white tabular-nums">
+                          {pinnedBar.wins}V–{pinnedBar.losses}D
+                        </span>
+                      )}
+                      <span className="font-mono text-[#94A3B8] tabular-nums">
+                        {pinnedBar.matchesCount ?? 0} part.
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedBarId(null);
+                      }}
+                      aria-label="Cerrar detalle del período"
+                      className="p-0.5 rounded hover:bg-white/10 text-[#94A3B8] hover:text-white transition-colors cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {pinnedBar.matches && pinnedBar.matches.length > 0 ? (
+                    <div className="max-h-36 overflow-y-auto divide-y divide-white/[0.06] rounded-md border border-white/[0.08] bg-[#0B1120]/70">
+                      {pinnedBar.matches.map((m) => (
+                        <div
+                          key={m.matchId}
+                          className="px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px]"
+                        >
+                          <div className="flex flex-wrap items-center gap-2 min-w-0">
+                            <span
+                              className={`w-4 h-4 rounded text-[10px] font-extrabold inline-flex items-center justify-center shrink-0 ${
+                                m.won
+                                  ? 'bg-[#00F5B8]/20 text-[#00F5B8] border border-[#00F5B8]/40'
+                                  : 'bg-[#FF4D4D]/20 text-[#FF8A8A] border border-[#FF4D4D]/40'
+                              }`}
+                            >
+                              {m.won ? 'V' : 'D'}
+                            </span>
+                            <span className="font-mono text-[#94A3B8] tabular-nums whitespace-nowrap">
+                              {formatReadableDateEs(m.date, true)}
+                            </span>
+                            <span className="text-white font-semibold truncate">
+                              vs {m.opponentName}
+                            </span>
+                            <span className="font-mono font-bold text-[#E2E8F0] tabular-nums whitespace-nowrap">
+                              {m.score}
+                            </span>
+                            <span className="text-[#94A3B8] text-[10.5px] whitespace-nowrap">
+                              {m.tournamentName} · {m.surface}
+                            </span>
+                          </div>
+                          <span className="font-mono font-bold text-white tabular-nums whitespace-nowrap">
+                            {getMetricValueLabel(m.value, metricDef)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-[#94A3B8]">
+                      Resumen histórico agregado (boxscores individuales no disponibles para este año).
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           {/* Real Surface Breakdown Footer (Hard · Clay · Grass) */}
@@ -945,7 +1318,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
             </div>
             <span
               className="bg-[#008BFF] text-white text-[12.5px] font-bold px-3 py-0.5 rounded-full whitespace-nowrap shrink-0 shadow-[0_2px_10px_rgba(0,139,255,0.4)]"
-              title={row.dna.styleTag}
+              title={archetypeTooltip}
             >
               {archetypeShort}
             </span>
@@ -1064,12 +1437,115 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
               </div>
             </div>
 
-            {/* Bottom 1-line Betting Takeaway Box */}
-            <div className="bg-[#0F172A]/85 border border-white/15 rounded-lg px-3 py-2.5 flex items-center gap-2">
-              <Lightbulb className="w-4 h-4 text-[#38BDF8] shrink-0" aria-hidden="true" />
-              <p className="text-[13px] font-medium text-[#F1F5F9] leading-snug">
-                {takeawayCopy}
+            {/* Statistical Interpretation Card: Lectura del jugador */}
+            <div
+              className="bg-[#0F172A]/85 border border-white/15 rounded-lg px-3 py-2.5 space-y-2"
+              data-panel="lectura-jugador"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Lightbulb className="w-3.5 h-3.5 text-[#38BDF8] shrink-0" aria-hidden="true" />
+                  <span className="text-[11.5px] font-bold uppercase tracking-wide text-[#CBD5E1] truncate">
+                    Lectura del jugador
+                  </span>
+                </div>
+                <span className="text-[10.5px] font-semibold text-[#94A3B8] whitespace-nowrap shrink-0 tabular-nums">
+                  {dnaAnalysis.sampleQuality.label} · n={dnaAnalysis.sampleQuality.validMatches}
+                </span>
+              </div>
+
+              <p className="text-[12.5px] leading-relaxed text-[#F1F5F9]">
+                {dnaAnalysis.summarySegments.map((segment, idx) => (
+                  <span
+                    key={idx}
+                    className={getSummarySegmentClass(segment.tone, segment.bold)}
+                  >
+                    {segment.text}
+                  </span>
+                ))}
               </p>
+
+              <div className="flex items-center justify-between gap-2 pt-0.5">
+                <span className="text-[10.5px] text-[#94A3B8] truncate">
+                  {dnaAnalysis.archetype.primary.label}
+                  {dnaAnalysis.archetype.secondary.length > 0
+                    ? ` · ${dnaAnalysis.archetype.secondary.map((s) => s.shortLabel).join(' · ')}`
+                    : ''}
+                </span>
+                <button
+                  type="button"
+                  aria-expanded={dnaAnalysisOpen}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDnaAnalysisOpen((prev) => !prev);
+                  }}
+                  className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-[#38BDF8] hover:text-white transition whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>{dnaAnalysisOpen ? 'Ocultar análisis' : 'Ver análisis completo'}</span>
+                  {dnaAnalysisOpen ? (
+                    <ChevronUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+
+              {dnaAnalysisOpen && (
+                <div className="pt-2.5 mt-1 border-t border-white/10 space-y-2.5">
+                  {dnaAnalysis.detailed.sections.map((section) => {
+                    const accentClass =
+                      section.code === '02'
+                        ? 'text-[#00F5B8]'
+                        : section.code === '03'
+                        ? 'text-[#FF8A00]'
+                        : section.code === '04'
+                        ? 'text-[#38BDF8]'
+                        : 'text-[#CBD5E1]';
+                    return (
+                      <div key={section.code} className="space-y-1">
+                        <div className={`text-[10.5px] font-extrabold uppercase tracking-wider ${accentClass}`}>
+                          {section.code}. {section.title}
+                        </div>
+                        {section.paragraphs.map((p, idx) => (
+                          <p key={idx} className="text-[12px] text-[#E2E8F0] leading-relaxed">
+                            {p}
+                          </p>
+                        ))}
+                        {section.bullets.length > 0 && (
+                          <ul className="space-y-1 pl-3 list-disc marker:text-white/30">
+                            {section.bullets.map((b, idx) => (
+                              <li key={idx} className="text-[12px] text-[#E2E8F0] leading-relaxed">
+                                {b}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {/* Metadata Footer & Methodology Note */}
+                  <div className="pt-2 border-t border-white/10 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10.5px] text-[#94A3B8]">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 tabular-nums">
+                      <span>Muestra: {dnaAnalysis.detailed.footer.sampleLabel}</span>
+                      <span>·</span>
+                      <span>Superficie: {dnaAnalysis.detailed.footer.surfaceLabel}</span>
+                      <span>·</span>
+                      <span>Partidos válidos: {dnaAnalysis.detailed.footer.validMatchesCount}</span>
+                      <span>·</span>
+                      <span>Act.: {dnaAnalysis.detailed.footer.updatedDate}</span>
+                    </div>
+                    <div className="inline-flex items-center gap-1 shrink-0">
+                      <span>Calidad: {dnaAnalysis.detailed.footer.sampleQuality.label}</span>
+                      <InfoTooltip
+                        title={`Metodología (${dnaAnalysis.detailed.footer.tourLabel} · n=${dnaAnalysis.detailed.footer.peerPoolSize})`}
+                        description={dnaAnalysis.detailed.footer.methodologyNote}
+                        iconClassName="w-3 h-3"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1231,7 +1707,23 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
           </div>
 
           {/* B) CENTER COLUMN (52%): 7-DAY CHRONOLOGICAL TIMELINE + CUMULATIVE CURVE */}
-          <div className="bg-[#070D19] border border-white/10 rounded-lg p-3 flex flex-col justify-between min-w-0">
+          <div
+            ref={timelineContainerRef}
+            className="bg-[#070D19] border border-white/10 rounded-lg p-3 flex flex-col justify-between min-w-0"
+            onPointerEnter={(e) => {
+              if (e.pointerType === 'mouse') {
+                clearTimelineCloseTimer();
+              }
+            }}
+            onPointerLeave={(e) => {
+              if (e.pointerType === 'mouse') {
+                clearTimelineCloseTimer();
+                timelineCloseTimerRef.current = window.setTimeout(() => {
+                  setSelectedTimelineDate(null);
+                }, 120);
+              }
+            }}
+          >
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h4 className="text-[13.5px] font-bold text-white leading-tight">
@@ -1365,61 +1857,122 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
                   className="pointer-events-none absolute top-[7px] inset-x-[7%] h-[2px] bg-white/15"
                   aria-hidden="true"
                 />
-                {telemetry.timelineDays.map((slot) => (
-                  <div
-                    key={`slot-${slot.date}`}
-                    className="relative flex flex-col items-center text-center min-w-0 px-0.5"
-                    title={
-                      slot.isRest
-                        ? `${slot.date} · Descanso (24h sin partido)`
-                        : `${slot.date} · ${slot.hasExhibition ? '[Exhibición] ' : ''}${
-                            slot.tournamentName ?? ''
-                          } vs ${slot.opponentName}${
-                            slot.scoreSummary ? ` (${slot.scoreSummary})` : ''
-                          } · ${slot.durationLabel} · ${slot.secondaryLabel} · ${
-                            slot.setsPlayed
-                          } sets`
-                    }
-                  >
-                    <span
-                      className={`relative z-10 w-4 h-4 rounded-full mb-2 ${getDayDotClasses(slot)}`}
-                      aria-hidden="true"
-                    />
-                    {slot.isRest ? (
-                      <div className="min-w-0 w-full space-y-0.5">
-                        <div className="text-[12px] font-semibold text-[#00F5B8] truncate">
-                          Descanso
-                        </div>
-                        <div className="text-[11px] text-[#CBD5E1] leading-tight">
-                          24h sin partido
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="min-w-0 w-full space-y-0.5">
-                        {slot.hasExhibition && (
-                          <div className="flex justify-center mb-0.5">
-                            <span className="inline-flex items-center px-1.5 py-[1px] rounded text-[9.5px] font-extrabold tracking-wider uppercase bg-[#A855F7]/20 border border-[#A855F7]/55 text-[#E9D5FF] leading-none">
-                              EXH
-                            </span>
+                {telemetry.timelineDays.map((slot) => {
+                  const isSlotSelected = !slot.isRest && selectedTimelineDate === slot.date;
+                  return (
+                    <button
+                      key={`slot-${slot.date}`}
+                      type="button"
+                      disabled={slot.isRest}
+                      aria-pressed={slot.isRest ? undefined : isSlotSelected}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (slot.isRest) return;
+                        setSelectedTimelineDate((prev) =>
+                          prev === slot.date ? null : slot.date
+                        );
+                      }}
+                      className={`relative flex flex-col items-center text-center min-w-0 px-0.5 py-1 rounded-md transition-colors ${
+                        slot.isRest
+                          ? 'cursor-default'
+                          : isSlotSelected
+                          ? 'bg-[#00F5B8]/12 ring-1 ring-[#00F5B8]/55 cursor-pointer'
+                          : 'hover:bg-white/[0.05] cursor-pointer'
+                      }`}
+                      title={
+                        slot.isRest
+                          ? `${slot.date} · Descanso (24h sin partido)`
+                          : `${slot.date} · ${slot.hasExhibition ? '[Exhibición] ' : ''}${
+                              slot.tournamentName ?? ''
+                            } vs ${slot.opponentName}${
+                              slot.scoreSummary ? ` (${slot.scoreSummary})` : ''
+                            } · ${slot.durationLabel} · ${slot.secondaryLabel} · ${
+                              slot.setsPlayed
+                            } sets`
+                      }
+                    >
+                      <span
+                        className={`relative z-10 w-4 h-4 rounded-full mb-2 ${getDayDotClasses(slot)}`}
+                        aria-hidden="true"
+                      />
+                      {slot.isRest ? (
+                        <div className="min-w-0 w-full space-y-0.5">
+                          <div className="text-[12px] font-semibold text-[#00F5B8] truncate">
+                            Descanso
                           </div>
-                        )}
-                        <div className="text-[10.5px] font-bold text-white leading-tight whitespace-nowrap tracking-tight">
-                          vs {slot.opponentShort}
+                          <div className="text-[11px] text-[#CBD5E1] leading-tight">
+                            24h sin partido
+                          </div>
                         </div>
-                        <div className="text-[11px] font-semibold text-[#E2E8F0] tabular-nums leading-tight">
-                          {slot.durationLabel}
+                      ) : (
+                        <div className="min-w-0 w-full space-y-0.5">
+                          {slot.hasExhibition && (
+                            <div className="flex justify-center mb-0.5">
+                              <span className="inline-flex items-center px-1.5 py-[1px] rounded text-[9.5px] font-extrabold tracking-wider uppercase bg-[#A855F7]/20 border border-[#A855F7]/55 text-[#E9D5FF] leading-none">
+                                EXH
+                              </span>
+                            </div>
+                          )}
+                          <div className="text-[10.5px] font-bold text-white leading-tight whitespace-nowrap tracking-tight">
+                            vs {slot.opponentShort}
+                          </div>
+                          <div className="text-[11px] font-semibold text-[#E2E8F0] tabular-nums leading-tight">
+                            {slot.durationLabel}
+                          </div>
+                          <div className="text-[11px] text-[#CBD5E1] tabular-nums leading-tight truncate">
+                            {slot.secondaryLabel}
+                          </div>
+                          <div className="text-[11px] text-[#CBD5E1] tabular-nums leading-tight">
+                            {slot.setsPlayed} sets
+                          </div>
                         </div>
-                        <div className="text-[11px] text-[#CBD5E1] tabular-nums leading-tight truncate">
-                          {slot.secondaryLabel}
-                        </div>
-                        <div className="text-[11px] text-[#CBD5E1] tabular-nums leading-tight">
-                          {slot.setsPlayed} sets
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ))}
+                      )}
+                    </button>
+                  );
+                })}
               </div>
+
+              {/* Selected 7-day timeline match detail */}
+              {selectedTimelineDate && (() => {
+                const picked = telemetry.timelineDays.find(
+                  (d) => d.date === selectedTimelineDate && !d.isRest
+                );
+                if (!picked) return null;
+                return (
+                  <div className="mt-2 rounded-lg border border-[#00F5B8]/45 bg-[#060C18]/95 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                      {picked.hasExhibition && (
+                        <span className="px-1.5 py-[1px] rounded text-[9.5px] font-extrabold uppercase bg-[#A855F7]/20 border border-[#A855F7]/55 text-[#E9D5FF]">
+                          Exh
+                        </span>
+                      )}
+                      <span className="font-mono font-semibold text-[#00F5B8] tabular-nums">
+                        {formatReadableDateEs(picked.date, true)}
+                      </span>
+                      <span className="text-white font-bold">vs {picked.opponentName}</span>
+                      {picked.scoreSummary && (
+                        <span className="font-mono font-extrabold text-white bg-white/[0.08] border border-white/15 px-1.5 py-0.5 rounded tabular-nums">
+                          {picked.scoreSummary}
+                        </span>
+                      )}
+                      <span className="text-[#94A3B8]">
+                        {picked.tournamentName} · {picked.durationLabel} · {picked.setsPlayed} sets
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setSelectedTimelineDate(null);
+                      }}
+                      aria-label="Cerrar detalle del día"
+                      className="p-0.5 rounded hover:bg-white/10 text-[#94A3B8] hover:text-white cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Bottom Totals Bar */}
@@ -1539,6 +2092,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
             </div>
           </div>
         </div>
+
       </section>
 
       {/* Inline High-Legibility Comparison Dialog */}

@@ -29,6 +29,11 @@ import {
 } from './analyticsEngine';
 import { computeTopIndexAccordionAnalytics } from './topIndexAccordionAnalytics';
 import { computePhysicalTelemetry, computeSurfaceBreakdown } from './physicalTelemetry';
+import {
+  analyzePlayerDNA,
+  calculatePlayerPercentiles,
+  calculateSampleQuality,
+} from './playerDnaAnalysis';
 import { ALL_PLAYERS } from '../data/seedData';
 import type { FilterState } from '../types/rapid';
 
@@ -560,6 +565,136 @@ test('verified full-season 2026 totals match ATP/WTA benchmarks with Jan–Nov c
     assert.ok(m26.every((m) => m.date <= '2026-11-30'), `${name} no official Dec matches`);
     const uniqueDates = new Set(m26.map((m) => m.date));
     assert.equal(uniqueDates.size, m26.length, `${name} no duplicate dates`);
+  }
+});
+
+test('sortOrder WORST reverses ranking order for numeric and binary metrics while keeping qualified first', () => {
+  const baseFilters: FilterState = {
+    tour: 'ATP',
+    period: 'U5',
+    surface: 'All',
+    tier: 'TOP_100',
+    tournament: 'ALL',
+    metricKey: 'acesPerMatch',
+    mode: 'DATA_BET',
+    subTab: 'RESUMEN_BET',
+    search: '',
+  };
+
+  // Aces (desc by default)
+  const bestAces = sortAndFilterRankingPlayers(ALL_PLAYERS, { ...baseFilters, sortOrder: 'BEST' });
+  const worstAces = sortAndFilterRankingPlayers(ALL_PLAYERS, { ...baseFilters, sortOrder: 'WORST' });
+  assert.ok((bestAces[0].activeMetricValue ?? 0) > (worstAces[0].activeMetricValue ?? 0));
+  const bestAcesQual = bestAces.filter((r) => r.qualified && r.activeMetricValue !== null);
+  const worstAcesQual = worstAces.filter((r) => r.qualified && r.activeMetricValue !== null);
+  assert.equal(bestAcesQual[0].player.playerId, worstAcesQual[worstAcesQual.length - 1].player.playerId);
+
+  // Double faults (asc by default: fewest DF is BEST, most DF is WORST)
+  const bestDf = sortAndFilterRankingPlayers(ALL_PLAYERS, {
+    ...baseFilters,
+    metricKey: 'doubleFaultsPerMatch',
+    sortOrder: 'BEST',
+  });
+  const worstDf = sortAndFilterRankingPlayers(ALL_PLAYERS, {
+    ...baseFilters,
+    metricKey: 'doubleFaultsPerMatch',
+    sortOrder: 'WORST',
+  });
+  assert.ok((bestDf[0].activeMetricValue ?? 99) < (worstDf[0].activeMetricValue ?? 0));
+
+  // Binary metric: Ganará (winRatePct)
+  const bestWin = sortAndFilterRankingPlayers(ALL_PLAYERS, {
+    ...baseFilters,
+    metricKey: 'winRatePct',
+    sortOrder: 'BEST',
+  });
+  const worstWin = sortAndFilterRankingPlayers(ALL_PLAYERS, {
+    ...baseFilters,
+    metricKey: 'winRatePct',
+    sortOrder: 'WORST',
+  });
+  assert.ok((bestWin[0].activeMetricValue ?? 0) > (worstWin[0].activeMetricValue ?? 100));
+});
+
+test('calculateSampleQuality maps exact sample quality bands', () => {
+  assert.equal(calculateSampleQuality(0, 0, 0).level, 'empty');
+  assert.equal(calculateSampleQuality(3, 180, 24).label, 'Muy limitada');
+  assert.equal(calculateSampleQuality(5, 320, 48).label, 'Limitada');
+  assert.equal(calculateSampleQuality(14, 900, 130).label, 'Moderada');
+  assert.equal(calculateSampleQuality(28, 1800, 260).label, 'Amplia');
+  assert.equal(calculateSampleQuality(42, 2700, 390).label, 'Muy amplia');
+});
+
+test('analyzePlayerDNA computes real percentiles (with inverted DF), reactive summaries, and 5-section report across ATP & WTA', () => {
+  const getMetric = (k: string) => ALL_METRICS.find((m) => m.key === k)!;
+
+  for (const tour of ['ATP', 'WTA'] as const) {
+    const filters: FilterState = {
+      tour,
+      period: 'SEASON',
+      surface: 'All',
+      tier: 'TOP_100',
+      tournament: 'ALL',
+      metricKey: 'acesPerMatch',
+      mode: 'DATA_BET',
+      subTab: 'RESUMEN_BET',
+      search: '',
+    };
+    const rows = sortAndFilterRankingPlayers(ALL_PLAYERS, filters);
+    assert.ok(rows.length >= 4);
+
+    // Inverted DF percentile: player with lowest DF/match should rank >= player with highest DF/match
+    const dfSorted = [...rows].sort(
+      (a, b) => (a.metrics.doubleFaultsPerMatch ?? 99) - (b.metrics.doubleFaultsPerMatch ?? 99)
+    );
+    const cleanestDf = calculatePlayerPercentiles(dfSorted[0], rows).entries.doubleFaultsPerMatch;
+    const riskiestDf = calculatePlayerPercentiles(dfSorted[dfSorted.length - 1], rows).entries.doubleFaultsPerMatch;
+    assert.equal(cleanestDf.inverted, true);
+    assert.ok((cleanestDf.percentile ?? 0) >= (riskiestDf.percentile ?? 100));
+
+    const sampleRow = rows[0];
+    const acesAnalysis = analyzePlayerDNA(sampleRow, rows, getMetric('acesPerMatch'), filters);
+    const dfAnalysis = analyzePlayerDNA(sampleRow, rows, getMetric('doubleFaultsPerMatch'), {
+      ...filters,
+      metricKey: 'doubleFaultsPerMatch',
+    });
+    const breakAnalysis = analyzePlayerDNA(sampleRow, rows, getMetric('breaksPerMatch'), {
+      ...filters,
+      metricKey: 'breaksPerMatch',
+    });
+    const tbAnalysis = analyzePlayerDNA(sampleRow, rows, getMetric('tiebreaksPerMatch'), {
+      ...filters,
+      metricKey: 'tiebreaksPerMatch',
+    });
+
+    // Metric-reactive summaries must adapt to the active metric
+    assert.notEqual(acesAnalysis.summaryText, dfAnalysis.summaryText);
+    assert.notEqual(breakAnalysis.summaryText, tbAnalysis.summaryText);
+
+    // 5 numbered sections + no unsupported rally archetypes
+    assert.equal(acesAnalysis.detailed.sections.length, 5);
+    assert.deepEqual(
+      acesAnalysis.detailed.sections.map((s) => s.code),
+      ['01', '02', '03', '04', '05']
+    );
+    assert.equal(acesAnalysis.archetype.rallyArchetypesAvailable, false);
+
+    // Integrity guards: no banned phrases anywhere in generated text
+    const combined = [
+      acesAnalysis.summaryText,
+      dfAnalysis.summaryText,
+      breakAnalysis.summaryText,
+      tbAnalysis.summaryText,
+      ...acesAnalysis.detailed.sections.flatMap((s) => [...s.paragraphs, ...s.bullets]),
+      acesAnalysis.detailed.footer.methodologyNote,
+    ]
+      .join(' ')
+      .toLowerCase();
+    assert.equal(combined.includes('adreno'), false);
+    assert.equal(combined.includes('apuesta segura'), false);
+    assert.equal(combined.includes('ideal para props combinados'), false);
+    assert.equal(combined.includes('counterpuncher'), false);
+    assert.equal(combined.includes('aggressive baseliner'), false);
   }
 });
 

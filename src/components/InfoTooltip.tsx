@@ -9,6 +9,7 @@ export interface InfoTooltipProps {
   marketsOrInsight?: string;
   className?: string;
   iconClassName?: string;
+  buttonClassName?: string;
   ariaLabel?: string;
 }
 
@@ -28,10 +29,10 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
   marketsOrInsight,
   className = '',
   iconClassName = 'w-3.5 h-3.5',
+  buttonClassName,
   ariaLabel,
 }) => {
   const [open, setOpen] = useState(false);
-  const [pinned, setPinned] = useState(false);
   const [coords, setCoords] = useState<{ top: number; left: number; ready: boolean }>({
     top: 0,
     left: 0,
@@ -41,6 +42,7 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<number | null>(null);
+  const pointerTypeRef = useRef<'mouse' | 'touch' | 'pen'>('mouse');
 
   const clearCloseTimer = useCallback(() => {
     if (closeTimerRef.current !== null) {
@@ -49,11 +51,16 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
     }
   }, []);
 
+  const closeImmediately = useCallback(() => {
+    clearCloseTimer();
+    setOpen(false);
+  }, [clearCloseTimer]);
+
   const scheduleClose = useCallback(() => {
     clearCloseTimer();
     closeTimerRef.current = window.setTimeout(() => {
       setOpen(false);
-    }, 110);
+    }, 95);
   }, [clearCloseTimer]);
 
   const updatePosition = useCallback(() => {
@@ -94,43 +101,53 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
   useEffect(() => {
     if (!open) return;
 
-    const handlePointerDownOutside = (e: MouseEvent | TouchEvent) => {
-      const target = e.target as Node;
+    // Capture phase so tapping/clicking ANY other element in the dashboard closes the tooltip
+    // even if that element calls stopPropagation().
+    const handlePointerDownOutside = (e: PointerEvent) => {
+      const target = e.target as Node | null;
       if (
-        triggerRef.current?.contains(target) ||
-        popoverRef.current?.contains(target)
+        target &&
+        (triggerRef.current?.contains(target) || popoverRef.current?.contains(target))
       ) {
         return;
       }
-      setPinned(false);
-      setOpen(false);
+      closeImmediately();
     };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setPinned(false);
-        setOpen(false);
+        closeImmediately();
       }
     };
 
-    const handleReposition = () => {
+    const handleScroll = (e: Event) => {
+      const target = e.target as Node | null;
+      if (target && popoverRef.current?.contains(target)) {
+        return;
+      }
+      if (pointerTypeRef.current === 'mouse') {
+        closeImmediately();
+      } else {
+        updatePosition();
+      }
+    };
+
+    const handleResize = () => {
       updatePosition();
     };
 
-    document.addEventListener('mousedown', handlePointerDownOutside);
-    document.addEventListener('touchstart', handlePointerDownOutside);
+    document.addEventListener('pointerdown', handlePointerDownOutside, true);
     document.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('resize', handleReposition);
-    window.addEventListener('scroll', handleReposition, true);
+    window.addEventListener('resize', handleResize);
+    window.addEventListener('scroll', handleScroll, true);
 
     return () => {
-      document.removeEventListener('mousedown', handlePointerDownOutside);
-      document.removeEventListener('touchstart', handlePointerDownOutside);
+      document.removeEventListener('pointerdown', handlePointerDownOutside, true);
       document.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('resize', handleReposition);
-      window.removeEventListener('scroll', handleReposition, true);
+      window.removeEventListener('resize', handleResize);
+      window.removeEventListener('scroll', handleScroll, true);
     };
-  }, [open, updatePosition]);
+  }, [open, updatePosition, closeImmediately]);
 
   useEffect(() => () => clearCloseTimer(), [clearCloseTimer]);
 
@@ -138,16 +155,21 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
     e.stopPropagation();
   };
 
+  const handlePointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    pointerTypeRef.current =
+      e.pointerType === 'touch' || e.pointerType === 'pen' ? e.pointerType : 'mouse';
+    e.stopPropagation();
+  };
+
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
     e.preventDefault();
     clearCloseTimer();
-    if (pinned) {
-      setPinned(false);
-      setOpen(false);
+    if (pointerTypeRef.current === 'touch' || pointerTypeRef.current === 'pen') {
+      setOpen((prev) => !prev);
     } else {
-      setPinned(true);
-      setOpen(true);
+      // On desktop mouse, clicking opens/keeps visible until mouse leaves or user clicks elsewhere
+      setOpen((prev) => !prev);
     }
   };
 
@@ -156,15 +178,10 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
       e.stopPropagation();
       e.preventDefault();
       clearCloseTimer();
-      setPinned((p) => {
-        const next = !p;
-        setOpen(next);
-        return next;
-      });
+      setOpen((prev) => !prev);
     } else if (e.key === 'Escape' && open) {
       e.stopPropagation();
-      setPinned(false);
-      setOpen(false);
+      closeImmediately();
     }
   };
 
@@ -180,26 +197,38 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
         type="button"
         aria-label={ariaLabel ?? `Información sobre ${title}`}
         aria-expanded={open}
-        onMouseEnter={() => {
-          clearCloseTimer();
-          setOpen(true);
+        onPointerEnter={(e) => {
+          pointerTypeRef.current =
+            e.pointerType === 'touch' || e.pointerType === 'pen' ? e.pointerType : 'mouse';
+          if (pointerTypeRef.current === 'mouse') {
+            clearCloseTimer();
+            setOpen(true);
+          }
         }}
-        onMouseLeave={() => {
-          if (!pinned) scheduleClose();
+        onPointerLeave={(e) => {
+          if (e.pointerType === 'mouse') {
+            scheduleClose();
+          }
         }}
         onFocus={() => {
-          clearCloseTimer();
-          setOpen(true);
+          if (pointerTypeRef.current === 'mouse') {
+            clearCloseTimer();
+            setOpen(true);
+          }
         }}
         onBlur={() => {
-          if (!pinned) scheduleClose();
+          scheduleClose();
         }}
         onClick={handleClick}
         onMouseDown={stop}
-        onPointerDown={stop}
+        onPointerDown={handlePointerDown}
         onKeyDown={handleKeyDown}
         className={`inline-flex items-center justify-center rounded-full p-[1px] transition-colors cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00F5B8] ${
-          open ? 'text-[#00F5B8]' : 'text-slate-400 hover:text-[#00F5B8]'
+          buttonClassName
+            ? buttonClassName
+            : open
+            ? 'text-[#00F5B8]'
+            : 'text-slate-400 hover:text-[#00F5B8]'
         }`}
       >
         <Info className={iconClassName} aria-hidden="true" />
@@ -213,9 +242,16 @@ export const InfoTooltip: React.FC<InfoTooltipProps> = ({
             role="tooltip"
             onClick={stop}
             onMouseDown={stop}
-            onMouseEnter={clearCloseTimer}
-            onMouseLeave={() => {
-              if (!pinned) scheduleClose();
+            onPointerDown={stop}
+            onPointerEnter={(e) => {
+              if (e.pointerType === 'mouse') {
+                clearCloseTimer();
+              }
+            }}
+            onPointerLeave={(e) => {
+              if (e.pointerType === 'mouse') {
+                scheduleClose();
+              }
             }}
             style={{
               position: 'fixed',

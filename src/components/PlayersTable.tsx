@@ -82,17 +82,19 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
   }, [filters.mode, filters.subTab]);
 
   useEffect(() => {
-    const onOutside = (e: MouseEvent) => {
+    const onOutside = (e: PointerEvent) => {
+      const target = e.target as Node | null;
       if (
         dropdownRef.current &&
-        !dropdownRef.current.contains(e.target as Node) &&
-        !(toggleBtnRef.current && toggleBtnRef.current.contains(e.target as Node))
+        target &&
+        !dropdownRef.current.contains(target) &&
+        !(toggleBtnRef.current && toggleBtnRef.current.contains(target))
       ) {
         setColumnsOpen(false);
       }
     };
-    document.addEventListener('mousedown', onOutside);
-    return () => document.removeEventListener('mousedown', onOutside);
+    document.addEventListener('pointerdown', onOutside, true);
+    return () => document.removeEventListener('pointerdown', onOutside, true);
   }, []);
 
   const displayedMetricDefs: MetricDefinition[] = (
@@ -129,17 +131,25 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
     const defaultSub: DataBetSubTab | DataAnalyticsSubTab =
       mode === 'DATA_BET' ? 'RESUMEN_BET' : 'CORE';
     const nextMetric = mode === 'DATA_BET' ? 'acesPerMatch' : 'eloSurface';
-    onFilterChange({ mode, subTab: defaultSub, metricKey: nextMetric });
+    onFilterChange({ mode, subTab: defaultSub, metricKey: nextMetric, sortOrder: 'BEST' });
   };
 
   const handleSubTabSwitch = (subTab: DataBetSubTab | DataAnalyticsSubTab) => {
     const defaults = getDefaultVisibleColumnsForSubTab(filters.mode, subTab);
+    const shouldSwitchMetric = defaults.length > 0 && !defaults.includes(filters.metricKey);
     onFilterChange({
       subTab,
-      ...(defaults.length > 0 && !defaults.includes(filters.metricKey)
-        ? { metricKey: defaults[0] }
-        : {}),
+      ...(shouldSwitchMetric ? { metricKey: defaults[0], sortOrder: 'BEST' } : {}),
     });
+  };
+
+  const isWorst = filters.sortOrder === 'WORST';
+  const handleMetricHeaderClick = (colKey: string) => {
+    if (colKey === filters.metricKey) {
+      onFilterChange({ sortOrder: isWorst ? 'BEST' : 'WORST' });
+    } else {
+      onFilterChange({ metricKey: colKey, sortOrder: 'BEST' });
+    }
   };
 
   return (
@@ -151,19 +161,21 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
       <div className="relative border-b border-white/[0.08] bg-[#080D1A]/75">
         <div className="px-3 py-2.5 flex flex-nowrap overflow-x-auto scrollbar-none items-center justify-between gap-2 text-[13px]">
           <div className="flex flex-nowrap items-center gap-2.5 shrink-0">
-            {/* Primary mode tabs */}
-            <div role="tablist" aria-label="Modo de métricas" className="flex flex-nowrap items-center gap-3 shrink-0">
-              <div className="inline-flex items-center gap-1 shrink-0">
+            {/* Primary mode tabs — PlayerProps mint bar color */}
+            <div role="tablist" aria-label="Modo de métricas" className="flex flex-nowrap items-center gap-2 shrink-0">
+              <div
+                className={`inline-flex items-center gap-1 rounded-xl px-2.5 h-8 transition-all duration-200 shrink-0 ${
+                  filters.mode === 'DATA_BET'
+                    ? 'bg-[#00F5B8] text-[#060912] shadow-[0_0_16px_rgba(203,255,0,0.32),0_0_24px_rgba(0,139,255,0.26)]'
+                    : 'bg-[#00F5B8]/12 text-[#00F5B8] border border-[#00F5B8]/30 hover:bg-[#00F5B8]/20'
+                }`}
+              >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={filters.mode === 'DATA_BET'}
                   onClick={() => handleModeSwitch('DATA_BET')}
-                  className={`pb-0.5 text-[13px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                    filters.mode === 'DATA_BET'
-                      ? 'border-[#008BFF] text-white'
-                      : 'border-transparent text-[#94A3B8] hover:text-white'
-                  }`}
+                  className="text-[12.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Data Bet (19)
                 </button>
@@ -173,19 +185,26 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                   formulaOrRule={TAB_GLOSSARY.DATA_BET.formulaOrRule}
                   marketsOrInsight={TAB_GLOSSARY.DATA_BET.marketsOrInsight}
                   iconClassName="w-3.5 h-3.5"
+                  buttonClassName={
+                    filters.mode === 'DATA_BET'
+                      ? 'text-[#060912]/70 hover:text-[#060912]'
+                      : 'text-[#00F5B8]/70 hover:text-[#00F5B8]'
+                  }
                 />
               </div>
-              <div className="inline-flex items-center gap-1 shrink-0">
+              <div
+                className={`inline-flex items-center gap-1 rounded-xl px-2.5 h-8 transition-all duration-200 shrink-0 ${
+                  filters.mode === 'DATA_ANALYTICS'
+                    ? 'bg-[#00F5B8] text-[#060912] shadow-[0_0_16px_rgba(203,255,0,0.32),0_0_24px_rgba(0,139,255,0.26)]'
+                    : 'bg-[#00F5B8]/12 text-[#00F5B8] border border-[#00F5B8]/30 hover:bg-[#00F5B8]/20'
+                }`}
+              >
                 <button
                   type="button"
                   role="tab"
                   aria-selected={filters.mode === 'DATA_ANALYTICS'}
                   onClick={() => handleModeSwitch('DATA_ANALYTICS')}
-                  className={`pb-0.5 text-[13px] font-semibold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
-                    filters.mode === 'DATA_ANALYTICS'
-                      ? 'border-[#00F5B8] text-white'
-                      : 'border-transparent text-[#94A3B8] hover:text-white'
-                  }`}
+                  className="text-[12.5px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Data Analytics (28)
                 </button>
@@ -195,31 +214,36 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                   formulaOrRule={TAB_GLOSSARY.DATA_ANALYTICS.formulaOrRule}
                   marketsOrInsight={TAB_GLOSSARY.DATA_ANALYTICS.marketsOrInsight}
                   iconClassName="w-3.5 h-3.5"
+                  buttonClassName={
+                    filters.mode === 'DATA_ANALYTICS'
+                      ? 'text-[#060912]/70 hover:text-[#060912]'
+                      : 'text-[#00F5B8]/70 hover:text-[#00F5B8]'
+                  }
                 />
               </div>
             </div>
 
             <span className="h-4 w-px bg-white/10 shrink-0" aria-hidden="true" />
 
-            {/* Sub-tabs */}
-            <div className="flex flex-nowrap items-center gap-1 shrink-0">
+            {/* Sub-tabs — Top Index blue bar gradient */}
+            <div className="flex flex-nowrap items-center gap-1.5 shrink-0">
               {activeSubTabs.map((sub) => {
                 const active = filters.subTab === sub.id;
                 const subGlossary = SUBTAB_GLOSSARY[sub.id];
                 return (
                   <div
                     key={sub.id}
-                    className={`inline-flex items-center gap-0.5 rounded-md pr-1 transition-colors shrink-0 ${
+                    className={`inline-flex items-center gap-0.5 rounded-lg pr-1.5 h-7 transition-all duration-200 shrink-0 ${
                       active
-                        ? 'bg-white/10 border border-white/15'
-                        : 'border border-transparent hover:bg-white/5'
+                        ? 'bg-gradient-to-r from-[#008BFF] to-[#00B8FF] text-white shadow-[0_0_16px_rgba(0,139,255,0.45)]'
+                        : 'bg-[#008BFF]/12 text-[#7DD3FC] border border-[#008BFF]/30 hover:bg-[#008BFF]/22 hover:text-white'
                     }`}
                   >
                     <button
                       type="button"
                       onClick={() => handleSubTabSwitch(sub.id)}
-                      className={`pl-2 pr-1 py-1 text-[12.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
-                        active ? 'text-white' : 'text-[#94A3B8] hover:text-white'
+                      className={`pl-2 pr-0.5 text-[12px] transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        active ? 'font-semibold text-white' : 'font-medium'
                       }`}
                     >
                       {sub.label}
@@ -230,6 +254,11 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                       formulaOrRule={subGlossary.formulaOrRule}
                       marketsOrInsight={subGlossary.marketsOrInsight}
                       iconClassName="w-3 h-3"
+                      buttonClassName={
+                        active
+                          ? 'text-white/80 hover:text-white'
+                          : 'text-[#7DD3FC]/75 hover:text-white'
+                      }
                     />
                   </div>
                 );
@@ -360,22 +389,38 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
               </th>
               {sortedMetricDefs.map((col) => {
                 const isActive = col.key === filters.metricKey;
+                const effectiveDir =
+                  isActive && isWorst
+                    ? col.sortDir === 'asc'
+                      ? 'desc'
+                      : 'asc'
+                    : col.sortDir;
                 const glossary = getMetricGlossary(col.key, col);
                 return (
                   <th key={col.key} className="py-2 px-1.5 text-right w-[86px] whitespace-nowrap">
                     <div className="inline-flex items-center justify-end gap-1 max-w-full">
                       <button
                         type="button"
-                        onClick={() => onFilterChange({ metricKey: col.key })}
-                        className={`inline-flex items-center justify-end gap-0.5 transition-colors ${
-                          isActive ? 'text-[#00F5B8] font-bold' : 'text-[#94A3B8] hover:text-white'
+                        onClick={() => handleMetricHeaderClick(col.key)}
+                        className={`inline-flex items-center justify-end gap-0.5 transition-colors cursor-pointer ${
+                          isActive
+                            ? isWorst
+                              ? 'text-[#FF6B6B] font-bold'
+                              : 'text-[#00F5B8] font-bold'
+                            : 'text-[#94A3B8] hover:text-white'
                         }`}
-                        title={`${col.label}: ${col.formulaHint}`}
+                        title={
+                          isActive
+                            ? isWorst
+                              ? `${col.label}: Mostrando los peores (clic para ver los mejores)`
+                              : `${col.label}: Mostrando los mejores (clic para ver los peores)`
+                            : `${col.label}: ${col.formulaHint} (clic para ordenar)`
+                        }
                       >
                         <span className="truncate">{col.shortLabel}</span>
                         {isActive && (
                           <span className="font-mono text-[11px] shrink-0">
-                            {col.sortDir === 'asc' ? '↑' : '↓'}
+                            {effectiveDir === 'asc' ? '↑' : '↓'}
                           </span>
                         )}
                       </button>
@@ -443,7 +488,11 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                       } ${!row.qualified ? 'opacity-65' : ''}`}
                     >
                       {/* Position */}
-                      <td className="py-2.5 px-2 text-center w-10 font-mono tabular-nums text-[12.5px] font-semibold text-[#94A3B8] whitespace-nowrap">
+                      <td
+                        className={`py-2.5 px-2 text-center w-10 font-mono tabular-nums text-[12.5px] font-semibold whitespace-nowrap ${
+                          isWorst ? 'text-[#FF6B6B]' : 'text-[#94A3B8]'
+                        }`}
+                      >
                         #{idx + 1}
                       </td>
 

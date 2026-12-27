@@ -1178,7 +1178,12 @@ export function sortAndFilterRankingPlayers(
   }
 
   const isBinary = RANKING_BINARY_KEYS.has(filters.metricKey);
-  const sortDir = def.sortDir;
+  const isWorst = filters.sortOrder === 'WORST';
+  const effectiveSortDir: 'asc' | 'desc' = isWorst
+    ? def.sortDir === 'asc'
+      ? 'desc'
+      : 'asc'
+    : def.sortDir;
 
   rows.sort((a, b) => {
     const aVal = a.activeMetricValue;
@@ -1193,16 +1198,22 @@ export function sortAndFilterRankingPlayers(
 
     // 3. Binary metric tie hierarchy: value -> longestStreak -> hits ratio -> sample
     if (isBinary) {
-      if (bVal !== aVal) return bVal - aVal;
-      if (b.longestStreak !== a.longestStreak) return b.longestStreak - a.longestStreak;
+      if (aVal !== bVal) {
+        return effectiveSortDir === 'asc' ? aVal - bVal : bVal - aVal;
+      }
+      if (b.longestStreak !== a.longestStreak) {
+        return isWorst ? a.longestStreak - b.longestStreak : b.longestStreak - a.longestStreak;
+      }
       const aRatio = a.rachaU5.length > 0 ? a.hitsCount / a.rachaU5.length : 0;
       const bRatio = b.rachaU5.length > 0 ? b.hitsCount / b.rachaU5.length : 0;
-      if (bRatio !== aRatio) return bRatio - aRatio;
+      if (bRatio !== aRatio) {
+        return isWorst ? aRatio - bRatio : bRatio - aRatio;
+      }
       if (b.observedSample !== a.observedSample) return b.observedSample - a.observedSample;
     } else {
-      // 4. Numeric metric: value by sortDir -> observedSample desc -> matches desc
+      // 4. Numeric metric: value by effectiveSortDir -> observedSample desc -> matches desc
       if (aVal !== bVal) {
-        return sortDir === 'asc' ? aVal - bVal : bVal - aVal;
+        return effectiveSortDir === 'asc' ? aVal - bVal : bVal - aVal;
       }
       if (b.observedSample !== a.observedSample) return b.observedSample - a.observedSample;
       if (b.matchesInWindow !== a.matchesInWindow) return b.matchesInWindow - a.matchesInWindow;

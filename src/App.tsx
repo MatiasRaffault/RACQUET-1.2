@@ -36,6 +36,7 @@ const DEFAULT_FILTERS: FilterState = {
   mode: 'DATA_BET',
   subTab: 'RESUMEN_BET',
   search: '',
+  sortOrder: 'BEST',
 };
 
 export default function App() {
@@ -75,6 +76,7 @@ export default function App() {
       filters.metricKey,
       filters.mode,
       filters.subTab,
+      filters.sortOrder,
     ]
   );
 
@@ -185,6 +187,11 @@ export default function App() {
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#00F5B8]/15 border border-[#00F5B8]/30 text-xs font-semibold text-[#00F5B8] font-mono tabular-nums whitespace-nowrap">
                       {filters.tour} · {getTierMaxRankLabel(filters.tier)}
                     </span>
+                    {filters.sortOrder === 'WORST' && (
+                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FF4D4D]/15 border border-[#FF4D4D]/40 text-xs font-semibold text-[#FF6B6B] whitespace-nowrap">
+                        Peores primero
+                      </span>
+                    )}
                   </div>
                   <p className="text-[13px] text-[#94A3B8]">
                     Rankings, estadísticas clave y métricas avanzadas de todos los jugadores{' '}

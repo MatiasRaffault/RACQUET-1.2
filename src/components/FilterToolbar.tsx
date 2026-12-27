@@ -61,6 +61,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
     filters.tier === 'TOP_100' &&
     filters.tournament === 'ALL' &&
     filters.metricKey === 'acesPerMatch' &&
+    (filters.sortOrder ?? 'BEST') === 'BEST' &&
     filters.search.trim() === '';
 
   return (
@@ -190,6 +191,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                 const target = availableMetrics.find((m) => m.key === key);
                 onChange({
                   metricKey: key,
+                  sortOrder: 'BEST',
                   ...(target ? { mode: target.mode, subTab: target.subTab } : {}),
                 });
               }}
@@ -218,6 +220,39 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
             <ChevronDown className="w-3 h-3 text-[#94A3B8] absolute right-1.5 pointer-events-none" />
           </span>
         </label>
+
+        <div
+          role="group"
+          aria-label="Orden del ranking"
+          className="inline-flex items-center gap-0.5 bg-[#060912]/70 p-0.5 rounded-lg border border-white/[0.06] shrink-0"
+        >
+          <button
+            type="button"
+            onClick={() => onChange({ sortOrder: 'BEST' })}
+            aria-pressed={(filters.sortOrder ?? 'BEST') === 'BEST'}
+            title="Mostrar los mejores en la métrica activa"
+            className={`px-2 py-1 rounded-md text-[11px] font-medium transition-all duration-150 whitespace-nowrap shrink-0 ${
+              (filters.sortOrder ?? 'BEST') === 'BEST'
+                ? 'bg-[#00F5B8]/15 text-[#00F5B8] border border-[#00F5B8]/60 font-semibold shadow-[0_0_10px_rgba(0,245,184,0.22)]'
+                : 'text-[#94A3B8] border border-transparent hover:text-white hover:bg-white/5'
+            }`}
+          >
+            Mejores
+          </button>
+          <button
+            type="button"
+            onClick={() => onChange({ sortOrder: 'WORST' })}
+            aria-pressed={filters.sortOrder === 'WORST'}
+            title="Mostrar los peores (más bajos) en la métrica activa"
+            className={`px-2 py-1 rounded-md text-[11px] font-medium transition-all duration-150 whitespace-nowrap shrink-0 ${
+              filters.sortOrder === 'WORST'
+                ? 'bg-[#FF4D4D]/18 text-[#FF6B6B] border border-[#FF4D4D]/60 font-semibold shadow-[0_0_10px_rgba(255,77,77,0.22)]'
+                : 'text-[#94A3B8] border border-transparent hover:text-white hover:bg-white/5'
+            }`}
+          >
+            Peores
+          </button>
+        </div>
       </div>
 
       {/* 4. Reset Button directly next to dropdowns (NOT justify-between) */}

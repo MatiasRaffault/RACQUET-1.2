@@ -354,6 +354,7 @@ export interface FilterState {
   mode: PlayerPropsMode;
   subTab: DataBetSubTab | DataAnalyticsSubTab;
   search: string;
+  sortOrder?: 'BEST' | 'WORST';
 }
 
 export interface TournamentInfo {
