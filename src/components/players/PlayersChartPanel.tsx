@@ -235,7 +235,10 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
 
   const yTicks = [0, 0.33, 0.66, 1].map((t) => yMin + t * ySpan);
   const hoveredPoint = hoveredIdx !== null ? points[hoveredIdx] : null;
-  const hitRateToneClass = lineStats.hitRatePct >= 50 ? 'text-[#00C8FF]' : 'text-[#FF4D4D]';
+  const hitRateToneClass = lineStats.hitRatePct >= 50 ? 'text-[#00E676]' : 'text-[#FF4D4D]';
+  const isProjOver = metricDef.isBinary
+    ? projection.projectedValue >= 50
+    : projection.projectedValue >= lineValue;
 
   return (
     <div className="lg:col-span-9 flex flex-col justify-between gap-2.5 min-w-0">
@@ -253,13 +256,15 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                   {metricDef.label}
                 </h3>
                 <span
-                  className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded text-xs font-bold font-mono tabular-nums shrink-0 ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md border text-[14px] font-bold font-mono tabular-nums leading-none shrink-0 ${
                     isDeltaPositive
-                      ? 'bg-[#00C8FF]/15 text-[#29D3FF]'
-                      : 'bg-[#FF4D4D]/16 text-[#FF4D4D]'
+                      ? 'bg-[#00E676]/15 border-[#00E676]/35 text-[#00E676]'
+                      : 'bg-[#FF4D4D]/16 border-[#FF4D4D]/40 text-[#FF4D4D]'
                   }`}
                 >
-                  <span aria-hidden="true">{deltaPct >= 0 ? '▲' : '▼'}</span>
+                  <span aria-hidden="true" className="text-[11px] leading-none">
+                    {deltaPct >= 0 ? '▲' : '▼'}
+                  </span>
                   <span>{formatSignedDeltaPct(deltaPct)}</span>
                 </span>
                 {activeRivalTierLabel && (
@@ -268,7 +273,7 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                   </span>
                 )}
               </div>
-              <p className="mt-0.5 text-[11px] text-slate-400 leading-snug line-clamp-1">
+              <p className="mt-0.5 text-[12px] text-[#94A3B8] leading-snug line-clamp-1">
                 {metricDef.description}
               </p>
             </div>
@@ -290,10 +295,10 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                       type="button"
                       onClick={() => onPeriodChange(opt.id)}
                       aria-pressed={active}
-                      className={`px-2 py-1 rounded-md text-[11px] font-mono tabular-nums whitespace-nowrap transition-colors cursor-pointer ${
+                      className={`px-2 py-1 rounded-md text-[11px] whitespace-nowrap transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[#00C8FF] text-[#060912] font-bold'
-                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06] font-medium'
+                          ? 'bg-[#00C8FF] text-[#060912] font-semibold'
+                          : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.06] font-medium'
                       }`}
                     >
                       {opt.label}
@@ -311,10 +316,10 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                     ? 'Filtrar por enfrentamientos directos (H2H)'
                     : 'Elegí un rival para filtrar por H2H'
                 }
-                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-mono font-bold border whitespace-nowrap transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border whitespace-nowrap transition-colors cursor-pointer ${
                   h2hOnly
                     ? 'bg-[#00C8FF] text-[#060912] border-[#00C8FF]'
-                    : 'bg-[#080F1E] border-white/10 text-slate-300 hover:text-white hover:border-[#00C8FF]/40'
+                    : 'bg-[#080F1E] border-white/10 text-[#94A3B8] hover:text-white hover:border-[#00C8FF]/40'
                 }`}
               >
                 H2H
@@ -323,11 +328,11 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
 
             <div className="text-right min-w-[116px] shrink-0">
               <div
-                className={`text-2xl font-extrabold font-mono tabular-nums leading-none ${hitRateToneClass}`}
+                className={`text-2xl font-bold font-mono tabular-nums leading-none ${hitRateToneClass}`}
               >
                 {lineStats.hitRatePct.toFixed(1)}%
               </div>
-              <div className="mt-1 text-[10.5px] font-mono tabular-nums text-slate-400 whitespace-nowrap">
+              <div className="mt-1 text-[11px] font-mono tabular-nums text-[#94A3B8] whitespace-nowrap">
                 {lineStats.hits} / {lineStats.sample} · {lineStats.overSideLabel} {lineFormatted} · n={lineStats.sample}
               </div>
             </div>
@@ -351,8 +356,8 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                   aria-pressed={active}
                   className={`px-2.5 py-1 rounded-md text-[11px] whitespace-nowrap transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#00C8FF] text-[#060912] font-bold'
-                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06] font-medium'
+                      ? 'bg-[#00C8FF] text-[#060912] font-semibold'
+                      : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.06] font-medium'
                   }`}
                 >
                   {opt.label}
@@ -378,8 +383,8 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                   aria-pressed={active}
                   className={`px-2.5 py-1 rounded-md text-[11px] whitespace-nowrap transition-colors cursor-pointer ${
                     active
-                      ? 'bg-[#00C8FF]/20 text-[#29D3FF] font-bold border border-[#00C8FF]/45'
-                      : 'text-slate-300 hover:text-white hover:bg-white/[0.06] font-medium border border-transparent'
+                      ? 'bg-[#00C8FF]/20 text-[#29D3FF] font-semibold border border-[#00C8FF]/45'
+                      : 'text-[#94A3B8] hover:text-white hover:bg-white/[0.06] font-medium border border-transparent'
                   }`}
                 >
                   {opt.label}
@@ -391,10 +396,10 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
       </div>
 
       {/* FILA 2: Tira de KPIs compacta de 1 sola línea */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,0.95fr)_minmax(0,0.82fr)_minmax(0,0.92fr)_minmax(0,1.45fr)_minmax(0,0.86fr)] gap-2">
         {[
           { label: 'PROMEDIO', value: avgFormatted, tone: 'text-white' },
-          { label: 'ACIERTOS', value: String(lineStats.hits), tone: 'text-[#29D3FF]' },
+          { label: 'ACIERTOS', value: String(lineStats.hits), tone: 'text-[#00E676]' },
           { label: 'FALLOS', value: String(lineStats.misses), tone: 'text-[#FF4D4D]' },
           { label: 'MUESTRA', value: String(lineStats.sample), tone: 'text-white' },
           { label: 'FRECUENCIA', value: lineStats.frequencyLabel, tone: 'text-white' },
@@ -402,18 +407,18 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
         ].map((kpi) => (
           <div
             key={kpi.label}
-            className="bg-[#080F1E] border border-white/10 rounded-lg px-2 py-1.5 flex items-center justify-center gap-1 text-[10.5px] font-mono tabular-nums whitespace-nowrap min-w-0"
+            className="bg-[#080F1E] border border-white/10 rounded-lg px-2 py-1.5 flex items-center justify-center gap-1 text-[11px] font-mono tabular-nums whitespace-nowrap min-w-0"
           >
-            <span className="text-slate-400 font-semibold">{kpi.label}:</span>
-            <span className={`font-extrabold ${kpi.tone}`}>{kpi.value}</span>
+            <span className="text-[#94A3B8] font-medium">{kpi.label}:</span>
+            <span className={`font-bold ${kpi.tone}`}>{kpi.value}</span>
           </div>
         ))}
       </div>
 
-      {/* FILA 3: Anillo Radial + Gráfico de barras (h-[195px]) */}
+      {/* FILA 3: Anillo Radial + Gráfico de barras (h-[236px]) */}
       <div className="bg-[#070D19]/85 border border-white/[0.08] rounded-xl px-3 py-2">
         {points.length === 0 ? (
-          <div className="h-[195px] flex flex-col items-center justify-center text-center px-4">
+          <div className="h-[236px] flex flex-col items-center justify-center text-center px-4">
             <p className="text-sm font-semibold text-slate-300">
               {h2hOnly
                 ? 'Sin partidos H2H registrados contra este rival en los filtros activos.'
@@ -424,12 +429,12 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
             </p>
           </div>
         ) : chartMode === 'MARGIN_GAUGE' ? (
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center md:h-[195px]">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center md:h-[236px]">
             <div className="md:col-span-3 flex items-center justify-center">
               <MarginGauge pct={lineStats.hitRatePct} sideLabel={lineStats.overSideLabel} />
             </div>
 
-            <div className="md:col-span-9 h-[195px] flex flex-col min-w-0">
+            <div className="md:col-span-9 h-[236px] flex flex-col min-w-0">
               <div className="relative flex flex-1 min-h-0 gap-1.5">
                 {/* Y-axis ticks */}
                 <div className="hidden sm:flex flex-col justify-between text-[10px] font-mono tabular-nums text-slate-500 pr-1 pb-0.5 select-none">
@@ -476,7 +481,7 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                         const barColor = isPush
                           ? 'bg-[#F5B700]'
                           : isOver
-                          ? 'bg-gradient-to-t from-[#008BFF] to-[#00C8FF]'
+                          ? 'bg-gradient-to-t from-[#009E52] to-[#00E676]'
                           : 'bg-gradient-to-t from-[#B91C1C] to-[#FF4D4D]';
                         const isHovered = hoveredIdx === idx;
 
@@ -488,11 +493,11 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                             onMouseLeave={() => setHoveredIdx(null)}
                           >
                             <span
-                              className={`relative z-30 px-0.5 rounded bg-[#070D19]/85 text-[9.5px] font-bold font-mono tabular-nums mb-0.5 leading-tight ${
+                              className={`relative z-30 px-0.5 rounded bg-[#070D19]/85 text-[10px] font-bold font-mono tabular-nums mb-0.5 leading-tight ${
                                 isHovered
                                   ? 'text-white'
                                   : isOver
-                                  ? 'text-[#29D3FF]'
+                                  ? 'text-[#00E676]'
                                   : isPush
                                   ? 'text-[#F5B700]'
                                   : 'text-[#FF4D4D]'
@@ -514,18 +519,25 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
 
                       {/* PROY. striped dashed bar */}
                       <div className="relative flex-1 min-w-0 h-full flex flex-col justify-end items-center pl-1 border-l border-dashed border-white/15">
-                        <span className="relative z-30 px-0.5 rounded bg-[#070D19]/85 text-[9.5px] font-extrabold font-mono tabular-nums text-[#29D3FF] mb-0.5 leading-tight">
+                        <span
+                          className={`relative z-30 px-0.5 rounded bg-[#070D19]/85 text-[10px] font-bold font-mono tabular-nums mb-0.5 leading-tight ${
+                            isProjOver ? 'text-[#00E676]' : 'text-[#FF4D4D]'
+                          }`}
+                        >
                           {projFormatted}
                         </span>
                         <div
-                          className="relative z-10 w-full max-w-[30px] rounded-t-sm border-2 border-dashed border-[#00C8FF]"
+                          className={`relative z-10 w-full max-w-[30px] rounded-t-sm border-2 border-dashed ${
+                            isProjOver ? 'border-[#00E676]' : 'border-[#FF4D4D]'
+                          }`}
                           style={{
                             height: `${Math.max(
                               8,
                               Math.min(92, ((projection.projectedValue - yMin) / ySpan) * 100)
                             )}%`,
-                            backgroundImage:
-                              'repeating-linear-gradient(45deg, rgba(0,200,255,0.16) 0px, rgba(0,200,255,0.16) 4px, transparent 4px, transparent 8px)',
+                            backgroundImage: isProjOver
+                              ? 'repeating-linear-gradient(45deg, rgba(0,230,118,0.16) 0px, rgba(0,230,118,0.16) 4px, transparent 4px, transparent 8px)'
+                              : 'repeating-linear-gradient(45deg, rgba(255,77,77,0.16) 0px, rgba(255,77,77,0.16) 4px, transparent 4px, transparent 8px)',
                           }}
                         />
                       </div>
@@ -556,14 +568,22 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
 
                     {/* Hover tooltip */}
                     {hoveredPoint && !draggingChart && (
-                      <div className="absolute top-0.5 left-1 z-30 pointer-events-none rounded-lg border border-white/15 bg-[#060912]/95 px-2.5 py-1 shadow-xl text-[10.5px]">
+                      <div className="absolute top-0.5 left-1 z-30 pointer-events-none rounded-lg border border-white/15 bg-[#060912]/95 px-2.5 py-1 shadow-xl text-[11px]">
                         <div className="font-bold text-white">
                           vs {hoveredPoint.opponentName}
                           {hoveredPoint.opponentRank ? ` (#${hoveredPoint.opponentRank})` : ''}
                         </div>
-                        <div className="text-slate-400 font-mono tabular-nums">
+                        <div className="text-[#94A3B8] font-mono tabular-nums">
                           {hoveredPoint.tournamentName} · {hoveredPoint.surface} ·{' '}
-                          <span className="text-[#29D3FF] font-bold">
+                          <span
+                            className={`font-bold ${
+                              (metricDef.isBinary
+                                ? hoveredPoint.value >= 100
+                                : hoveredPoint.value >= lineValue)
+                                ? 'text-[#00E676]'
+                                : 'text-[#FF4D4D]'
+                            }`}
+                          >
                             {formatRankingMetricValue(hoveredPoint.value, metricDef.format, metricDef.mode)}
                           </span>
                         </div>
@@ -576,13 +596,17 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                     {points.map((pt) => (
                       <span
                         key={`${pt.matchId}-lbl`}
-                        className="flex-1 min-w-0 text-center text-[9px] font-medium text-slate-400 truncate"
+                        className="flex-1 min-w-0 text-center text-[10px] font-medium text-[#94A3B8] truncate"
                         title={pt.opponentName}
                       >
                         {pt.opponentShort}
                       </span>
                     ))}
-                    <span className="flex-1 min-w-0 text-center text-[9px] font-mono font-bold text-[#29D3FF] pl-1">
+                    <span
+                      className={`flex-1 min-w-0 text-center text-[10px] font-mono font-bold pl-1 ${
+                        isProjOver ? 'text-[#00E676]' : 'text-[#FF4D4D]'
+                      }`}
+                    >
                       PROY.
                     </span>
                   </div>
@@ -591,9 +615,9 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
             </div>
           </div>
         ) : (
-          /* SPLIT DELTA VIEW — h-[195px] diverging bars around lineValue = 0 */
-          <div className="h-[195px] flex flex-col justify-between">
-            <div className="flex items-center justify-between text-[10.5px] font-mono text-slate-400">
+          /* SPLIT DELTA VIEW — h-[236px] diverging bars around lineValue = 0 */
+          <div className="h-[236px] flex flex-col justify-between">
+            <div className="flex items-center justify-between text-[11px] font-mono text-[#94A3B8]">
               <span>
                 Split Delta vs Línea{' '}
                 <strong className="px-1.5 py-0.5 rounded bg-[#F5B700]/15 border border-[#F5B700]/35 text-[#F5B700] tabular-nums">
@@ -601,7 +625,7 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                 </strong>
               </span>
               <span>
-                <span className="text-[#29D3FF] font-bold">▲ Over</span>
+                <span className="text-[#00E676] font-bold">▲ Over</span>
                 {' · '}
                 <span className="text-[#FF4D4D] font-bold">▼ Under</span>
               </span>
@@ -633,10 +657,10 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                     >
                       {positive ? (
                         <div
-                          className="absolute bottom-1/2 w-full max-w-[30px] rounded-t-sm bg-gradient-to-t from-[#008BFF] to-[#00C8FF] flex justify-center"
+                          className="absolute bottom-1/2 w-full max-w-[30px] rounded-t-sm bg-gradient-to-t from-[#009E52] to-[#00E676] flex justify-center"
                           style={{ height: `${pct}%` }}
                         >
-                          <span className="text-[9px] font-mono font-bold tabular-nums text-[#29D3FF] -mt-3.5">
+                          <span className="text-[10px] font-mono font-bold tabular-nums text-[#00E676] -mt-4">
                             +{diff.toFixed(1)}
                           </span>
                         </div>
@@ -645,7 +669,7 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                           className="absolute top-1/2 w-full max-w-[30px] rounded-b-sm bg-gradient-to-b from-[#B91C1C] to-[#FF4D4D] flex justify-center items-end"
                           style={{ height: `${pct}%` }}
                         >
-                          <span className="text-[9px] font-mono font-bold tabular-nums text-[#FF4D4D] -mb-3.5">
+                          <span className="text-[10px] font-mono font-bold tabular-nums text-[#FF4D4D] -mb-4">
                             {diff.toFixed(1)}
                           </span>
                         </div>
@@ -657,10 +681,10 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                 <div className="relative flex-1 min-w-0 h-full flex flex-col items-center justify-center pl-1 border-l border-dashed border-white/15">
                   {projDelta >= 0 ? (
                     <div
-                      className="absolute bottom-1/2 w-full max-w-[30px] rounded-t-sm border-2 border-dashed border-[#00C8FF] bg-[#00C8FF]/18 flex justify-center"
+                      className="absolute bottom-1/2 w-full max-w-[30px] rounded-t-sm border-2 border-dashed border-[#00E676] bg-[#00E676]/18 flex justify-center"
                       style={{ height: `${Math.min(40, Math.max(6, (Math.abs(projDelta) / maxAbsDelta) * 40))}%` }}
                     >
-                      <span className="text-[9px] font-mono font-bold tabular-nums text-[#29D3FF] -mt-3.5">
+                      <span className="text-[10px] font-mono font-bold tabular-nums text-[#00E676] -mt-4">
                         +{projDelta.toFixed(1)}
                       </span>
                     </div>
@@ -669,7 +693,7 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                       className="absolute top-1/2 w-full max-w-[30px] rounded-b-sm border-2 border-dashed border-[#FF4D4D] bg-[#FF4D4D]/18 flex justify-center items-end"
                       style={{ height: `${Math.min(40, Math.max(6, (Math.abs(projDelta) / maxAbsDelta) * 40))}%` }}
                     >
-                      <span className="text-[9px] font-mono font-bold tabular-nums text-[#FF4D4D] -mb-3.5">
+                      <span className="text-[10px] font-mono font-bold tabular-nums text-[#FF4D4D] -mb-4">
                         {projDelta.toFixed(1)}
                       </span>
                     </div>
@@ -682,12 +706,16 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
               {points.map((pt) => (
                 <span
                   key={`${pt.matchId}-sd-lbl`}
-                  className="flex-1 min-w-0 text-center text-[9px] font-medium text-slate-400 truncate"
+                  className="flex-1 min-w-0 text-center text-[10px] font-medium text-[#94A3B8] truncate"
                 >
                   {pt.opponentShort}
                 </span>
               ))}
-              <span className="flex-1 min-w-0 text-center text-[9px] font-mono font-bold text-[#29D3FF] pl-1">
+              <span
+                className={`flex-1 min-w-0 text-center text-[10px] font-mono font-bold pl-1 ${
+                  projDelta >= 0 ? 'text-[#00E676]' : 'text-[#FF4D4D]'
+                }`}
+              >
                 PROY.
               </span>
             </div>
@@ -708,7 +736,7 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
           </button>
           <span
             data-testid="active-line-value"
-            className="text-lg font-extrabold font-mono text-white tabular-nums"
+            className="text-lg font-bold font-mono text-white tabular-nums"
           >
             {lineFormatted}
           </span>

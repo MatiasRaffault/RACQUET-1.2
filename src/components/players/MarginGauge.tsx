@@ -13,12 +13,12 @@ const CIRCUMFERENCE = 2 * Math.PI * TRACK_RADIUS;
 
 export const MarginGauge: React.FC<MarginGaugeProps> = ({ pct, sideLabel }) => {
   const uid = useId().replace(/:/g, '');
-  const filterId = `celesteGlow-${uid}`;
+  const filterId = `gaugeGlow-${uid}`;
   const clamped = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
   const isPositive = clamped >= 50;
-  const accentColor = isPositive ? '#00C8FF' : '#FF4D4D';
+  const accentColor = isPositive ? '#00E676' : '#FF4D4D';
   const activeTickColor = isPositive
-    ? 'rgba(0, 200, 255, 0.48)'
+    ? 'rgba(0, 230, 118, 0.48)'
     : 'rgba(255, 77, 77, 0.48)';
   const dashOffset = CIRCUMFERENCE * (1 - clamped / 100);
   const activeTicks = Math.round((clamped / 100) * TICK_COUNT);
@@ -114,10 +114,10 @@ export const MarginGauge: React.FC<MarginGaugeProps> = ({ pct, sideLabel }) => {
 
       {/* LAYER 5: Centered typography */}
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
-        <span className="text-[26px] font-extrabold text-white tabular-nums tracking-tight leading-none">
+        <span className="text-[26px] font-bold font-mono text-white tabular-nums tracking-tight leading-none">
           {clamped.toFixed(1)}%
         </span>
-        <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 mt-1">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#94A3B8] mt-1">
           {sideLabel}
         </span>
       </div>

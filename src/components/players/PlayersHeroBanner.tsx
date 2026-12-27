@@ -13,19 +13,29 @@ import type {
   RankingStatsWindowKey,
 } from '../../types/rapid';
 import type { HeroKpiData } from '../../engine/playersModuleEngine';
-import { formatSignedDeltaPct } from '../../engine/playersModuleEngine';
 import { PlayerPortrait } from '../PlayerPortrait';
 import { CountryFlag } from '../CountryFlag';
 import { TourHoloBadge } from '../TourHoloBadge';
+import {
+  PodiumDeltaBadge,
+  PodiumPositionBadge,
+} from '../PodiumFloatingBadges';
 
 interface PlayersHeroBannerProps {
   player: PlayerIdentity;
   kpis: HeroKpiData;
   activeMetricDef: MetricDefinition;
   activeMetricRankPos: number;
-  activeMetricDeltaPct: number;
-  activeMetricIsPositive: boolean;
+  activeMetricDelta: number;
+  activeMetricSampleAvg: number;
+  activeMetricBaselineAvg: number;
+  activeMetricMatchesInWindow: number;
   period: RankingStatsWindowKey;
+  medicalOwnCount?: number;
+  medicalDaysSinceLastInjury?: number;
+  medicalStatus?: 'ÓPTIMO' | 'PRECAUCIÓN' | 'ALTO RIESGO';
+  isMedicalTabActive?: boolean;
+  onToggleMedicalTab?: () => void;
 }
 
 const SparklineSvg: React.FC<{
@@ -78,9 +88,16 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
   kpis,
   activeMetricDef,
   activeMetricRankPos,
-  activeMetricDeltaPct,
-  activeMetricIsPositive,
+  activeMetricDelta,
+  activeMetricSampleAvg,
+  activeMetricBaselineAvg,
+  activeMetricMatchesInWindow,
   period,
+  medicalOwnCount,
+  medicalDaysSinceLastInjury,
+  medicalStatus,
+  isMedicalTabActive = false,
+  onToggleMedicalTab,
 }) => {
   const [courtWindow, setCourtWindow] = useState<'7D' | '14D' | '30D'>('30D');
 
@@ -99,20 +116,19 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
 
   const maxBarH = Math.max(...kpis.courtBars.map((b) => b.hours), 1);
 
-  const periodBadgeLabel = period === 'SEASON' ? 'TEMP' : period === 'ALL' ? 'HIST' : period;
-  // Full metric label, never abbreviated
-  const metricBadgeTitle = `#${activeMetricRankPos} ${activeMetricDef.label.toUpperCase()} · ${periodBadgeLabel}`;
-  const deltaClasses = activeMetricIsPositive
-    ? 'bg-[#00C8FF] text-[#060912]'
-    : 'bg-gradient-to-br from-[#621124] to-[#200712] text-[#FF7482] border border-[#FF7187] shadow-[0_0_12px_rgba(255,113,135,0.22)]';
+  const effectiveStatus =
+    medicalStatus ??
+    (kpis.injuryStatus === 'ALERTA' ? 'ALTO RIESGO' : kpis.injuryStatus);
+  const effectiveOwnCount = medicalOwnCount ?? kpis.retirementsOwn;
+  const effectiveDaysFree = medicalDaysSinceLastInjury ?? 0;
 
   const statusMeta =
-    kpis.injuryStatus === 'ÓPTIMO'
+    effectiveStatus === 'ÓPTIMO'
       ? {
-          color: 'text-[#29D3FF] bg-[#00C8FF]/12 border-[#00C8FF]/35',
+          color: 'text-[#00E676] bg-[#00E676]/12 border-[#00E676]/35',
           icon: CheckCircle2,
         }
-      : kpis.injuryStatus === 'PRECAUCIÓN'
+      : effectiveStatus === 'PRECAUCIÓN'
       ? {
           color: 'text-[#F5B700] bg-[#F5B700]/12 border-[#F5B700]/35',
           icon: AlertTriangle,
@@ -167,8 +183,12 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
             {/* Inline block sized cleanly so TourHoloBadge aligns DIRECTLY ABOVE the Δ delta badge */}
             <div className="inline-flex flex-col items-stretch gap-1.5 max-w-full w-fit">
               <div className="flex items-end justify-between gap-3 min-w-0">
-                <h2 className="text-base sm:text-lg font-extrabold text-white tracking-tight leading-none truncate pb-0.5">
-                  {player.officialName}
+                <h2 className="flex items-center gap-2 text-base sm:text-lg font-bold text-white tracking-tight leading-none min-w-0 pb-0.5">
+                  <CountryFlag
+                    code={player.nationality}
+                    className="w-5 h-3.5 rounded-[2px] shrink-0 overflow-hidden inline-block shadow-sm"
+                  />
+                  <span className="truncate">{player.officialName}</span>
                 </h2>
                 <TourHoloBadge
                   tour={player.tour}
@@ -181,43 +201,40 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
                 />
               </div>
 
-              {/* Badges Row: Gold ATP #rank | Metric rank | Δ delta aligned straight under Tour logo */}
-              <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
-                <span className="inline-flex items-center bg-[#F5B700] text-[#060912] font-extrabold text-xs px-2.5 py-1 rounded-md font-mono tabular-nums whitespace-nowrap shrink-0">
-                  {player.tour} #{player.latestRank}
-                </span>
+              {/* Badges Row: Exact Top Index trio — Gold ATP #rank | PodiumPositionBadge | PodiumDeltaBadge */}
+              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 pl-1">
                 <span
-                  className="inline-flex items-center bg-[#121C2E] border border-[#F5B700]/40 text-[#F5B700] text-[10.5px] font-semibold px-2 py-1 rounded-md font-mono tabular-nums whitespace-nowrap truncate min-w-0"
-                  title={metricBadgeTitle}
+                  className="podium-chip-rank podium-chip-rank--gold inline-flex items-center justify-center px-3 py-1.5 pointer-events-none select-none shrink-0"
+                  data-podium-badge="rank"
+                  title={`Ranking oficial ${player.tour}: #${player.latestRank}`}
+                  aria-label={`Ranking oficial ${player.tour} número ${player.latestRank}`}
                 >
-                  {metricBadgeTitle}
+                  <span
+                    className="whitespace-nowrap tabular-nums text-[12.5px] font-black tracking-[0.01em]"
+                    style={{ transform: 'skewX(11deg)' }}
+                  >
+                    {player.tour} #{player.latestRank}
+                  </span>
                 </span>
-                <span
-                  className={`inline-flex items-center justify-center gap-0.5 font-extrabold text-xs px-2.5 py-1 rounded-md font-mono tabular-nums whitespace-nowrap shrink-0 ml-auto ${deltaClasses}`}
-                >
-                  <span aria-hidden="true">Δ</span>
-                  <span>{formatSignedDeltaPct(activeMetricDeltaPct)}</span>
-                </span>
+                <PodiumPositionBadge
+                  position={activeMetricRankPos}
+                  metricDef={activeMetricDef}
+                />
+                <div className="ml-auto shrink-0">
+                  <PodiumDeltaBadge
+                    delta={activeMetricDelta}
+                    sampleAvg={activeMetricSampleAvg}
+                    baselineAvg={activeMetricBaselineAvg}
+                    metricDef={activeMetricDef}
+                    period={period}
+                    matchesInWindow={activeMetricMatchesInWindow}
+                  />
+                </div>
               </div>
             </div>
 
-            {/* Country line: Flag + Country uppercase + Top Index (rating) — no ranking repeated */}
-            <div className="flex items-center gap-1.5 text-[11px] text-slate-300 font-medium whitespace-nowrap">
-              <CountryFlag
-                code={player.nationality}
-                className="w-4 h-3 rounded-[2px] shrink-0 overflow-hidden inline-block"
-              />
-              <span className="uppercase tracking-wider text-slate-200 font-semibold">
-                {player.countryName}
-              </span>
-              <span aria-hidden="true" className="text-white/25">·</span>
-              <span className="font-mono tabular-nums text-slate-300">
-                Top Index ({kpis.topIndexRating})
-              </span>
-            </div>
-
             {/* Last / Next match single compact row */}
-            <div className="text-[10.5px] text-slate-400 truncate leading-tight">
+            <div className="text-[11px] text-[#94A3B8] truncate leading-tight">
               <span>Últ: </span>
               <span className="text-slate-200">{kpis.lastMatchLabel}</span>
               <span aria-hidden="true" className="mx-1 text-white/25">|</span>
@@ -231,17 +248,17 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 lg:w-[50%] lg:h-full lg:border-l border-t lg:border-t-0 border-white/[0.08] bg-[#080F1E]/75">
           {/* KPI 1: Win Rate */}
           <div className="rounded-xl border border-white/10 bg-[#0B1324] px-2.5 py-2 flex flex-col justify-between min-w-0">
-            <div className="text-[10px] text-slate-400 truncate leading-tight">
+            <div className="text-[11px] text-[#94A3B8] truncate leading-tight">
               Temp. 2026 · Win Rate
             </div>
             <div>
               <div className="flex items-baseline justify-between gap-1">
-                <span className="text-[17px] font-extrabold text-white font-mono tabular-nums leading-none">
+                <span className="text-[18px] font-bold text-white font-mono tabular-nums leading-none">
                   {kpis.winRatePct.toFixed(1)}%
                 </span>
                 <span
                   className={`inline-flex items-center gap-0.5 text-[10px] font-bold font-mono tabular-nums shrink-0 ${
-                    kpis.winRateDeltaPct >= 0 ? 'text-[#29D3FF]' : 'text-[#FF4D4D]'
+                    kpis.winRateDeltaPct >= 0 ? 'text-[#00E676]' : 'text-[#FF4D4D]'
                   }`}
                 >
                   {kpis.winRateDeltaPct >= 0 ? (
@@ -253,24 +270,28 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
                   {kpis.winRateDeltaPct.toFixed(1)}%
                 </span>
               </div>
-              <div className="mt-0.5 text-[10px] text-slate-400 font-mono tabular-nums leading-tight">
+              <div className="mt-0.5 text-[10px] text-[#94A3B8] font-mono tabular-nums leading-tight">
                 {kpis.wins}W - {kpis.losses}L
               </div>
             </div>
-            <SparklineSvg values={kpis.winSparkline} stroke="#00C8FF" fillId="hero-wr-spark" />
+            <SparklineSvg
+              values={kpis.winSparkline}
+              stroke={kpis.winRateDeltaPct >= 0 ? '#00E676' : '#FF4D4D'}
+              fillId="hero-wr-spark"
+            />
           </div>
 
           {/* KPI 2: Partidos */}
           <div className="rounded-xl border border-white/10 bg-[#0B1324] px-2.5 py-2 flex flex-col justify-between min-w-0">
-            <div className="flex items-center justify-between text-[10px] text-slate-400 leading-tight">
+            <div className="flex items-center justify-between text-[11px] text-[#94A3B8] leading-tight">
               <span className="truncate">Partidos</span>
               <Activity className="w-3 h-3 text-[#00C8FF] shrink-0" />
             </div>
             <div>
-              <div className="text-[17px] font-extrabold text-white font-mono tabular-nums leading-none">
+              <div className="text-[18px] font-bold text-white font-mono tabular-nums leading-none">
                 {kpis.totalMatches}
               </div>
-              <div className="mt-0.5 text-[10px] text-slate-400 font-mono tabular-nums leading-tight">
+              <div className="mt-0.5 text-[10px] text-[#94A3B8] font-mono tabular-nums leading-tight">
                 {kpis.recordedMatches} en muestra
               </div>
             </div>
@@ -279,14 +300,14 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
 
           {/* KPI 3: Tiempo en cancha */}
           <div className="rounded-xl border border-white/10 bg-[#0B1324] px-2.5 py-2 flex flex-col justify-between min-w-0">
-            <div className="text-[10px] text-slate-400 truncate leading-tight">
+            <div className="text-[11px] text-[#94A3B8] truncate leading-tight">
               Tiempo en cancha
             </div>
             <div>
-              <div className="text-[17px] font-extrabold text-white font-mono tabular-nums leading-none">
+              <div className="text-[18px] font-bold text-white font-mono tabular-nums leading-none">
                 {courtHours.toFixed(1)} h
               </div>
-              <div className="mt-0.5 text-[10px] text-slate-400 font-mono tabular-nums whitespace-nowrap leading-tight">
+              <div className="mt-0.5 text-[10px] text-[#94A3B8] font-mono tabular-nums whitespace-nowrap leading-tight">
                 {courtMatches} part. · {courtWindow.toLowerCase()}
               </div>
             </div>
@@ -312,10 +333,10 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
                     key={w}
                     type="button"
                     onClick={() => setCourtWindow(w)}
-                    className={`h-4 rounded text-[9px] font-mono font-bold tabular-nums transition-colors cursor-pointer ${
+                    className={`h-4 rounded text-[10px] font-mono font-bold tabular-nums transition-colors cursor-pointer ${
                       courtWindow === w
                         ? 'bg-[#00C8FF] text-[#060912]'
-                        : 'bg-white/[0.05] text-slate-400 hover:text-white hover:bg-white/10'
+                        : 'bg-white/[0.05] text-[#94A3B8] hover:text-white hover:bg-white/10'
                     }`}
                   >
                     {w}
@@ -325,31 +346,40 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
             </div>
           </div>
 
-          {/* KPI 4: Lesiones o Abandonos */}
-          <div className="rounded-xl border border-white/10 bg-[#0B1324] px-2.5 py-2 flex flex-col justify-between min-w-0">
-            <div className="text-[10px] text-slate-400 truncate leading-tight">
-              Lesiones o Abandonos
+          {/* KPI 4: Lesiones o Abandonos (dual trigger for Historial Médico tab) */}
+          <button
+            type="button"
+            onClick={onToggleMedicalTab}
+            aria-pressed={isMedicalTabActive}
+            className={`rounded-xl border px-2.5 py-2 flex flex-col justify-between min-w-0 text-left transition cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#00C8FF] ${
+              isMedicalTabActive
+                ? 'border-[#00C8FF]/70 bg-[#0D1A2E] shadow-[0_0_16px_rgba(0,200,255,0.14)]'
+                : 'border-white/10 bg-[#0B1324] hover:border-[#00C8FF]/50'
+            }`}
+          >
+            <div className="text-[11px] text-[#94A3B8] truncate leading-tight w-full">
+              Historial Médico
             </div>
             <div>
-              <div className="text-[15px] font-extrabold text-white font-mono tabular-nums leading-none whitespace-nowrap">
-                {kpis.retirementsOwn} propios
+              <div className="text-[16px] font-bold text-white font-mono tabular-nums leading-none whitespace-nowrap">
+                {effectiveOwnCount} {effectiveOwnCount === 1 ? 'lesión' : 'lesiones'}
               </div>
-              <div className="mt-0.5 text-[10px] text-slate-400 font-mono tabular-nums leading-tight truncate">
-                {kpis.retirementsTotal} total hist.
+              <div className="mt-0.5 text-[10px] text-[#00E676] font-mono font-semibold tabular-nums leading-tight truncate">
+                {effectiveDaysFree}d sin lesión
               </div>
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1 w-full">
               <span
-                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[9px] font-mono font-bold tracking-wider ${statusMeta.color}`}
+                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10px] font-mono font-bold tracking-wider whitespace-nowrap ${statusMeta.color}`}
               >
                 <StatusIcon className="w-2.5 h-2.5 shrink-0" />
-                {kpis.injuryStatus}
+                {effectiveStatus}
               </span>
-              <p className="text-[9.5px] text-slate-400 leading-tight truncate" title={kpis.injurySummary}>
-                {kpis.injurySummary}
-              </p>
+              <div className="text-[10px] text-[#00C8FF] font-semibold leading-tight truncate">
+                {isMedicalTabActive ? 'Cronología abierta' : 'Ver cronología →'}
+              </div>
             </div>
-          </div>
+          </button>
         </div>
       </div>
     </section>

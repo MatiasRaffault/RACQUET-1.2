@@ -39,7 +39,9 @@ import {
   PlayersSidebarColumn,
   type AccordionModeGroup,
 } from './PlayersSidebarColumn';
-import { PlayersChartPanel, type ChartViewMode } from './PlayersChartPanel';
+import { PlayersChartPanel } from './PlayersChartPanel';
+import { PlayersMedicalView } from './PlayersMedicalView';
+import { getPlayerMedicalProfile } from '../../engine/medicalTelemetry';
 
 export interface PlayersViewProps {
   tour: RapidTour;
@@ -90,7 +92,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
   const [period, setPeriod] = useState<RankingStatsWindowKey>('U15');
   const [surface, setSurface] = useState<LiveSurfaceKey>('All');
   const [h2hOnly, setH2hOnly] = useState<boolean>(false);
-  const [chartMode, setChartMode] = useState<ChartViewMode>('MARGIN_GAUGE');
+  const [activeCardTab, setActiveCardTab] = useState<'gauge' | 'split' | 'medical'>('gauge');
   const [rivalTierFilter, setRivalTierFilter] = useState<RivalTierId | null>(null);
   const [customLine, setCustomLine] = useState<number | null>(null);
 
@@ -290,6 +292,11 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     return getHeroKpis(selectedPlayer, upcomingMatch);
   }, [selectedPlayer, upcomingMatch]);
 
+  const medicalProfile = useMemo(() => {
+    if (!selectedPlayer || !heroKpis) return null;
+    return getPlayerMedicalProfile(selectedPlayer, heroKpis.courtHours30d);
+  }, [selectedPlayer, heroKpis]);
+
   const activeMetricRankPos = useMemo(() => {
     if (!selectedPlayer) return 1;
     return getPlayerRankPosition(players, selectedPlayer, metricKey, period, surface);
@@ -302,7 +309,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     }
   };
 
-  if (!selectedPlayer || !heroKpis) {
+  if (!selectedPlayer || !heroKpis || !medicalProfile) {
     return (
       <div className="max-w-[1440px] mx-auto p-6 text-center text-slate-400">
         No hay jugadores disponibles para el circuito {tour}.
@@ -310,9 +317,16 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     );
   }
 
+  const medicalDotColor =
+    medicalProfile.clinicalStatus === 'ÓPTIMO'
+      ? '#00E676'
+      : medicalProfile.clinicalStatus === 'PRECAUCIÓN'
+      ? '#F5B700'
+      : '#FF4D4D';
+
   const matchupFooter = (
     <div className="bg-[#080F1E] border border-white/10 rounded-xl px-3.5 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-      <div className="flex items-center gap-2 text-xs text-slate-400 min-w-0">
+      <div className="flex items-center gap-2 text-[11px] text-[#94A3B8] min-w-0">
         <Activity className="w-3.5 h-3.5 text-[#00C8FF] shrink-0" />
         {selectedRival ? (
           <span className="truncate">
@@ -337,7 +351,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               }
             : focusRivalPicker
         }
-        className="self-start sm:self-auto px-3 py-1 rounded-lg bg-[#121C2E] hover:bg-[#00C8FF]/15 border border-white/10 hover:border-[#00C8FF]/45 text-xs font-semibold text-white flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+        className="self-start sm:self-auto px-3 py-1 rounded-lg bg-[#121C2E] hover:bg-[#00C8FF]/15 border border-white/10 hover:border-[#00C8FF]/45 text-[11px] font-semibold text-white flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
       >
         <span>{selectedRival ? 'Quitar rival' : 'Elegir rival'}</span>
         {!selectedRival && <ChevronRight className="w-3 h-3 text-[#00C8FF]" />}
@@ -349,19 +363,19 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     <div className="max-w-[1440px] w-full mx-auto">
       {/* Compact Header Row: Title + Tour badge + Player & Rival Selectors */}
       <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-2">
-        <div className="flex items-baseline gap-2.5 flex-wrap">
-          <h1 className="text-xl font-extrabold text-white tracking-tight leading-none">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <h1 className="text-2xl font-bold text-white tracking-tight leading-none shrink-0">
             Players
           </h1>
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#00C8FF]/15 border border-[#00C8FF]/40 text-[11px] font-bold font-mono text-[#29D3FF]">
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#00C8FF]/15 border border-[#00C8FF]/40 text-[13px] font-bold font-mono tabular-nums text-[#29D3FF] shrink-0 whitespace-nowrap">
             {tour}
           </span>
-          <span className="hidden md:inline text-xs text-slate-400">
+          <span className="hidden md:inline text-[13px] text-[#94A3B8] truncate">
             Métricas individuales, líneas proyectadas y análisis comparativo por superficie.
           </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <div>
             <label htmlFor="players-select-main" className="sr-only">
               Seleccionar jugador
@@ -378,7 +392,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                 setRivalTierFilter(null);
                 setCustomLine(null);
               }}
-              className="h-8 pl-2.5 pr-7 rounded-lg bg-[#0B1324] border border-white/15 text-xs font-semibold text-white focus:outline-none focus:border-[#00C8FF] cursor-pointer"
+              className="h-8 pl-2.5 pr-7 rounded-lg bg-[#0B1324] border border-white/15 text-[11px] font-semibold text-white focus:outline-none focus:border-[#00C8FF] cursor-pointer"
             >
               {tourPlayers.map((p) => (
                 <option key={p.identity.playerId} value={p.identity.playerId}>
@@ -400,7 +414,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                 setRivalId(e.target.value);
                 if (!e.target.value) setH2hOnly(false);
               }}
-              className="h-8 pl-2.5 pr-7 rounded-lg bg-[#0B1324] border border-white/15 text-xs font-semibold text-slate-200 focus:outline-none focus:border-[#00C8FF] cursor-pointer"
+              className="h-8 pl-2.5 pr-7 rounded-lg bg-[#0B1324] border border-white/15 text-[11px] font-medium text-slate-200 focus:outline-none focus:border-[#00C8FF] cursor-pointer"
             >
               <option value="">vs Rival (opcional)</option>
               {tourPlayers
@@ -434,12 +448,21 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
         kpis={heroKpis}
         activeMetricDef={activeMetricDef}
         activeMetricRankPos={activeMetricRankPos}
-        activeMetricDeltaPct={activeDeltaPct}
-        activeMetricIsPositive={activeDeltaPositive}
+        activeMetricDelta={(seriesData.windowAvg ?? 0) - (seriesData.baselineAvg ?? seriesData.windowAvg ?? 0)}
+        activeMetricSampleAvg={seriesData.windowAvg ?? 0}
+        activeMetricBaselineAvg={seriesData.baselineAvg ?? seriesData.windowAvg ?? 0}
+        activeMetricMatchesInWindow={seriesData.filteredMatches.length}
         period={period}
+        medicalOwnCount={medicalProfile.ownCount}
+        medicalDaysSinceLastInjury={medicalProfile.daysSinceLastInjury}
+        medicalStatus={medicalProfile.clinicalStatus}
+        isMedicalTabActive={activeCardTab === 'medical'}
+        onToggleMedicalTab={() =>
+          setActiveCardTab((prev) => (prev === 'medical' ? 'gauge' : 'medical'))
+        }
       />
 
-      {/* 2. Folder Tabs (Margin Gauge / Split Delta) flush-left over 4-color Foil Ribbon */}
+      {/* 2. Folder Tabs (Margin Gauge / Split Delta on left, Historial Médico mirror on right) */}
       <div className="mt-2.5 relative">
         <div
           className="flex items-end gap-1 relative z-20"
@@ -449,12 +472,12 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
           <button
             type="button"
             role="tab"
-            aria-selected={chartMode === 'MARGIN_GAUGE'}
-            onClick={() => setChartMode('MARGIN_GAUGE')}
-            className={`px-3.5 py-2 rounded-t-xl text-xs flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-              chartMode === 'MARGIN_GAUGE'
-                ? 'bg-[#0B1324] border-t border-x border-[#00C8FF] text-[#29D3FF] font-semibold -mb-[1px]'
-                : 'bg-[#060912]/80 border-t border-x border-white/10 text-slate-400 hover:text-white font-medium'
+            aria-selected={activeCardTab === 'gauge'}
+            onClick={() => setActiveCardTab('gauge')}
+            className={`px-3.5 py-2 rounded-t-xl text-[13px] flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+              activeCardTab === 'gauge'
+                ? 'bg-[#0B1324] border-t border-x border-[#00C8FF] text-[#00C8FF] font-semibold -mb-[1px]'
+                : 'bg-[#060912]/80 border-t border-x border-white/10 text-[#94A3B8] hover:text-white font-medium'
             }`}
           >
             <Gauge className="w-3.5 h-3.5" />
@@ -463,22 +486,45 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
           <button
             type="button"
             role="tab"
-            aria-selected={chartMode === 'SPLIT_DELTA'}
-            onClick={() => setChartMode('SPLIT_DELTA')}
-            className={`px-3.5 py-2 rounded-t-xl text-xs flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
-              chartMode === 'SPLIT_DELTA'
-                ? 'bg-[#0B1324] border-t border-x border-[#00C8FF] text-[#29D3FF] font-semibold -mb-[1px]'
-                : 'bg-[#060912]/80 border-t border-x border-white/10 text-slate-400 hover:text-white font-medium'
+            aria-selected={activeCardTab === 'split'}
+            onClick={() => setActiveCardTab('split')}
+            className={`px-3.5 py-2 rounded-t-xl text-[13px] flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer ${
+              activeCardTab === 'split'
+                ? 'bg-[#0B1324] border-t border-x border-[#00C8FF] text-[#00C8FF] font-semibold -mb-[1px]'
+                : 'bg-[#060912]/80 border-t border-x border-white/10 text-[#94A3B8] hover:text-white font-medium'
             }`}
           >
             <GitCompareArrows className="w-3.5 h-3.5" />
             <span>Split Delta</span>
           </button>
+
+          {/* Right-Corner Folder Tab: Historial Médico */}
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeCardTab === 'medical'}
+            onClick={() => setActiveCardTab('medical')}
+            className={`ml-auto px-4 py-2 rounded-t-xl text-[13px] flex items-center gap-2 whitespace-nowrap transition-colors cursor-pointer ${
+              activeCardTab === 'medical'
+                ? 'bg-[#0B1324] border-t border-x border-[#00C8FF] text-[#00C8FF] font-semibold -mb-[1px]'
+                : 'bg-[#060912]/80 border-t border-x border-white/10 text-[#94A3B8] hover:text-white font-medium'
+            }`}
+          >
+            <Activity className="w-3.5 h-3.5" />
+            <span>Historial Médico</span>
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{ backgroundColor: medicalDotColor }}
+              aria-hidden="true"
+            />
+          </button>
         </div>
 
         {/* Continuous 3px 4-color RACQUET Foil Ribbon */}
         <div
-          className="h-[3px] w-full rounded-tr-2xl relative z-10"
+          className={`h-[3px] w-full relative z-10 ${
+            activeCardTab === 'medical' ? 'rounded-tr-none' : 'rounded-tr-2xl'
+          }`}
           aria-hidden="true"
           style={{
             background:
@@ -486,46 +532,60 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
           }}
         />
 
-        {/* Main Card Body: 12-col grid (3 left / 9 right) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 p-3.5 bg-[#0B1324] rounded-b-2xl rounded-tr-2xl border border-white/10 border-t-0 backdrop-blur-md">
-          <PlayersSidebarColumn
-            groups={accordionGroups}
-            activeMode={mode}
-            activeSubTabId={subTab}
-            activeMetricKey={activeMetricDef.key}
-            onSelectMetric={handleSelectMetric}
-            activeMetricDef={activeMetricDef}
-            projection={projection}
-            selectedRival={selectedRival}
-            onOpenRivalPicker={focusRivalPicker}
-          />
+        {/* Main Card Body */}
+        <div
+          className={`grid grid-cols-1 lg:grid-cols-12 gap-4 p-3.5 bg-[#0B1324] rounded-b-2xl border border-white/10 border-t-0 backdrop-blur-md ${
+            activeCardTab === 'medical' ? 'rounded-tr-none' : 'rounded-tr-2xl'
+          }`}
+        >
+          {activeCardTab === 'medical' ? (
+            <PlayersMedicalView
+              profile={medicalProfile}
+              playerName={selectedPlayer.identity.officialName}
+              tour={tour}
+            />
+          ) : (
+            <>
+              <PlayersSidebarColumn
+                groups={accordionGroups}
+                activeMode={mode}
+                activeSubTabId={subTab}
+                activeMetricKey={activeMetricDef.key}
+                onSelectMetric={handleSelectMetric}
+                activeMetricDef={activeMetricDef}
+                projection={projection}
+                selectedRival={selectedRival}
+                onOpenRivalPicker={focusRivalPicker}
+              />
 
-          <PlayersChartPanel
-            metricDef={activeMetricDef}
-            chartMode={chartMode}
-            period={period}
-            onPeriodChange={handlePeriodChange}
-            surface={surface}
-            onSurfaceChange={handleSurfaceChange}
-            h2hOnly={h2hOnly}
-            onToggleH2H={handleToggleH2H}
-            hasSelectedRival={Boolean(selectedRival)}
-            selectedRivalTier={rivalTierFilter}
-            onSelectRivalTier={(tier) => {
-              setRivalTierFilter(tier);
-              setCustomLine(null);
-            }}
-            points={seriesData.points}
-            projection={projection}
-            lineValue={lineValue}
-            lineRange={lineRange}
-            onLineChange={(val) => setCustomLine(val)}
-            lineStats={lineStats}
-            deltaPct={activeDeltaPct}
-            isDeltaPositive={activeDeltaPositive}
-            activeRivalTierLabel={activeRivalTierLabel}
-            matchupFooter={matchupFooter}
-          />
+              <PlayersChartPanel
+                metricDef={activeMetricDef}
+                chartMode={activeCardTab === 'split' ? 'SPLIT_DELTA' : 'MARGIN_GAUGE'}
+                period={period}
+                onPeriodChange={handlePeriodChange}
+                surface={surface}
+                onSurfaceChange={handleSurfaceChange}
+                h2hOnly={h2hOnly}
+                onToggleH2H={handleToggleH2H}
+                hasSelectedRival={Boolean(selectedRival)}
+                selectedRivalTier={rivalTierFilter}
+                onSelectRivalTier={(tier) => {
+                  setRivalTierFilter(tier);
+                  setCustomLine(null);
+                }}
+                points={seriesData.points}
+                projection={projection}
+                lineValue={lineValue}
+                lineRange={lineRange}
+                onLineChange={(val) => setCustomLine(val)}
+                lineStats={lineStats}
+                deltaPct={activeDeltaPct}
+                isDeltaPositive={activeDeltaPositive}
+                activeRivalTierLabel={activeRivalTierLabel}
+                matchupFooter={matchupFooter}
+              />
+            </>
+          )}
         </div>
       </div>
     </div>
