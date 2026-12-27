@@ -242,7 +242,7 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = ({
             onError={() => setHasError(true)}
             className={
               isLocalCutout
-                ? 'w-full h-full object-cover object-top scale-[1.08] origin-top'
+                ? 'w-full h-full object-cover object-top scale-[1.14] origin-top'
                 : 'w-full h-full object-cover object-top scale-[1.36] origin-top'
             }
           />
@@ -267,8 +267,8 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = ({
         referrerPolicy={isLocalCutout ? undefined : 'no-referrer'}
         decoding="async"
         onError={() => setHasError(true)}
-        className={`absolute bottom-0 left-0 ${
-          isLocalCutout ? 'h-[88%] w-[48%]' : 'h-[90%] w-[46%]'
+        className={`absolute bottom-0 ${
+          isLocalCutout ? '-left-2 h-[93%] w-[53%]' : '-left-1 h-[93%] w-[49%]'
         } object-contain object-bottom z-10 pointer-events-none select-none drop-shadow-[0_8px_18px_rgba(6,9,18,0.65)] transition-transform duration-300 group-hover:scale-[1.03] ${className}`}
       />
     );
