@@ -4,8 +4,6 @@ import {
   ChevronRight,
   Search,
   Sparkles,
-  TrendingDown,
-  TrendingUp,
   X,
 } from 'lucide-react';
 import type { MetricDefinition, PlayerPropsMode, PlayerRecord } from '../../types/rapid';
@@ -19,6 +17,13 @@ import {
   DATA_BET_METRICS,
   formatRankingMetricValue,
 } from '../../engine/metricsCatalog';
+import { PodiumDeltaChip } from '../PodiumFloatingBadges';
+import {
+  NEON_PRIMARY_ACTIVE,
+  NEON_PRIMARY_INACTIVE,
+  NEON_SECONDARY_ACTIVE,
+  NEON_SECONDARY_INACTIVE,
+} from './neonStyles';
 
 export interface AccordionModeGroup {
   mode: PlayerPropsMode;
@@ -128,14 +133,14 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
       <div className="bg-[#080F1E] border border-white/10 rounded-xl p-2 flex flex-col gap-1.5 flex-1 min-h-0">
         {/* Search bar */}
         <div className="relative shrink-0">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-slate-300 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Buscar métrica..."
             aria-label="Buscar métrica"
-            className="w-full h-8 pl-8 pr-7 rounded-lg bg-[#0B1324] border border-white/10 text-[12px] text-white placeholder:text-[#94A3B8] focus:outline-none focus:border-[#00C8FF] transition-colors"
+            className="w-full h-9 pl-8 pr-7 rounded-lg bg-[#0B1324] border border-white/15 text-[13px] text-white placeholder:text-slate-300 focus:outline-none focus:border-[#00C8FF] transition-colors"
           />
           {searchQuery && (
             <button
@@ -152,7 +157,7 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
         {/* Scrollable Accordion body — fixed height container so Proyección vs Rival never shifts */}
         <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-1 scrollbar-thin-subtle">
           {filteredGroups.length === 0 ? (
-            <div className="py-6 text-center text-[11px] text-slate-400">
+            <div className="py-6 text-center text-xs text-slate-300">
               Sin métricas para «{searchQuery}».
             </div>
           ) : (
@@ -171,23 +176,23 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
                     type="button"
                     onClick={() => toggleMode(group.mode)}
                     aria-expanded={isModeOpen}
-                    className={`w-full h-7 px-2 rounded-lg flex items-center justify-between text-[13px] border transition-all duration-200 cursor-pointer ${
+                    className={`w-full h-8 px-3 rounded-full flex items-center justify-between text-xs whitespace-nowrap transition-all duration-200 cursor-pointer ${
                       isModeOpen
-                        ? 'bg-[#00C8FF]/15 border-[#00C8FF]/45 text-[#00C8FF] font-semibold'
-                        : 'bg-transparent border-transparent text-[#CBD5E1] font-semibold hover:text-white hover:bg-white/[0.04]'
+                        ? NEON_PRIMARY_ACTIVE
+                        : NEON_PRIMARY_INACTIVE
                     }`}
                   >
                     <span className="flex items-center gap-1.5 truncate">
                       {isModeOpen ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-[#00C8FF] shrink-0 transition-transform duration-200" />
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-950 shrink-0 transition-transform duration-200" />
                       ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-[#94A3B8] shrink-0 transition-transform duration-200" />
+                        <ChevronRight className="w-3.5 h-3.5 text-emerald-400/80 shrink-0 transition-transform duration-200" />
                       )}
                       <span className="truncate">
                         {group.label}{' '}
                         <span
-                          className={`font-mono text-[11px] font-semibold tabular-nums ${
-                            isModeOpen ? 'text-[#00C8FF]/85' : 'text-[#94A3B8]'
+                          className={`font-mono text-[11.5px] font-bold tabular-nums ${
+                            isModeOpen ? 'text-slate-900' : 'text-slate-200'
                           }`}
                         >
                           ({group.totalCount || fallbackTotal})
@@ -216,23 +221,23 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
                                 tabIndex={isModeOpen ? 0 : -1}
                                 onClick={() => toggleSubTab(group.mode, sub.def.id)}
                                 aria-expanded={isSubOpen}
-                                className={`w-full h-[23px] px-1.5 rounded-md border flex items-center justify-between text-[12px] transition-all duration-200 cursor-pointer ${
+                                className={`w-full h-8 px-3 rounded-lg flex items-center justify-between text-xs whitespace-nowrap transition-all duration-200 cursor-pointer ${
                                   isSubOpen
-                                    ? 'bg-[#7CE8FF]/15 border-[#7CE8FF]/35 text-[#7CE8FF] font-semibold'
-                                    : 'bg-transparent border-transparent text-[#CBD5E1] font-medium hover:text-white hover:bg-white/[0.04]'
+                                    ? NEON_SECONDARY_ACTIVE
+                                    : NEON_SECONDARY_INACTIVE
                                 }`}
                               >
                                 <span className="flex items-center gap-1 truncate">
                                   {isSubOpen ? (
-                                    <ChevronDown className="w-3 h-3 text-[#7CE8FF] shrink-0 transition-transform duration-200" />
+                                    <ChevronDown className="w-3.5 h-3.5 text-white shrink-0 transition-transform duration-200" />
                                   ) : (
-                                    <ChevronRight className="w-3 h-3 text-[#64748B] shrink-0 transition-transform duration-200" />
+                                    <ChevronRight className="w-3.5 h-3.5 text-sky-400/70 shrink-0 transition-transform duration-200" />
                                   )}
                                   <span className="truncate">{sub.def.label}</span>
                                 </span>
                                 <span
-                                  className={`font-mono text-[10px] tabular-nums shrink-0 ${
-                                    isSubOpen ? 'text-[#7CE8FF]/85' : 'text-[#94A3B8]'
+                                  className={`font-mono text-[11px] font-semibold tabular-nums shrink-0 ${
+                                    isSubOpen ? 'text-white' : 'text-slate-300'
                                   }`}
                                 >
                                   ({sub.items.length})
@@ -251,6 +256,9 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
                                   <div className="space-y-0.5 pl-1 py-0.5">
                                     {sub.items.map((item) => {
                                       const isActive = item.def.key === activeMetricKey;
+                                      const rawDelta =
+                                        (item.windowAvg ?? 0) -
+                                        (item.baselineAvg ?? item.windowAvg ?? 0);
                                       const positive = item.isPositive;
 
                                       return (
@@ -262,40 +270,26 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
                                             handleMetricClick(group.mode, sub.def.id, item.def.key)
                                           }
                                           aria-pressed={isActive}
-                                          className={`w-full h-[25px] px-2 rounded-md flex items-center justify-between gap-1.5 text-[12px] transition-colors cursor-pointer ${
+                                          className={`w-full h-9 px-2.5 rounded-lg flex items-center justify-between gap-1.5 text-[12.5px] transition-all duration-200 cursor-pointer ${
                                             isActive
-                                              ? 'bg-[#00C8FF] text-[#060912] font-semibold'
-                                              : 'bg-white/[0.02] hover:bg-white/[0.06] text-slate-200 font-medium'
+                                              ? 'bg-sky-500/20 border border-sky-300/80 text-white font-semibold shadow-[0_0_9px_rgba(14,165,233,0.28),inset_0_1px_1px_rgba(255,255,255,0.18)]'
+                                              : 'bg-slate-900/75 border border-slate-700/75 text-slate-100 font-medium hover:border-sky-400/60 hover:text-white hover:shadow-[0_0_9px_rgba(14,165,233,0.24)]'
                                           }`}
                                         >
                                           <span className="truncate text-left flex-1 min-w-0">
                                             {item.def.label}
                                           </span>
+                                          <PodiumDeltaChip
+                                            delta={rawDelta}
+                                            metricDef={item.def}
+                                          />
                                           <span
-                                            className={`inline-flex items-center gap-1 px-2 py-[2px] rounded-md text-[11.5px] font-bold font-mono tabular-nums leading-none shrink-0 ${
+                                            className={`font-mono text-[12.5px] font-bold tabular-nums shrink-0 min-w-[36px] text-right ${
                                               isActive
-                                                ? positive
-                                                  ? 'bg-[#060912]/85 text-[#00E676]'
-                                                  : 'bg-[#060912]/85 text-[#FF5C6C]'
+                                                ? 'text-sky-100'
                                                 : positive
-                                                ? 'bg-[#00E676]/15 text-[#00E676]'
-                                                : 'bg-[#FF4D4D]/16 text-[#FF4D4D]'
-                                            }`}
-                                          >
-                                            {positive ? (
-                                              <TrendingUp className="w-3 h-3 shrink-0" />
-                                            ) : (
-                                              <TrendingDown className="w-3 h-3 shrink-0" />
-                                            )}
-                                            {item.deltaFormatted}
-                                          </span>
-                                          <span
-                                            className={`font-mono text-[12px] font-semibold tabular-nums shrink-0 min-w-[36px] text-right ${
-                                              isActive
-                                                ? 'text-[#060912]'
-                                                : positive
-                                                ? 'text-[#00E676]'
-                                                : 'text-[#FF4D4D]'
+                                                ? 'text-[#34F5A4]'
+                                                : 'text-[#FF7D85]'
                                             }`}
                                           >
                                             {item.valueFormatted}
@@ -330,7 +324,7 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
             <span className="font-mono font-bold text-[12px] tabular-nums text-[#00E676]">
               {projFormatted}{' '}
               <span
-                className={`text-[10px] font-semibold ${
+                className={`text-[11px] font-semibold ${
                   projection.edgeVsLine >= 0 ? 'text-[#00E676]' : 'text-[#FF4D4D]'
                 }`}
               >
@@ -341,7 +335,7 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
           )}
         </div>
 
-        <p className="text-[11px] text-[#94A3B8] leading-tight truncate">
+        <p className="text-[12px] text-slate-200 leading-snug truncate">
           {selectedRival
             ? projection.rationale
             : 'Seleccioná un rival para proyectar este mercado'}
@@ -350,12 +344,16 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
         <button
           type="button"
           onClick={onOpenRivalPicker}
-          className="w-full h-7 mt-0.5 rounded-lg bg-[#0B172A] hover:bg-[#00C8FF]/15 border border-[#00C8FF]/45 text-[12px] font-semibold text-[#29D3FF] hover:text-white flex items-center justify-center gap-1 transition-colors cursor-pointer"
+          className={`w-full h-8 px-3.5 mt-0.5 rounded-full text-xs flex items-center justify-center gap-1 whitespace-nowrap transition-all duration-200 cursor-pointer ${
+            selectedRival ? NEON_SECONDARY_ACTIVE : NEON_SECONDARY_INACTIVE
+          }`}
         >
           <span>
             {selectedRival ? `Rival: ${selectedRival.identity.shortName}` : 'Elegir rival'}
           </span>
-          <ChevronRight className="w-3.5 h-3.5 text-[#00C8FF]" />
+          <ChevronRight
+            className={`w-3.5 h-3.5 ${selectedRival ? 'text-white' : 'text-sky-400'}`}
+          />
         </button>
       </div>
     </aside>

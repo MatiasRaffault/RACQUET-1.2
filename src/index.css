@@ -369,23 +369,37 @@
 }
 
 .podium-chip-delta--positive {
-  background: linear-gradient(145deg, #065240, #031c19);
-  color: #39ffc4;
-  border: 1.5px solid #17eda9;
-  box-shadow: 0 0 12px rgba(23, 237, 169, 0.2);
+  background: linear-gradient(145deg, #07634d, #04241f);
+  color: #67ffd4;
+  border: 1.5px solid #2ef5b7;
+  box-shadow: 0 0 12px rgba(46, 245, 183, 0.25);
 }
 
 .podium-chip-delta--negative {
-  background: linear-gradient(145deg, #621124, #200712);
-  color: #ff7482;
-  border: 1.5px solid #ff7187;
-  box-shadow: 0 0 12px rgba(255, 113, 135, 0.2);
+  background: linear-gradient(145deg, #75152b, #290917);
+  color: #ff99a4;
+  border: 1.5px solid #ff7d91;
+  box-shadow: 0 0 12px rgba(255, 125, 145, 0.25);
 }
 
 .podium-chip-delta--neutral {
-  background: #1a2330;
-  color: #dae2ef;
-  border: 1.5px solid #718096;
+  background: #243044;
+  color: #f1f5f9;
+  border: 1.5px solid #94a3b8;
+}
+
+.podium-chip-delta--compact {
+  border-radius: 5px;
+  border-width: 1px;
+  pointer-events: none;
+}
+
+.podium-chip-delta--compact.podium-chip-delta--positive {
+  box-shadow: 0 0 8px rgba(46, 245, 183, 0.22);
+}
+
+.podium-chip-delta--compact.podium-chip-delta--negative {
+  box-shadow: 0 0 8px rgba(255, 125, 145, 0.22);
 }
 
 /* =====================================================================
@@ -724,6 +738,42 @@
 
 .player-bar-label-in {
   animation: playerBarLabelIn 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes chartAuraPulse {
+  0% {
+    box-shadow:
+      0 0 0 2px rgba(110, 231, 183, 0.9),
+      0 0 38px 2px rgba(0, 245, 184, 0.55),
+      0 0 18px rgba(0, 200, 255, 0.35),
+      inset 0 0 28px rgba(0, 245, 184, 0.16);
+  }
+  55% {
+    box-shadow:
+      0 0 0 1.5px rgba(52, 211, 153, 0.65),
+      0 0 30px 0 rgba(0, 245, 184, 0.36),
+      0 0 14px rgba(0, 200, 255, 0.22),
+      inset 0 0 22px rgba(0, 245, 184, 0.1);
+  }
+  100% {
+    box-shadow:
+      0 0 0 1px rgba(0, 245, 184, 0.34),
+      0 0 24px -2px rgba(0, 245, 184, 0.24),
+      inset 0 0 18px rgba(0, 200, 255, 0.06);
+  }
+}
+
+.chart-frame-aura {
+  border-color: rgba(52, 211, 153, 0.62);
+  box-shadow:
+    0 0 0 1px rgba(0, 245, 184, 0.34),
+    0 0 24px -2px rgba(0, 245, 184, 0.24),
+    inset 0 0 18px rgba(0, 200, 255, 0.06);
+}
+
+.chart-frame-aura-flash {
+  border-color: rgba(110, 231, 183, 0.92);
+  animation: chartAuraPulse 950ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {

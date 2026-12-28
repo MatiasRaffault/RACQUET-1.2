@@ -146,6 +146,58 @@ export const PodiumRankBadge: React.FC<PodiumRankBadgeProps> = ({ tour, rank }) 
   );
 };
 
+export function getDeltaDisplayMeta(delta: number, metricDef: MetricDefinition) {
+  const roundedDelta = Number(delta.toFixed(1));
+  const isNeutral = roundedDelta === 0;
+  const isPositiveTone =
+    !isNeutral && (metricDef.sortDir === 'asc' ? roundedDelta < 0 : roundedDelta > 0);
+
+  const toneClass = isNeutral
+    ? 'podium-chip-delta--neutral'
+    : isPositiveTone
+    ? 'podium-chip-delta--positive'
+    : 'podium-chip-delta--negative';
+
+  const sign = isNeutral ? '' : roundedDelta > 0 ? '+' : '−';
+  const arrow = isNeutral ? '' : roundedDelta > 0 ? '▲' : '▼';
+  const deltaText = `Δ ${sign}${formatSpanishComma(roundedDelta, 1)}`;
+
+  return { roundedDelta, isNeutral, isPositiveTone, toneClass, sign, arrow, deltaText };
+}
+
+export interface PodiumDeltaChipProps {
+  delta: number;
+  metricDef: MetricDefinition;
+  className?: string;
+}
+
+export const PodiumDeltaChip: React.FC<PodiumDeltaChipProps> = ({
+  delta,
+  metricDef,
+  className = '',
+}) => {
+  const { toneClass, deltaText, arrow } = getDeltaDisplayMeta(delta, metricDef);
+
+  return (
+    <span
+      data-podium-badge="delta-compact"
+      className={`podium-chip-delta podium-chip-delta--compact ${toneClass} inline-flex items-center justify-center px-2 py-[2.5px] select-none shrink-0 ${className}`}
+    >
+      <span
+        className="inline-flex items-center justify-center gap-0.5 whitespace-nowrap tabular-nums text-[11px] font-extrabold tracking-tight"
+        style={{ transform: 'skewX(11deg)' }}
+      >
+        <span>{deltaText}</span>
+        {arrow && (
+          <span className="text-[0.75em] leading-none" aria-hidden="true">
+            {arrow}
+          </span>
+        )}
+      </span>
+    </span>
+  );
+};
+
 export interface PodiumDeltaBadgeProps {
   delta: number;
   sampleAvg: number;
@@ -175,20 +227,8 @@ export const PodiumDeltaBadge: React.FC<PodiumDeltaBadgeProps> = ({
   const closeTimerRef = useRef<number | null>(null);
   const pointerTypeRef = useRef<'mouse' | 'touch' | 'pen'>('mouse');
 
-  const roundedDelta = Number(delta.toFixed(1));
-  const isNeutral = roundedDelta === 0;
-  const isPositiveTone =
-    !isNeutral && (metricDef.sortDir === 'asc' ? roundedDelta < 0 : roundedDelta > 0);
-
-  const toneClass = isNeutral
-    ? 'podium-chip-delta--neutral'
-    : isPositiveTone
-    ? 'podium-chip-delta--positive'
-    : 'podium-chip-delta--negative';
-
-  const sign = isNeutral ? '' : roundedDelta > 0 ? '+' : '−';
-  const arrow = isNeutral ? '' : roundedDelta > 0 ? '▲' : '▼';
-  const deltaText = `Δ ${sign}${formatSpanishComma(roundedDelta, 1)}`;
+  const { roundedDelta, isNeutral, isPositiveTone, toneClass, sign, arrow, deltaText } =
+    getDeltaDisplayMeta(delta, metricDef);
 
   const isPctMetric = metricDef.format === 'pct';
   const suffix = isPctMetric ? '%' : '';

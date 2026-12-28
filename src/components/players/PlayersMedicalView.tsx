@@ -1,13 +1,28 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Crosshair, ExternalLink, FileText, Fingerprint, Info, ShieldCheck, X } from 'lucide-react';
+import {
+  ArrowLeft,
+  Crosshair,
+  ExternalLink,
+  FileText,
+  Fingerprint,
+  Info,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { MarginGauge } from './MarginGauge';
 import {
   PlayerMedicalReportCard,
   RiskFactorFullView,
-  RiskIndexPanel,
   type RiskFactorId,
-  type RiskViewMode,
 } from './RiskIndexModal';
+import { RiskBreakdownCard } from './RiskBreakdownCard';
+import { SurfaceIncidenceCard } from './SurfaceIncidenceCard';
+import {
+  buildRiskBreakdownData,
+  buildSurfaceIncidenceData,
+  eventMatchesSurfaceKey,
+  type SurfaceCardKey,
+} from './medicalCardsData';
 import type {
   BodyMapNode,
   BodyZoneId,
@@ -16,6 +31,11 @@ import type {
   PlayerMedicalProfile,
 } from '../../engine/medicalTelemetry';
 import type { RapidTour } from '../../types/rapid';
+import {
+  NEON_PRIMARY_ACTIVE,
+  NEON_SECONDARY_ACTIVE,
+  NEON_SECONDARY_INACTIVE,
+} from './neonStyles';
 
 interface PlayersMedicalViewProps {
   profile: PlayerMedicalProfile;
@@ -185,6 +205,7 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
   const [selectedZone, setSelectedZone] = useState<BodyZoneId | null>(null);
   const [selectedCellKey, setSelectedCellKey] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<EventFilter>('ALL');
+  const [surfaceFilter, setSurfaceFilter] = useState<SurfaceCardKey | null>(null);
   const [hoveredCell, setHoveredCell] = useState<{
     key: string;
     year: number;
@@ -194,7 +215,6 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
   const [activeBottomPanel, setActiveBottomPanel] = useState<'ledger' | 'risk'>('ledger');
   const [expandedRiskFactorId, setExpandedRiskFactorId] = useState<RiskFactorId | null>(null);
   const [isReportOpen, setIsReportOpen] = useState<boolean>(false);
-  const [riskView, setRiskView] = useState<RiskViewMode>('barras');
   const calendarRef = useRef<HTMLDivElement | null>(null);
 
   // Reset filters when switching player
@@ -202,6 +222,7 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
     setSelectedZone(null);
     setSelectedCellKey(null);
     setTypeFilter('ALL');
+    setSurfaceFilter(null);
     setExpandedRiskFactorId(null);
     setIsReportOpen(false);
   }, [playerName]);
@@ -230,6 +251,13 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
     return profile.events.find((e) => e.eventType === 'MOLESTIA');
   }, [profile.events]);
 
+  const riskBreakdownData = useMemo(() => buildRiskBreakdownData(profile), [profile]);
+  const surfaceIncidenceData = useMemo(() => buildSurfaceIncidenceData(profile), [profile]);
+  const dominantRiskFactorId = useMemo<RiskFactorId>(() => {
+    const sorted = [...riskBreakdownData.factors].sort((a, b) => b.points - a.points);
+    return sorted[0]?.factorId ?? 'recencia';
+  }, [riskBreakdownData.factors]);
+
   const heatmapFilteredEvents = useMemo(() => {
     if (typeFilter === 'ALL') return profile.events;
     return profile.events.filter((ev) => ev.eventType === typeFilter);
@@ -252,9 +280,48 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
       if (typeFilter !== 'ALL' && ev.eventType !== typeFilter) return false;
       if (selectedZone && ev.zoneId !== selectedZone) return false;
       if (selectedCellKey && `${ev.year}-${ev.month}` !== selectedCellKey) return false;
+      if (surfaceFilter && !eventMatchesSurfaceKey(ev.surface, surfaceFilter)) return false;
       return true;
     });
-  }, [profile.events, typeFilter, selectedZone, selectedCellKey]);
+  }, [profile.events, typeFilter, selectedZone, selectedCellKey, surfaceFilter]);
+
+  const activeSurfaceMeta = useMemo(() => {
+    if (!surfaceFilter) return null;
+    const item = surfaceIncidenceData.surfaces.find((s) => s.key === surfaceFilter);
+    const label = item?.shortLabel ?? (surfaceFilter === 'hard_indoor' ? 'Dura' : surfaceFilter === 'clay' ? 'Arcilla' : 'Césped');
+    const ringClass =
+      surfaceFilter === 'hard_indoor'
+        ? 'ring-2 ring-sky-400 ring-offset-1 ring-offset-[#080F1E] shadow-[0_0_12px_rgba(56,189,248,0.65)]'
+        : surfaceFilter === 'clay'
+        ? 'ring-2 ring-orange-400 ring-offset-1 ring-offset-[#080F1E] shadow-[0_0_12px_rgba(251,146,60,0.65)]'
+        : 'ring-2 ring-emerald-400 ring-offset-1 ring-offset-[#080F1E] shadow-[0_0_12px_rgba(74,222,128,0.65)]';
+    const pillClass =
+      surfaceFilter === 'hard_indoor'
+        ? 'bg-sky-500/20 border-sky-400/70 text-sky-200 shadow-[0_0_12px_rgba(56,189,248,0.3)]'
+        : surfaceFilter === 'clay'
+        ? 'bg-orange-500/20 border-orange-400/70 text-orange-200 shadow-[0_0_12px_rgba(251,146,60,0.3)]'
+        : 'bg-emerald-500/20 border-emerald-400/70 text-emerald-200 shadow-[0_0_12px_rgba(74,222,128,0.3)]';
+    const dotClass =
+      surfaceFilter === 'hard_indoor'
+        ? 'bg-sky-400'
+        : surfaceFilter === 'clay'
+        ? 'bg-orange-400'
+        : 'bg-emerald-400';
+    return { key: surfaceFilter, label, count: item?.count ?? 0, ringClass, pillClass, dotClass };
+  }, [surfaceFilter, surfaceIncidenceData.surfaces]);
+
+  const handleSelectSurfaceFromCard = (key: SurfaceCardKey) => {
+    setSelectedZone(null);
+    setSelectedCellKey(null);
+    setTypeFilter('ALL');
+    setSurfaceFilter(key);
+    setExpandedRiskFactorId(null);
+    setIsReportOpen(false);
+    setActiveBottomPanel('ledger');
+    requestAnimationFrame(() => {
+      calendarRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  };
 
   const positionedNodes = useMemo(
     () => computePositionedNodes(profile.nodes, tour),
@@ -308,25 +375,27 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
       id: 'ALL',
       label: 'Todos',
       count: profile.ownCount,
-      activeClass: 'bg-[#00C8FF]/20 border-[#00C8FF] text-white',
+      activeClass: NEON_PRIMARY_ACTIVE,
     },
     {
       id: 'RETIRO',
       label: 'Retiros',
       count: profile.retirosCount,
-      activeClass: 'bg-[#FF4D4D]/20 border-[#FF4D4D] text-[#FF8080]',
+      activeClass:
+        'bg-gradient-to-r from-rose-500 to-red-600 border border-rose-300/75 text-white shadow-[0_0_16px_rgba(244,63,94,0.55),inset_0_1px_1px_rgba(255,255,255,0.3)] font-semibold',
     },
     {
       id: 'BAJA',
       label: 'Bajas',
       count: profile.bajasCount,
-      activeClass: 'bg-[#F5B700]/20 border-[#F5B700] text-[#FFD166]',
+      activeClass:
+        'bg-gradient-to-r from-amber-400 to-orange-500 border border-amber-300/80 text-slate-950 shadow-[0_0_16px_rgba(245,158,11,0.55),inset_0_1px_1px_rgba(255,255,255,0.35)] font-semibold',
     },
     {
       id: 'MOLESTIA',
       label: 'Molestias',
       count: profile.molestiasCount,
-      activeClass: 'bg-[#00C8FF]/20 border-[#7CE8FF] text-[#7CE8FF]',
+      activeClass: NEON_SECONDARY_ACTIVE,
     },
   ];
 
@@ -498,8 +567,8 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
                     setActiveBottomPanel('risk');
                   }}
                   aria-pressed={activeBottomPanel === 'risk'}
-                  aria-label={`Ver desglose del Índice de Riesgo (${profile.riskIndexPct}%) en el panel 03`}
-                  title="Tocá para ver el desglose del Índice de Riesgo en el panel 03"
+                  aria-label={`Ver desglose del Índice de Riesgo (${profile.riskIndexPct}%)`}
+                  title="Tocá para ver el Desglose de Riesgo e Incidencia por Superficie"
                   className="w-full flex flex-col items-center gap-1 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00C8FF] rounded-lg"
                 >
                   <div className="flex items-center justify-between gap-1.5 w-full px-0.5">
@@ -671,10 +740,8 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
                   ? 'Tocá para ocultar el reporte y volver al calendario'
                   : 'Tocá para desplegar el reporte analítico y médico del jugador'
               }
-              className={`mt-1.5 w-full h-[28px] inline-flex items-center justify-center gap-1.5 px-3 rounded-lg border text-[11px] font-bold uppercase tracking-wider cursor-pointer transition focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00C8FF] ${
-                isReportOpen
-                  ? 'bg-[#00C8FF]/22 border-[#00C8FF] text-white shadow-[0_0_14px_rgba(0,200,255,0.3)]'
-                  : 'bg-[#0B172C] border-[#00C8FF]/45 text-[#7CE8FF] hover:bg-[#00C8FF]/18 hover:border-[#00C8FF] hover:text-white'
+              className={`mt-1.5 w-full h-8 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-full text-xs uppercase tracking-wider whitespace-nowrap cursor-pointer transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+                isReportOpen ? NEON_SECONDARY_ACTIVE : NEON_SECONDARY_INACTIVE
               }`}
             >
               <FileText className="w-3.5 h-3.5 shrink-0" strokeWidth={2.2} />
@@ -699,7 +766,67 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
               playerName={playerName}
               tour={tour}
               onClose={() => setIsReportOpen(false)}
+              onOpenRiskBreakdown={() => {
+                setIsReportOpen(false);
+                setExpandedRiskFactorId(null);
+                setActiveBottomPanel('risk');
+              }}
             />
+          ) : activeBottomPanel === 'risk' ? (
+            <div className="flex flex-col gap-3 flex-1 min-h-0 overflow-y-auto pr-0.5">
+              {/* Top navigation bar for Risk Breakdown view */}
+              <div className="bg-[#080F1E] border border-white/10 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div className="min-w-0">
+                  <h3 className="text-xs font-bold tracking-wider uppercase text-slate-200 truncate">
+                    02 · Índice de Riesgo · {playerName}
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    Eventos propios (2022–2026) · Sin valoración médica
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setExpandedRiskFactorId(dominantRiskFactorId)}
+                    title="Ver cálculo matemático completo de Recencia, Carga, Recurrencia y Regreso"
+                    className={`h-8 inline-flex items-center gap-1.5 px-3 rounded-full text-xs whitespace-nowrap transition-all duration-200 cursor-pointer ${NEON_SECONDARY_INACTIVE}`}
+                  >
+                    <Fingerprint className="w-3.5 h-3.5 text-[#7CE8FF]" strokeWidth={2.2} />
+                    <Info className="w-3 h-3 text-[#7CE8FF]" strokeWidth={2.4} />
+                    <span>Ver cálculo</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActiveBottomPanel('ledger')}
+                    className={`h-8 inline-flex items-center gap-1.5 px-3.5 rounded-lg text-xs whitespace-nowrap transition-all duration-200 cursor-pointer ${NEON_SECONDARY_INACTIVE}`}
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Volver al calendario</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Dual Analytical Cards Grid (Opción 02 + Opción 03) */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-stretch flex-1 min-h-0">
+                <RiskBreakdownCard
+                  riskScore={riskBreakdownData.riskScore}
+                  riskLevel={riskBreakdownData.riskLevel}
+                  factors={riskBreakdownData.factors}
+                  dominantFactor={riskBreakdownData.dominantFactor}
+                  onInspectFactor={(key) => {
+                    const matched = riskBreakdownData.factors.find((f) => f.key === key);
+                    setExpandedRiskFactorId(matched?.factorId ?? 'recencia');
+                  }}
+                />
+                <SurfaceIncidenceCard
+                  totalEvents={surfaceIncidenceData.totalEvents}
+                  surfaces={surfaceIncidenceData.surfaces}
+                  onSelectSurface={handleSelectSurfaceFromCard}
+                />
+              </div>
+            </div>
           ) : (
             <>
           {/* BLOQUE SUPERIOR: 02 · CALENDARIO MULTIANUAL (2022 - 2026) */}
@@ -721,14 +848,16 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
                       type="button"
                       onClick={() => {
                         setSelectedCellKey(null);
+                        if (tab.id === 'ALL') {
+                          setSurfaceFilter(null);
+                          setSelectedZone(null);
+                        }
                         setTypeFilter(tab.id);
                         setActiveBottomPanel('ledger');
                       }}
                       aria-pressed={isActive}
-                      className={`px-2 py-0.5 rounded-md border text-[11px] font-mono font-semibold tabular-nums transition cursor-pointer whitespace-nowrap ${
-                        isActive
-                          ? tab.activeClass
-                          : 'bg-[#060912]/80 border-white/10 text-slate-400 hover:text-white hover:border-white/25'
+                      className={`h-8 px-3 rounded-lg text-xs font-mono tabular-nums transition-all duration-200 cursor-pointer whitespace-nowrap ${
+                        isActive ? tab.activeClass : NEON_SECONDARY_INACTIVE
                       }`}
                     >
                       {tab.label} ({tab.count})
@@ -764,6 +893,11 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
                     const key = `${yr}-${mIdx}`;
                     const ev = heatmapMap.get(key) ?? null;
                     const isSelected = selectedCellKey === key;
+                    const matchesSurface =
+                      ev && activeSurfaceMeta
+                        ? eventMatchesSurfaceKey(ev.surface, activeSurfaceMeta.key)
+                        : false;
+                    const isDimmedBySurface = Boolean(ev && activeSurfaceMeta && !matchesSurface);
                     const bgClass = !ev
                       ? 'bg-[#121C2E]/85 hover:bg-[#1B2B45]'
                       : `${eventTypeStyle(ev.eventType).cellBg} hover:brightness-110`;
@@ -785,12 +919,18 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
                         onMouseLeave={() => setHoveredCell(null)}
                         aria-label={
                           ev
-                            ? `${mLabel} ${yr} (${ev.eventType}): ${ev.tournament} — ${ev.diagnosis}`
+                            ? `${mLabel} ${yr} (${ev.eventType} · ${ev.surface}): ${ev.tournament} — ${ev.diagnosis}`
                             : `${mLabel} ${yr}: Sin incidencias`
                         }
                         className={`h-[20px] rounded transition ${bgClass} ${
                           ev ? 'cursor-pointer' : 'cursor-default'
-                        } ${isSelected ? 'ring-2 ring-white ring-offset-1 ring-offset-[#080F1E]' : ''}`}
+                        } ${
+                          isSelected
+                            ? 'ring-2 ring-white ring-offset-1 ring-offset-[#080F1E]'
+                            : matchesSurface && activeSurfaceMeta
+                            ? `z-10 relative ${activeSurfaceMeta.ringClass}`
+                            : ''
+                        } ${isDimmedBySurface ? 'opacity-25 saturate-50' : ''}`}
                       />
                     );
                   })}
@@ -844,6 +984,19 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
                   <span className="w-2.5 h-2.5 rounded-sm bg-[#121C2E] border border-white/15" />
                   Sin incidencias
                 </span>
+                {activeSurfaceMeta && (
+                  <button
+                    type="button"
+                    onClick={() => setSurfaceFilter(null)}
+                    className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-[11px] font-semibold cursor-pointer transition hover:brightness-110 ${activeSurfaceMeta.pillClass}`}
+                  >
+                    <span className={`w-2 h-2 rounded-[2px] ${activeSurfaceMeta.dotClass}`} />
+                    <span>
+                      Marcadas: {activeSurfaceMeta.label} ({activeSurfaceMeta.count})
+                    </span>
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
               </div>
               {profile.lastAbsenceDateLabel && (
                 <span className="text-[11px] text-slate-400 font-mono tabular-nums">
@@ -853,35 +1006,30 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
             </div>
           </div>
 
-          {/* BLOQUE INFERIOR: 03 · ÍNDICE DE RIESGO O REGISTRO CRONOLÓGICO */}
+          {/* BLOQUE INFERIOR: 03 · REGISTRO CRONOLÓGICO Y FUENTES VERIFICADAS */}
           <div className="bg-[#080F1E] border border-white/10 rounded-xl p-2.5 flex-1 flex flex-col min-h-0">
-            {activeBottomPanel === 'risk' ? (
-              <RiskIndexPanel
-                profile={profile}
-                playerName={playerName}
-                initialView={riskView}
-                onViewChange={setRiskView}
-                onExpandFactor={(id) => setExpandedRiskFactorId(id)}
-              />
-            ) : (
-              <>
+            <>
             <div className="flex items-center justify-between gap-2 mb-2 shrink-0">
               <h3 className="text-xs font-bold tracking-wider uppercase text-slate-200">
                 03 · Registro Cronológico y Fuentes Verificadas
               </h3>
-              {(activeZoneLabel || selectedCellKey || typeFilter !== 'ALL') && (
+              {(activeZoneLabel || selectedCellKey || activeSurfaceMeta || typeFilter !== 'ALL') && (
                 <button
                   type="button"
                   onClick={() => {
                     setSelectedZone(null);
                     setSelectedCellKey(null);
+                    setSurfaceFilter(null);
                     setTypeFilter('ALL');
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#00C8FF]/15 border border-[#00C8FF]/40 text-[11px] font-semibold text-[#7CE8FF] hover:text-white cursor-pointer"
+                  className={`inline-flex items-center gap-1 h-8 px-3 rounded-full text-xs whitespace-nowrap transition-all duration-200 cursor-pointer ${
+                    activeSurfaceMeta ? `border ${activeSurfaceMeta.pillClass}` : NEON_SECONDARY_ACTIVE
+                  }`}
                 >
                   <span>
                     Filtro:{' '}
-                    {activeZoneLabel ??
+                    {activeSurfaceMeta?.label ??
+                      activeZoneLabel ??
                       selectedCellKey ??
                       (typeFilter === 'RETIRO'
                         ? 'Retiros'
@@ -1030,8 +1178,7 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
                 </strong>
               </span>
             </div>
-              </>
-            )}
+            </>
           </div>
             </>
           )}

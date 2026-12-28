@@ -36,6 +36,17 @@ const EMPTY_STATS = {
   breakPointsFaced: null,
 };
 
+function parseFirstSetWon(score: string, won: boolean): boolean {
+  const first = score.match(/\b(\d+)-(\d+)/);
+  if (!first) return won;
+  return Number(first[1]) > Number(first[2]);
+}
+
+function parseTiebreaksCount(score: string): number {
+  const matches = score.match(/\b(?:7-6|6-7)(?:\(\d+\))?/g);
+  return matches ? matches.length : 0;
+}
+
 function toExhibitionPerspective(spec: ExhibitionSeedSpec): PlayerMatchPerspective {
   const ts = new Date(`${spec.date}T16:00:00Z`).getTime();
   return {
@@ -57,7 +68,7 @@ function toExhibitionPerspective(spec: ExhibitionSeedSpec): PlayerMatchPerspecti
     score: spec.score,
     status: 'Finished',
     won: spec.won,
-    wonFirstSet: spec.won,
+    wonFirstSet: parseFirstSetWon(spec.score, spec.won),
     wonASet: spec.won || spec.setsPlayed >= 3,
     wonStraightSets: spec.won && spec.setsPlayed <= 2,
     wonBagelSet: false,
@@ -73,7 +84,7 @@ function toExhibitionPerspective(spec: ExhibitionSeedSpec): PlayerMatchPerspecti
     opponentGames: spec.opponentGames,
     totalGames: spec.totalGames,
     firstSetGames: null,
-    tiebreaksPlayed: 0,
+    tiebreaksPlayed: parseTiebreaksCount(spec.score),
     firstBreakOwn: false,
     firstPointOwn: false,
     playerStats: EMPTY_STATS,
@@ -89,7 +100,75 @@ function toExhibitionPerspective(spec: ExhibitionSeedSpec): PlayerMatchPerspecti
  * never mixed into official ATP/WTA ranking metrics or Set Decay.
  */
 const VERIFIED_EXHIBITION_SPECS: ExhibitionSeedSpec[] = [
-  // --- Six Kings Slam (Riyadh, Saudi Arabia · Dec 27, 2026) ---
+  // --- Six Kings Slam (Riyadh, Saudi Arabia · Dec 28, 2026 — Semifinals) ---
+  {
+    matchId: 'EXH:SIX-KINGS-2026-SF-ZVER',
+    playerId: 'ATP:ZVER1',
+    date: '2026-12-28',
+    tournamentId: 'six-kings-slam-2026',
+    tournamentName: 'Six Kings Slam (Riyadh)',
+    countryCode: 'SA',
+    round: 'SF',
+    surface: 'Hard Indoor',
+    baseSurface: 'Hard',
+    indoor: true,
+    opponentId: 'ATP:DJOK1',
+    opponentName: 'Novak Djokovic',
+    opponentNationality: 'RS',
+    won: false,
+    score: '3-6 4-6',
+    setsPlayed: 2,
+    playerGames: 7,
+    opponentGames: 12,
+    totalGames: 19,
+    durationMinutes: 91,
+  },
+  {
+    matchId: 'EXH:SIX-KINGS-2026-SF-DJOK',
+    playerId: 'ATP:DJOK1',
+    date: '2026-12-28',
+    tournamentId: 'six-kings-slam-2026',
+    tournamentName: 'Six Kings Slam (Riyadh)',
+    countryCode: 'SA',
+    round: 'SF',
+    surface: 'Hard Indoor',
+    baseSurface: 'Hard',
+    indoor: true,
+    opponentId: 'ATP:ZVER1',
+    opponentName: 'Alexander Zverev',
+    opponentNationality: 'DE',
+    won: true,
+    score: '6-3 6-4',
+    setsPlayed: 2,
+    playerGames: 12,
+    opponentGames: 7,
+    totalGames: 19,
+    durationMinutes: 91,
+  },
+  {
+    matchId: 'EXH:SIX-KINGS-2026-SF-ALCA',
+    playerId: 'ATP:ALCA1',
+    date: '2026-12-28',
+    tournamentId: 'six-kings-slam-2026',
+    tournamentName: 'Six Kings Slam (Riyadh)',
+    countryCode: 'SA',
+    round: 'SF',
+    surface: 'Hard Indoor',
+    baseSurface: 'Hard',
+    indoor: true,
+    opponentId: 'OPP:MUSE1',
+    opponentName: 'Lorenzo Musetti',
+    opponentNationality: 'IT',
+    won: false,
+    score: '4-6 5-7',
+    setsPlayed: 2,
+    playerGames: 9,
+    opponentGames: 13,
+    totalGames: 22,
+    durationMinutes: 87,
+  },
+
+  // --- Six Kings Slam (Riyadh, Saudi Arabia · Dec 27, 2026 — Quarterfinals) ---
   {
     matchId: 'EXH:SIX-KINGS-2026-QF-ZVER',
     playerId: 'ATP:ZVER1',
@@ -110,7 +189,7 @@ const VERIFIED_EXHIBITION_SPECS: ExhibitionSeedSpec[] = [
     playerGames: 13,
     opponentGames: 9,
     totalGames: 22,
-    durationMinutes: null,
+    durationMinutes: 98,
   },
   {
     matchId: 'EXH:SIX-KINGS-2026-QF-RUUD',
@@ -132,7 +211,7 @@ const VERIFIED_EXHIBITION_SPECS: ExhibitionSeedSpec[] = [
     playerGames: 9,
     opponentGames: 13,
     totalGames: 22,
-    durationMinutes: null,
+    durationMinutes: 98,
   },
   {
     matchId: 'EXH:SIX-KINGS-2026-QF-MEDV',
@@ -473,11 +552,33 @@ const VERIFIED_EXHIBITION_SPECS: ExhibitionSeedSpec[] = [
     durationMinutes: null,
   },
 
-  // --- UTS Gothenburg Super Stage (Gothenburg, Sweden · Dec 13, 2026) ---
+  // --- UTS Gothenburg Super Stage (Gothenburg, Sweden · Dec 12–13, 2026) ---
+  {
+    matchId: 'EXH:UTS-2026-CL-RUBL',
+    playerId: 'ATP:RUBL1',
+    date: '2026-12-13',
+    tournamentId: 'uts-gothenburg-2026',
+    tournamentName: 'UTS Gothenburg (Exhibición)',
+    countryCode: 'SE',
+    round: 'CL',
+    surface: 'Hard Indoor',
+    baseSurface: 'Hard',
+    indoor: true,
+    opponentId: 'OPP:UTS-BORG',
+    opponentName: 'Leo Borg',
+    opponentNationality: 'SE',
+    won: true,
+    score: '3-0 (UTS)',
+    setsPlayed: 3,
+    playerGames: null,
+    opponentGames: null,
+    totalGames: null,
+    durationMinutes: null,
+  },
   {
     matchId: 'EXH:UTS-2026-QF-RUBL',
     playerId: 'ATP:RUBL1',
-    date: '2026-12-13',
+    date: '2026-12-12',
     tournamentId: 'uts-gothenburg-2026',
     tournamentName: 'UTS Gothenburg (Exhibición)',
     countryCode: 'SE',
@@ -494,6 +595,54 @@ const VERIFIED_EXHIBITION_SPECS: ExhibitionSeedSpec[] = [
     playerGames: null,
     opponentGames: null,
     totalGames: null,
+    durationMinutes: null,
+  },
+
+  // --- Charlotte Invitational (Charlotte, NC, USA · Dec 11, 2026) ---
+  {
+    matchId: 'EXH:CHARLOTTE-2026-OSAK',
+    playerId: 'WTA:OSAK1',
+    date: '2026-12-11',
+    tournamentId: 'charlotte-invitational-2026',
+    tournamentName: 'Charlotte Invitational (Exhibición)',
+    countryCode: 'US',
+    round: 'EXH',
+    surface: 'Hard Indoor',
+    baseSurface: 'Hard',
+    indoor: true,
+    opponentId: 'OPP:ANIS1',
+    opponentName: 'Amanda Anisimova',
+    opponentNationality: 'US',
+    won: false,
+    score: '4-6 3-6',
+    setsPlayed: 2,
+    playerGames: 7,
+    opponentGames: 12,
+    totalGames: 19,
+    durationMinutes: null,
+  },
+
+  // --- World Team Tennis (USA · Dec 1, 2026) ---
+  {
+    matchId: 'EXH:WTT-2026-DEC01-PEGU',
+    playerId: 'WTA:PEGU1',
+    date: '2026-12-01',
+    tournamentId: 'wtt-2026',
+    tournamentName: 'World Team Tennis (Exhibición)',
+    countryCode: 'US',
+    round: 'RR',
+    surface: 'Hard Indoor',
+    baseSurface: 'Hard',
+    indoor: true,
+    opponentId: 'OPP:JOVI1',
+    opponentName: 'Iva Jovic',
+    opponentNationality: 'US',
+    won: true,
+    score: '7-6(5)',
+    setsPlayed: 1,
+    playerGames: 7,
+    opponentGames: 6,
+    totalGames: 13,
     durationMinutes: null,
   },
 ];

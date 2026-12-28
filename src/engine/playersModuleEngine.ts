@@ -33,6 +33,52 @@ export interface PlayerChartPoint {
   score: string;
   won: boolean;
   value: number;
+  isExhibition?: boolean;
+}
+
+export interface UntrackedExhibitionSlot {
+  matchId: string;
+  date: string;
+  opponentName: string;
+  opponentShort: string;
+  tournamentName: string;
+  score: string;
+  won: boolean;
+  durationMinutes: number | null;
+}
+
+const EXHIBITION_VERIFIED_METRICS = new Set<string>([
+  'totalGamesPerMatch',
+  'playerGamesPerMatch',
+  'gameHandicapAvg',
+  'setsPlayedPerMatch',
+  'winRatePct',
+  'lossRatePct',
+  'winASetPct',
+  'winFirstSetPct',
+  'winStraightSetsPct',
+  'tiebreaksPerMatch',
+]);
+
+function isExhibitionEntry(m: PlayerMatchPerspective): boolean {
+  return Boolean(m.isExhibition || m.tournamentLevel === 'E');
+}
+
+function getSafeMatchMetricValue(
+  m: PlayerMatchPerspective,
+  metricKey: string
+): number | null {
+  if (isExhibitionEntry(m)) {
+    if (!EXHIBITION_VERIFIED_METRICS.has(metricKey)) return null;
+    if (
+      (m.score.includes('UTS') || m.score === 'WTT Singles') &&
+      metricKey !== 'winRatePct' &&
+      metricKey !== 'lossRatePct'
+    ) {
+      return null;
+    }
+  }
+  return extractMatchMetricValue(m, metricKey);
 }
 
 export interface LineOutcomeSummary {
@@ -199,12 +245,23 @@ export function getPlayerMetricSeries(
   baselineAvg: number | null;
   filteredMatches: PlayerMatchPerspective[];
   baselineMatches: PlayerMatchPerspective[];
+  untrackedExhibitions: UntrackedExhibitionSlot[];
 } {
-  const basePeriodMatches = filterPlayerMatches(player.matches, surface, 'ALL', period);
+  const seenIds = new Set<string>();
+  const combinedMatches = [...player.matches, ...(player.exhibitionMatches ?? [])]
+    .filter((m) => {
+      if (seenIds.has(m.matchId)) return false;
+      seenIds.add(m.matchId);
+      return true;
+    })
+    .sort((a, b) => b.timestamp - a.timestamp);
+
+  const periodScanKey: RankingStatsWindowKey = period === 'SEASON' ? 'SEASON' : 'ALL';
+  const basePeriodMatches = filterPlayerMatches(combinedMatches, surface, 'ALL', periodScanKey);
   const tierMatches = rivalTier
     ? basePeriodMatches.filter((m) => matchesRivalTier(m.opponentRank, rivalTier))
     : basePeriodMatches;
-  const filteredMatches = h2hOpponentName
+  const scopedMatches = h2hOpponentName
     ? tierMatches.filter((m) => {
         const oppLower = m.opponentName.toLowerCase();
         const targetLower = h2hOpponentName.toLowerCase();
@@ -212,12 +269,23 @@ export function getPlayerMetricSeries(
         return oppLower === targetLower || oppLower.includes(surname);
       })
     : tierMatches;
+
+  const validMatches = scopedMatches.filter((m) => {
+    const val = getSafeMatchMetricValue(m, metricKey);
+    return val !== null && Number.isFinite(val);
+  });
+
+  const periodLimit =
+    period === 'U5' ? 5 : period === 'U10' ? 10 : period === 'U15' ? 15 : period === 'U20' ? 20 : null;
+  const filteredMatches = periodLimit !== null ? validMatches.slice(0, periodLimit) : validMatches;
+
+  // Keep baselines strictly official so ATP/WTA benchmarks remain pure
   const baselineMatches = filterPlayerMatches(player.matches, surface, 'ALL', 'ALL');
 
   const extractValid = (list: PlayerMatchPerspective[]): PlayerChartPoint[] =>
     list
-      .map((m) => {
-        const val = extractMatchMetricValue(m, metricKey);
+      .map((m): PlayerChartPoint | null => {
+        const val = getSafeMatchMetricValue(m, metricKey);
         if (val === null || !Number.isFinite(val)) return null;
         return {
           matchId: m.matchId,
@@ -230,6 +298,7 @@ export function getPlayerMetricSeries(
           score: m.score,
           won: m.won,
           value: round1(val),
+          isExhibition: isExhibitionEntry(m),
         };
       })
       .filter((item): item is PlayerChartPoint => item !== null);
@@ -238,6 +307,39 @@ export function getPlayerMetricSeries(
   const allFilteredPoints = extractValid(filteredMatches);
   const cap = period === 'U5' ? 5 : period === 'U10' ? 10 : period === 'U15' ? 15 : maxDisplayPoints;
   const points = allFilteredPoints.slice(0, cap).reverse();
+
+  // Detect recent exhibition matches that happened AFTER the newest plotted bar
+  // whose requested stat (e.g. Aces, DF) wasn't published officially.
+  const latestPlottedDate = points.length > 0 ? points[points.length - 1].date : '';
+  const untrackedExhibitions: UntrackedExhibitionSlot[] = !rivalTier
+    ? (player.exhibitionMatches ?? [])
+        .filter((m) => {
+          if (m.status !== 'Finished') return false;
+          if (surface !== 'All' && m.baseSurface !== surface) return false;
+          if (h2hOpponentName) {
+            const oppLower = m.opponentName.toLowerCase();
+            const targetLower = h2hOpponentName.toLowerCase();
+            const surname = targetLower.split(/\s+/).pop() ?? targetLower;
+            if (oppLower !== targetLower && !oppLower.includes(surname)) return false;
+          }
+          if (latestPlottedDate && m.date <= latestPlottedDate) return false;
+          const val = getSafeMatchMetricValue(m, metricKey);
+          return val === null || !Number.isFinite(val);
+        })
+        .sort((a, b) => b.timestamp - a.timestamp)
+        .slice(0, 3)
+        .reverse()
+        .map((m) => ({
+          matchId: m.matchId,
+          date: m.date,
+          opponentName: m.opponentName,
+          opponentShort: getOpponentShort(m.opponentName),
+          tournamentName: m.tournamentName,
+          score: m.score,
+          won: m.won,
+          durationMinutes: m.durationMinutes,
+        }))
+    : [];
 
   const windowAvg =
     allFilteredPoints.length > 0
@@ -276,8 +378,12 @@ export function getPlayerMetricSeries(
     points,
     windowAvg,
     baselineAvg,
-    filteredMatches,
+    filteredMatches: filteredMatches.filter((m) => {
+      const val = getSafeMatchMetricValue(m, metricKey);
+      return val !== null && Number.isFinite(val);
+    }),
     baselineMatches,
+    untrackedExhibitions,
   };
 }
 

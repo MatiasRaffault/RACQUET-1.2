@@ -2060,7 +2060,8 @@ export const PlayerMedicalReportCard: React.FC<{
   playerName: string;
   tour: RapidTour;
   onClose: () => void;
-}> = ({ profile, playerName, tour, onClose }) => {
+  onOpenRiskBreakdown?: () => void;
+}> = ({ profile, playerName, tour, onClose, onOpenRiskBreakdown }) => {
   const computed = useRiskIndexData(profile);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
@@ -2080,32 +2081,17 @@ export const PlayerMedicalReportCard: React.FC<{
     .map((n) => n.zoneLabel.toLowerCase())
     .join(' y ');
 
-  // Analyze real court surfaces strictly from profile.events (ignore off-tour / empty)
-  const surfaceAnalysis = useMemo(() => {
-    const counts = new Map<string, number>();
-    let totalCourtEvents = 0;
-
+  // Count valid court events strictly from profile.events (ignore off-tour / empty)
+  const courtEventsCount = useMemo(() => {
+    let total = 0;
     for (const ev of profile.events) {
       const raw = (ev.surface ?? '').trim();
       if (!raw || /^fuera de gira$/i.test(raw) || raw === '-' || /^n\/a$/i.test(raw)) {
         continue;
       }
-      const parts = raw
-        .split('/')
-        .map((p) => p.trim())
-        .filter((p) => p && !/^fuera de gira$/i.test(p));
-      if (parts.length === 0) continue;
-      totalCourtEvents += 1;
-      for (const p of parts) {
-        counts.set(p, (counts.get(p) ?? 0) + 1);
-      }
+      total += 1;
     }
-
-    const sorted = Array.from(counts.entries()).sort((a, b) => b[1] - a[1]);
-    const top = sorted[0] ?? null;
-    // Only highlight surfaces when there is real repeated evidence (>= 2 incidents on the same surface)
-    const shouldShow = Boolean(top && top[1] >= 2 && totalCourtEvents >= 2);
-    return { sorted, top, totalCourtEvents, shouldShow };
+    return total;
   }, [profile.events]);
 
   const statusLine =
@@ -2255,33 +2241,15 @@ export const PlayerMedicalReportCard: React.FC<{
           <p className="text-[14px] leading-[1.6] text-slate-200">{paragraph2}</p>
         </div>
 
-        {surfaceAnalysis.shouldShow && surfaceAnalysis.top && (
-          <div className="rounded-xl bg-[#0D1B34] border border-[#00C8FF]/30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#7CE8FF] mb-0.5">
-                Superficie de mayor incidencia
-              </div>
-              <p className="text-[13px] leading-[1.45] text-slate-200">
-                <strong className="text-white">{surfaceAnalysis.top[0]}</strong> concentra{' '}
-                {surfaceAnalysis.top[1]} de los {surfaceAnalysis.totalCourtEvents} episodios en
-                cancha de {playerName}, un factor a considerar al planificar transiciones y carga
-                semanal en esa superficie.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-              {surfaceAnalysis.sorted.map(([surf, cnt]) => (
-                <span
-                  key={`surf-${surf}`}
-                  className={`px-2.5 py-1 rounded-md border text-[11px] font-mono font-semibold tabular-nums whitespace-nowrap ${
-                    surf === surfaceAnalysis.top?.[0]
-                      ? 'bg-[#00C8FF]/18 border-[#00C8FF]/60 text-white'
-                      : 'bg-[#071020] border-white/12 text-slate-300'
-                  }`}
-                >
-                  {surf}: {cnt}
-                </span>
-              ))}
-            </div>
+        {onOpenRiskBreakdown && courtEventsCount > 0 && (
+          <div className="flex items-center justify-end">
+            <button
+              type="button"
+              onClick={onOpenRiskBreakdown}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-cyan-500/35 bg-cyan-500/10 hover:bg-cyan-500/20 hover:border-cyan-400 text-xs font-semibold text-cyan-300 hover:text-white cursor-pointer transition"
+            >
+              <span>Ver desglose de riesgo e incidencia por superficie</span>
+            </button>
           </div>
         )}
       </div>

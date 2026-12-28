@@ -8,6 +8,7 @@ import type {
   TournamentInfo,
 } from '../types/rapid';
 import { getExhibitionMatchesForPlayer } from './exhibitionMatches';
+import { getRecentOfficialUpdatesForPlayer } from './recentOfficialUpdates';
 import { buildCareerYearlyStats } from './careerYearlyStats';
 
 /** Deterministic Mulberry32 PRNG (per PDF spec page 7) */
@@ -1879,7 +1880,16 @@ function buildRealisticScore(
 }
 
 export const ALL_PLAYERS: PlayerRecord[] = [...ATP_BLUEPRINTS, ...WTA_BLUEPRINTS].map((bp) => {
-  const matches = buildPlayerMatches(bp);
+  const baseMatches = buildPlayerMatches(bp);
+  const officialUpdates = getRecentOfficialUpdatesForPlayer(bp.identity.playerId);
+  const seenIds = new Set<string>();
+  const matches = [...officialUpdates, ...baseMatches]
+    .filter((m) => {
+      if (seenIds.has(m.matchId)) return false;
+      seenIds.add(m.matchId);
+      return true;
+    })
+    .sort((a, b) => b.timestamp - a.timestamp);
   const debutYear = 2026 - bp.identity.careerDistinctYears + 1;
   const identity: PlayerIdentity = {
     ...bp.identity,

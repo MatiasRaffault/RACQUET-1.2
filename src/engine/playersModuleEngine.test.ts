@@ -157,3 +157,49 @@ test('getPlayerMetricSeries filters points accurately by selected rival tier', (
   assert.ok(top10.points.every((p) => p.opponentRank !== null && p.opponentRank >= 1 && p.opponentRank <= 10));
   assert.ok(top1130.points.every((p) => p.opponentRank !== null && p.opponentRank >= 11 && p.opponentRank <= 30));
 });
+
+test('getPlayerMetricSeries includes verified late-Nov official matches and Dec exhibitions without inventing serve stats', () => {
+  const zverev = ALL_PLAYERS.find((p) => p.identity.playerId === 'ATP:ZVER1')!;
+
+  // Aces: ends with verified Davis Cup QF (2026-11-26 vs Arthur Fery, 9 aces),
+  // and exposes Dec 27–28 Six Kings Slam exhibitions as untrackedExhibitions (no fake aces)
+  const acesSeries = getPlayerMetricSeries(zverev, 'acesPerMatch', 'U15', 'All', 15);
+  const lastAcePt = acesSeries.points[acesSeries.points.length - 1];
+  assert.equal(lastAcePt.date, '2026-11-26');
+  assert.equal(lastAcePt.opponentName, 'Arthur Fery');
+  assert.equal(lastAcePt.value, 9);
+  assert.equal(acesSeries.untrackedExhibitions.length, 2);
+  assert.equal(acesSeries.untrackedExhibitions[0].opponentName, 'Casper Ruud');
+  assert.equal(acesSeries.untrackedExhibitions[1].opponentName, 'Novak Djokovic');
+
+  // Total games: plots verified Six Kings Slam exhibitions directly with isExhibition = true
+  const gamesSeries = getPlayerMetricSeries(zverev, 'totalGamesPerMatch', 'U15', 'All', 15);
+  const lastTwo = gamesSeries.points.slice(-2);
+  assert.equal(lastTwo[0].opponentName, 'Casper Ruud');
+  assert.equal(lastTwo[0].value, 22);
+  assert.equal(lastTwo[0].isExhibition, true);
+  assert.equal(lastTwo[1].opponentName, 'Novak Djokovic');
+  assert.equal(lastTwo[1].value, 19);
+  assert.equal(lastTwo[1].isExhibition, true);
+  assert.equal(gamesSeries.untrackedExhibitions.length, 0);
+
+  // Placeholder boolean metric (firstBreakPct) must NOT plot exhibitions as fabricated 0%
+  const fbSeries = getPlayerMetricSeries(zverev, 'firstBreakPct', 'U15', 'All', 15);
+  assert.ok(fbSeries.points.every((p) => !p.isExhibition));
+  assert.equal(fbSeries.untrackedExhibitions.length, 2);
+
+  // Updated ATP & WTA Dec 2026 exhibitions
+  const rublev = ALL_PLAYERS.find((p) => p.identity.playerId === 'ATP:RUBL1')!;
+  assert.equal(rublev.exhibitionMatches?.length, 2);
+  assert.equal(rublev.exhibitionMatches?.[0].date, '2026-12-13');
+  assert.equal(rublev.exhibitionMatches?.[1].date, '2026-12-12');
+
+  const osaka = ALL_PLAYERS.find((p) => p.identity.playerId === 'WTA:OSAK1')!;
+  assert.equal(osaka.exhibitionMatches?.length, 2);
+  assert.equal(osaka.exhibitionMatches?.[1].date, '2026-12-11');
+
+  const pegula = ALL_PLAYERS.find((p) => p.identity.playerId === 'WTA:PEGU1')!;
+  assert.equal(pegula.exhibitionMatches?.length, 2);
+  assert.equal(pegula.exhibitionMatches?.[1].date, '2026-12-01');
+});
+

@@ -1,0 +1,363 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import type { PlayerMatchPerspective, PlayerRecord } from '../../types/rapid';
+import {
+  buildCompetitiveLoadData,
+  computeCompetitiveLoadMetrics,
+  computeIccScore,
+  computePlayerLoad,
+  computeTourLoadBaseline,
+  countTiebreaksFromMatch,
+  getComparisonLabel,
+  getIccLevel,
+  getLoadDiffLabel,
+  getLoadDiffTone,
+  getLollipopPos,
+  getPlayerAllLoadMatches,
+  getRankingStratum,
+} from './competitiveLoadData';
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 86_400_000;
+
+function makeMatch(overrides: Partial<PlayerMatchPerspective> & { timestamp: number }): PlayerMatchPerspective {
+  return {
+    matchId: `m-${overrides.timestamp}`,
+    date: '2026-05-01',
+    seasonYear: 2026,
+    tournamentId: 't1',
+    tournamentName: 'Madrid Open',
+    tournamentLevel: 'M',
+    round: 'R16',
+    roundOrder: 4,
+    surface: 'Clay Outdoor',
+    baseSurface: 'Clay',
+    indoor: false,
+    bestOf: 3,
+    score: '6-4 6-3',
+    status: 'Finished',
+    won: true,
+    wonFirstSet: true,
+    wonASet: true,
+    wonStraightSets: true,
+    wonBagelSet: false,
+    wonFromBehind: false,
+    playerRank: 3,
+    opponentId: 'opp-1',
+    opponentName: 'Rival Test',
+    opponentNationality: 'ES',
+    opponentRank: 18,
+    durationMinutes: 100,
+    setsPlayed: 2,
+    playerGames: 12,
+    opponentGames: 7,
+    totalGames: 19,
+    firstSetGames: 10,
+    tiebreaksPlayed: 0,
+    firstBreakOwn: true,
+    firstPointOwn: true,
+    playerStats: {} as PlayerMatchPerspective['playerStats'],
+    opponentStats: {} as PlayerMatchPerspective['opponentStats'],
+    hasCompleteServeStats: true,
+    eloAfter: 2050,
+    ...overrides,
+  };
+}
+
+function makePlayer(
+  id: string,
+  matches: PlayerMatchPerspective[],
+  rank = 3,
+  tour: 'ATP' | 'WTA' = 'ATP'
+): PlayerRecord {
+  return {
+    identity: {
+      playerId: id,
+      officialName: `Player ${id}`,
+      shortName: id,
+      initials: 'PL',
+      nationality: 'DE',
+      countryName: 'Germany',
+      tour,
+      hand: 'R',
+      heightCm: 190,
+      age: 26,
+      latestRank: rank,
+      points: 7000,
+      rankDelta: 0,
+      careerDistinctYears: 8,
+      careerActiveYears: 8,
+      jerseyPrimary: '#000',
+      jerseySecondary: '#fff',
+      skinTone: '#ccc',
+      hairColor: '#333',
+      hairStyle: 'short',
+      accentColor: '#0ea5e9',
+      kitBrand: 'adidas',
+    },
+    matches,
+  } as PlayerRecord;
+}
+
+test('computeIccScore matches exact prompt formula and edge cases', () => {
+  assert.equal(
+    computeIccScore({ matchesCount: 0, gamesPlayed: 0, tiebreaksPlayed: 0, avgRestHours: 72 }),
+    0
+  );
+
+  // Example: 5 matches, 138 games, 3 TB, 36h rest -> ((138+9)/5) * (48/36) * 2.2 = 29.4 * 1.3333 * 2.2 = 86.24 -> 86
+  assert.equal(
+    computeIccScore({ matchesCount: 5, gamesPlayed: 138, tiebreaksPlayed: 3, avgRestHours: 36 }),
+    86
+  );
+
+  // Floor avgRestHours at 18h and cap ICC at 100
+  assert.equal(
+    computeIccScore({ matchesCount: 2, gamesPlayed: 80, tiebreaksPlayed: 4, avgRestHours: 6 }),
+    100
+  );
+
+  // Healthy rest fallback: 1 match, 19 games, 0 TB, 72h rest -> 19 * (48/72) * 2.2 = 27.86 -> 28
+  assert.equal(
+    computeIccScore({ matchesCount: 1, gamesPlayed: 19, tiebreaksPlayed: 0, avgRestHours: 72 }),
+    28
+  );
+});
+
+test('getIccLevel classifies BAJA (<45), MEDIA (45-69), and ALTA (>=70)', () => {
+  assert.equal(getIccLevel(0), 'BAJA');
+  assert.equal(getIccLevel(44), 'BAJA');
+  assert.equal(getIccLevel(45), 'MEDIA');
+  assert.equal(getIccLevel(69), 'MEDIA');
+  assert.equal(getIccLevel(70), 'ALTA');
+  assert.equal(getIccLevel(100), 'ALTA');
+});
+
+test('getLollipopPos centers on baseline and clamps to [12, 88]', () => {
+  assert.equal(getLollipopPos(10, 0), 50);
+  assert.equal(getLollipopPos(10, 10), 50);
+  assert.equal(getLollipopPos(15, 10), 71);
+  assert.equal(getLollipopPos(5, 10), 29);
+  assert.equal(getLollipopPos(40, 10), 88);
+  assert.equal(getLollipopPos(0, 10), 12);
+});
+
+test('countTiebreaksFromMatch parses 7-6 and 6-7 sets accurately', () => {
+  assert.equal(countTiebreaksFromMatch({ score: '7-6(5) 4-6 6-7(2)', tiebreaksPlayed: 0 }), 2);
+  assert.equal(countTiebreaksFromMatch({ score: '6-4 6-3', tiebreaksPlayed: 0 }), 0);
+  assert.equal(countTiebreaksFromMatch({ score: '', tiebreaksPlayed: 1 }), 1);
+});
+
+test('computeCompetitiveLoadMetrics filters 14D vs 30D windows and calculates avgRestHours', () => {
+  const baseTs = Date.UTC(2026, 4, 20, 14, 0, 0);
+  const matches = [
+    makeMatch({ timestamp: baseTs, durationMinutes: 120, setsPlayed: 3, totalGames: 31, score: '7-6(4) 4-6 6-4', tiebreaksPlayed: 1 }),
+    makeMatch({ timestamp: baseTs - 36 * HOUR_MS, durationMinutes: 90, setsPlayed: 2, totalGames: 20, score: '6-4 6-4', tiebreaksPlayed: 0 }),
+    makeMatch({ timestamp: baseTs - 84 * HOUR_MS, durationMinutes: 150, setsPlayed: 3, totalGames: 35, score: '6-7(3) 7-6(5) 6-4', tiebreaksPlayed: 2 }),
+    // Outside 14D, inside 30D
+    makeMatch({ timestamp: baseTs - 20 * DAY_MS, durationMinutes: 80, setsPlayed: 2, totalGames: 18, score: '6-3 6-3', tiebreaksPlayed: 0 }),
+    // Walkover excluded
+    makeMatch({ timestamp: baseTs - 2 * DAY_MS, status: 'Walkover', durationMinutes: 0 }),
+  ];
+
+  const m14 = computeCompetitiveLoadMetrics(matches, '14D');
+  assert.equal(m14.matchesCount, 3);
+  assert.equal(m14.courtHours, 6);
+  assert.equal(m14.setsPlayed, 8);
+  assert.equal(m14.gamesPlayed, 86);
+  assert.equal(m14.tiebreaksPlayed, 3);
+  // Real off-court gaps (end of previous match -> start of next match):
+  // 84h ago (150m = 2.5h) -> 36h ago: 48 - 2.5 = 45.5h
+  // 36h ago (90m = 1.5h)  -> now:     36 - 1.5 = 34.5h
+  // Mean: (45.5 + 34.5) / 2 = 40h
+  assert.equal(m14.avgRestHours, 40);
+  assert.equal(m14.hasRestSample, true);
+  assert.equal(m14.windowTotalHours, 336);
+  assert.equal(m14.offCourtHours, 330);
+
+  const m30 = computeCompetitiveLoadMetrics(matches, '30D');
+  assert.equal(m30.matchesCount, 4);
+  assert.equal(m30.setsPlayed, 10);
+  assert.equal(m30.gamesPlayed, 104);
+  assert.equal(m30.courtHours, 7.3);
+  assert.equal(m30.windowTotalHours, 720);
+  assert.equal(m30.offCourtHours, 712.7);
+});
+
+test('computeCompetitiveLoadMetrics uses 72h healthy fallback when < 2 matches exist', () => {
+  const baseTs = Date.UTC(2026, 4, 20, 14, 0, 0);
+  const mSingle = computeCompetitiveLoadMetrics([makeMatch({ timestamp: baseTs, durationMinutes: 120 })], '14D');
+  assert.equal(mSingle.matchesCount, 1);
+  assert.equal(mSingle.avgRestHours, 72);
+  assert.equal(mSingle.hasRestSample, false);
+  assert.equal(mSingle.windowTotalHours, 336);
+  assert.equal(mSingle.offCourtHours, 334);
+});
+
+test('computeTourLoadBaseline and buildCompetitiveLoadData compute real tour averages', () => {
+  const baseTs = Date.UTC(2026, 4, 20, 14, 0, 0);
+  const p1 = makePlayer('a', [
+    makeMatch({ timestamp: baseTs, setsPlayed: 3, totalGames: 30, tiebreaksPlayed: 1, score: '7-6(2) 4-6 6-4' }),
+    makeMatch({ timestamp: baseTs - 48 * HOUR_MS, setsPlayed: 2, totalGames: 20, tiebreaksPlayed: 0 }),
+  ]);
+  const p2 = makePlayer('b', [
+    makeMatch({ timestamp: baseTs, setsPlayed: 2, totalGames: 22, tiebreaksPlayed: 0 }),
+    makeMatch({ timestamp: baseTs - 96 * HOUR_MS, setsPlayed: 2, totalGames: 20, tiebreaksPlayed: 0 }),
+  ]);
+
+  const baseline = computeTourLoadBaseline([p1, p2], '14D');
+  assert.equal(baseline.samplePlayers, 2);
+  assert.equal(baseline.setsPlayed, 4.5);
+  assert.equal(baseline.gamesPlayed, 46);
+  assert.equal(baseline.tiebreaksPlayed, 0.5);
+  // p1 gap: 48 - 100/60 = 46.33h (46); p2 gap: 96 - 100/60 = 94.33h (94); mean = 70h
+  assert.equal(baseline.avgRestHours, 70);
+
+  const data = buildCompetitiveLoadData(p1, [p1, p2], '14D');
+  assert.equal(data.matchesCount, 2);
+  assert.equal(data.tour, 'ATP');
+  assert.ok(data.positions.sets > 50, 'player above avg sets should sit right of 50%');
+  assert.ok(data.positions.rest < 50, 'player below avg rest should sit left of 50%');
+});
+
+test('getRankingStratum, getLoadDiffTone, getLoadDiffLabel, and getComparisonLabel behave accurately', () => {
+  assert.equal(getRankingStratum(1), 'Top 10');
+  assert.equal(getRankingStratum(10), 'Top 10');
+  assert.equal(getRankingStratum(11), 'Top 11-20');
+  assert.equal(getRankingStratum(20), 'Top 11-20');
+  assert.equal(getRankingStratum(21), 'Top 21-50');
+  assert.equal(getRankingStratum(50), 'Top 21-50');
+  assert.equal(getRankingStratum(51), 'Tour');
+
+  assert.equal(getLoadDiffTone(33), 'high');
+  assert.equal(getLoadDiffTone(10), 'high');
+  assert.equal(getLoadDiffTone(2), 'avg');
+  assert.equal(getLoadDiffTone(0), 'avg');
+  assert.equal(getLoadDiffTone(-9), 'avg');
+  assert.equal(getLoadDiffTone(-10), 'low');
+  assert.equal(getLoadDiffTone(-18), 'low');
+
+  assert.equal(getLoadDiffLabel(33, 'ATP'), '+33% vs ATP');
+  assert.equal(getLoadDiffLabel(0, 'WTA'), '0% vs WTA');
+  assert.equal(getLoadDiffLabel(-18, 'ATP'), '-18% vs ATP');
+
+  assert.equal(getComparisonLabel(12, 'ATP'), 'Sobre media ATP');
+  assert.equal(getComparisonLabel(0, 'WTA'), 'En media WTA');
+  assert.equal(getComparisonLabel(-12, 'ATP'), 'Bajo media ATP');
+});
+
+test('computePlayerLoad computes stratum baseline.icc, diffPct, diffLabel, and match rest intervals', () => {
+  const baseTs = Date.UTC(2026, 4, 20, 14, 0, 0);
+  const top1 = makePlayer(
+    'top1',
+    [
+      makeMatch({ timestamp: baseTs, setsPlayed: 3, totalGames: 32, tiebreaksPlayed: 1, score: '7-6(4) 4-6 6-4' }),
+      makeMatch({ timestamp: baseTs - 36 * HOUR_MS, setsPlayed: 3, totalGames: 30, tiebreaksPlayed: 1, score: '6-7(2) 6-4 6-4' }),
+    ],
+    2,
+    'ATP'
+  );
+  const top2 = makePlayer(
+    'top2',
+    [
+      makeMatch({ timestamp: baseTs, setsPlayed: 2, totalGames: 18, tiebreaksPlayed: 0, score: '6-3 6-3' }),
+      makeMatch({ timestamp: baseTs - 72 * HOUR_MS, setsPlayed: 2, totalGames: 18, tiebreaksPlayed: 0, score: '6-3 6-3' }),
+    ],
+    8,
+    'ATP'
+  );
+  // Outside Top 10 — should NOT skew Top 10 baseline when 2 active Top 10 players exist
+  const tourPeer = makePlayer(
+    'tour55',
+    [
+      makeMatch({ timestamp: baseTs, setsPlayed: 5, totalGames: 50, tiebreaksPlayed: 3, score: '7-6(1) 7-6(2) 7-6(3)' }),
+      makeMatch({ timestamp: baseTs - 24 * HOUR_MS, setsPlayed: 4, totalGames: 44, tiebreaksPlayed: 2 }),
+    ],
+    55,
+    'ATP'
+  );
+
+  const load = computePlayerLoad(top1, [top1, top2, tourPeer], '14D');
+  assert.equal(load.stratum, 'Top 10');
+  assert.equal(load.baseline.samplePlayers, 2);
+  assert.equal(load.baseline.usedTourFallback, false);
+
+  const expectedDiffPct = Math.round(((load.icc - load.baseline.icc) / load.baseline.icc) * 100);
+  assert.equal(load.diffPct, expectedDiffPct);
+  assert.equal(load.diffLabel, `${expectedDiffPct > 0 ? `+${expectedDiffPct}` : expectedDiffPct}% vs ATP`);
+  assert.equal(load.windowMatches.length, 2);
+  // 36h start-to-start minus 100m (1.67h) duration of previous match = 34.33h -> 34h real rest
+  assert.equal(load.windowMatches[0].restHoursBefore, 34);
+  assert.equal(load.windowMatches[1].restHoursBefore, null);
+});
+
+test('getPlayerAllLoadMatches and computePlayerLoad always merge exhibitionMatches with official matches', () => {
+  const baseTs = Date.UTC(2026, 11, 28, 18, 0, 0);
+  const official = makeMatch({
+    matchId: 'OFF-1',
+    timestamp: baseTs - 48 * HOUR_MS,
+    date: '2026-12-26',
+    durationMinutes: 120,
+    setsPlayed: 3,
+    totalGames: 30,
+    score: '6-4 4-6 6-4',
+    tiebreaksPlayed: 0,
+    tournamentLevel: 'M',
+  });
+  const exh1 = makeMatch({
+    matchId: 'EXH-1',
+    timestamp: baseTs - 24 * HOUR_MS,
+    date: '2026-12-27',
+    durationMinutes: 98,
+    setsPlayed: 2,
+    totalGames: 22,
+    score: '7-6(5) 6-3',
+    tiebreaksPlayed: 1,
+    tournamentLevel: 'E',
+    isExhibition: true,
+    opponentName: 'Casper Ruud',
+  });
+  const exh2 = makeMatch({
+    matchId: 'EXH-2',
+    timestamp: baseTs,
+    date: '2026-12-28',
+    durationMinutes: 91,
+    setsPlayed: 2,
+    totalGames: 19,
+    score: '3-6 4-6',
+    tiebreaksPlayed: 0,
+    tournamentLevel: 'E',
+    isExhibition: true,
+    opponentName: 'Novak Djokovic',
+  });
+  // Duplicate matchId should only be counted once
+  const dupOfficial = makeMatch({ ...official });
+
+  const player: PlayerRecord = {
+    ...makePlayer('zver-test', [official], 2, 'ATP'),
+    exhibitionMatches: [exh2, exh1, dupOfficial],
+  };
+
+  const merged = getPlayerAllLoadMatches(player);
+  assert.equal(merged.length, 3);
+  assert.equal(merged[0].matchId, 'EXH-2');
+  assert.equal(merged[1].matchId, 'EXH-1');
+  assert.equal(merged[2].matchId, 'OFF-1');
+
+  const load = computePlayerLoad(player, [player], '14D');
+  assert.equal(load.matchesCount, 3);
+  assert.equal(load.setsPlayed, 7);
+  assert.equal(load.gamesPlayed, 71);
+  assert.equal(load.tiebreaksPlayed, 1);
+  // 120 + 98 + 91 = 309 min = 5.15h -> 5.2h
+  assert.equal(load.courtHours, 5.2);
+  // Gaps:
+  // OFF-1 (120m = 2h) -> EXH-1 (24h start-to-start): 22h rest
+  // EXH-1 (98m = 1.63h) -> EXH-2 (24h start-to-start): 22.37h rest
+  // Mean: 22.18h -> 22h
+  assert.equal(load.avgRestHours, 22);
+  assert.equal(load.windowMatches[0].isExhibition, true);
+  assert.equal(load.windowMatches[1].isExhibition, true);
+  assert.equal(load.windowMatches[2].isExhibition, false);
+});
+
