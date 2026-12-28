@@ -702,7 +702,11 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
         <div
           data-testid="players-main-card"
           data-aura-active={isChartTabActive ? 'true' : 'false'}
-          className={`relative grid grid-cols-1 lg:grid-cols-12 gap-4 px-3.5 pb-3.5 pt-[17px] bg-[#0B1324] rounded-b-2xl rounded-tr-2xl border backdrop-blur-md transition-[border-color,box-shadow] duration-300 ${
+          className={`relative grid grid-cols-1 lg:grid-cols-12 ${
+            activeCardTab === 'load'
+              ? 'gap-0 p-2 pt-[10px]'
+              : 'gap-4 px-3.5 pb-3.5 pt-[17px]'
+          } bg-[#0B1324] rounded-b-2xl rounded-tr-2xl border backdrop-blur-md transition-[border-color,box-shadow] duration-300 ${
             isChartTabActive
               ? chartAuraFlash
                 ? 'chart-frame-aura chart-frame-aura-flash'

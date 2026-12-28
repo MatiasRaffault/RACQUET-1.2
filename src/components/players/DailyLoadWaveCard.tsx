@@ -91,11 +91,29 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
   const minPillTopPx = model.crests.reduce((mn, c) => Math.min(mn, c.pillAnchorYPx - 24), 0);
   const topClearancePx = embedded
     ? minPillTopPx < 0
-      ? Math.min(44, Math.abs(minPillTopPx) + 6)
-      : 10
+      ? Math.min(34, Math.abs(minPillTopPx) + 4)
+      : 6
     : minPillTopPx < 0
     ? Math.min(62, Math.abs(minPillTopPx) + 10)
     : 16;
+
+  // Key vertical gridline days for broadcast telemetry oscilloscope feel
+  const gridDays = useMemo(
+    () => model.axisDays.filter((d) => d.dayNumber === 1 || d.dayNumber === windowDays || d.dayNumber % (windowDays === 14 ? 2 : 5) === 0),
+    [model.axisDays, windowDays]
+  );
+
+  // Right-side numeric P_i threshold ticks aligned exactly with the 4 bands
+  const rightTicks = useMemo(
+    () => [
+      { value: `${model.scale.yMax.toFixed(1)}h`, topPct: 0, color: 'text-[#FCA5A5]' },
+      { value: `${model.scale.highMax.toFixed(1)}h`, topPct: model.scale.dividersYPct.criticalHigh, color: 'text-[#F87171]' },
+      { value: `${model.scale.midMax.toFixed(1)}h`, topPct: model.scale.dividersYPct.highMid, color: 'text-[#FB923C]' },
+      { value: `${model.scale.lowMax.toFixed(1)}h`, topPct: model.scale.dividersYPct.midLow, color: 'text-[#38BDF8]' },
+      { value: '0h', topPct: 100, color: 'text-slate-500' },
+    ],
+    [model.scale]
+  );
 
   return (
     <section
@@ -201,11 +219,11 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                 ? { marginTop: `${topClearancePx}px` }
                 : { marginTop: `${topClearancePx}px`, height: `${model.viewBoxHeight}px` }
             }
-            className={`w-full relative flex ${embedded ? 'flex-1 min-h-0' : ''}`}
+            className={`w-full relative flex ${embedded ? 'h-[312px] lg:h-full lg:min-h-[300px]' : ''}`}
           >
             {/* Full-width 4 Translucent Calibrated ICC v2 Intensity Zones */}
             <div
-              className="absolute inset-0 rounded-xl overflow-hidden border border-[#1E293B] pointer-events-none flex flex-col"
+              className="absolute inset-0 rounded-xl overflow-hidden border border-[#1E293B] bg-[#060C18] pointer-events-none flex flex-col"
               aria-hidden="true"
             >
               {/* 4. Peso Crítico */}
@@ -213,44 +231,44 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                 style={{
                   height: `${model.scale.bandHeightsPct.critical}%`,
                   background:
-                    'linear-gradient(90deg, rgba(239,68,68,0.22) 0%, rgba(239,68,68,0.10) 45%, rgba(239,68,68,0.18) 100%)',
+                    'linear-gradient(90deg, rgba(239,68,68,0.28) 0%, rgba(239,68,68,0.12) 42%, rgba(239,68,68,0.20) 100%)',
                 }}
-                className="w-full relative border-b border-dashed border-[#EF4444]/50"
+                className="w-full relative border-b border-dashed border-[#EF4444]/60"
               >
-                <div className="absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-[#EF4444]/85 via-[#EF4444]/40 to-[#EF4444]/75" />
+                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-[#EF4444]/95 via-[#EF4444]/50 to-[#EF4444]/85" />
               </div>
               {/* 3. Peso Alto */}
               <div
                 style={{
                   height: `${model.scale.bandHeightsPct.high}%`,
                   background:
-                    'linear-gradient(90deg, rgba(249,115,22,0.16) 0%, rgba(249,115,22,0.07) 45%, rgba(249,115,22,0.14) 100%)',
+                    'linear-gradient(90deg, rgba(249,115,22,0.20) 0%, rgba(249,115,22,0.08) 45%, rgba(249,115,22,0.15) 100%)',
                 }}
-                className="w-full border-b border-dashed border-[#F97316]/40"
+                className="w-full border-b border-dashed border-[#F97316]/48"
               />
               {/* 2. Peso Medio */}
               <div
                 style={{
                   height: `${model.scale.bandHeightsPct.mid}%`,
                   background:
-                    'linear-gradient(90deg, rgba(14,165,233,0.14) 0%, rgba(14,165,233,0.05) 45%, rgba(14,165,233,0.11) 100%)',
+                    'linear-gradient(90deg, rgba(14,165,233,0.16) 0%, rgba(14,165,233,0.06) 45%, rgba(14,165,233,0.12) 100%)',
                 }}
-                className="w-full border-b border-dashed border-[#0EA5E9]/32"
+                className="w-full border-b border-dashed border-[#0EA5E9]/38"
               />
               {/* 1. Liviano */}
               <div
                 style={{
                   height: `${model.scale.bandHeightsPct.low}%`,
                   background:
-                    'linear-gradient(90deg, rgba(16,185,129,0.13) 0%, rgba(16,185,129,0.04) 45%, rgba(16,185,129,0.10) 100%)',
+                    'linear-gradient(90deg, rgba(16,185,129,0.15) 0%, rgba(16,185,129,0.05) 45%, rgba(16,185,129,0.11) 100%)',
                 }}
                 className="w-full"
               />
             </div>
 
-            {/* Left Band Label Column — Wide & ultra-legible 4-weight scale */}
+            {/* Left Band Label Column — Compact & ultra-legible 4-weight scale */}
             <div
-              className="w-[112px] sm:w-[128px] shrink-0 h-full relative z-10 flex flex-col pointer-events-none select-none pl-3 pr-2 border-r border-slate-700/40"
+              className="w-[108px] sm:w-[122px] shrink-0 h-full relative z-10 flex flex-col pointer-events-none select-none pl-2.5 pr-2 border-r border-slate-700/45"
               aria-hidden="true"
             >
               <div
@@ -324,6 +342,23 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                     <stop offset="100%" stopColor="#10B981" stopOpacity="0.01" />
                   </linearGradient>
                 </defs>
+
+                {/* Vertical telemetry gridlines on key day ticks */}
+                {gridDays.map((d) => {
+                  const x = (d.xPct / 100) * model.viewBoxWidth;
+                  return (
+                    <line
+                      key={`vgrid-${d.dayNumber}`}
+                      x1={x}
+                      y1={0}
+                      x2={x}
+                      y2={model.viewBoxHeight}
+                      stroke="rgba(148,163,184,0.10)"
+                      strokeWidth={1}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  );
+                })}
 
                 {/* Vertical BO3 ↔ BO5 format transition guides in Mixto mode */}
                 {model.formatTransitions.map((tr) => {
@@ -552,12 +587,11 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                 );
               })}
 
-              {/* Floating Crest Labels (dark glass, Y-aware anti-collision) */}
+              {/* Floating Crest Labels (percentage-anchored to node Y so they never drift at any height) */}
               {model.crests.map((crest) => {
                 const isSelected = selectedMatchId === crest.match.matchId;
                 const passesFilter = matchPassesLedgerFilter(crest.match, ledgerFilter);
                 const isDimmed = isFiltered && !passesFilter;
-                const topPx = crest.pillAnchorYPx;
                 const showStem = crest.pillLiftPx > 26;
 
                 return (
@@ -566,7 +600,7 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                       <span
                         style={{
                           left: `${crest.xPct}%`,
-                          top: `${topPx}px`,
+                          top: `calc(${crest.yPct}% - ${crest.pillLiftPx}px)`,
                           height: `${Math.max(0, crest.pillLiftPx - 8)}px`,
                         }}
                         className={`absolute -translate-x-1/2 w-px border-l border-dotted pointer-events-none z-10 ${
@@ -586,8 +620,8 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                       data-testid={`wave-pill-${crest.match.matchId}`}
                       style={{
                         left: `${crest.xPct}%`,
-                        top: `${topPx}px`,
-                        transform: `${getCrestPillTransform(crest.align)} translateY(-100%)`,
+                        top: `${crest.yPct}%`,
+                        transform: `${getCrestPillTransform(crest.align)} translateY(calc(-100% - ${crest.pillLiftPx}px))`,
                       }}
                       onClick={() => toggleSelect(crest.match.matchId)}
                       onMouseEnter={() => setHoveredMatchId(crest.match.matchId)}
@@ -703,12 +737,34 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                 );
               })()}
             </div>
+
+            {/* Right-side P_i Equivalent Hours Numeric Scale */}
+            <div
+              className="hidden sm:block w-[36px] shrink-0 h-full relative z-10 pointer-events-none select-none border-l border-slate-700/40"
+              aria-hidden="true"
+            >
+              {rightTicks.map((tick) => (
+                <span
+                  key={tick.value}
+                  style={{ top: `${tick.topPct}%` }}
+                  className={`absolute left-1.5 font-mono text-[9.5px] font-bold tabular-nums whitespace-nowrap leading-none ${
+                    tick.topPct === 0
+                      ? 'translate-y-1.5'
+                      : tick.topPct === 100
+                      ? '-translate-y-3'
+                      : '-translate-y-1/2'
+                  } ${tick.color}`}
+                >
+                  {tick.value}
+                </span>
+              ))}
+            </div>
           </div>
 
           {/* Chronological X Axis (D1..D14 / D30) */}
-          <div className="flex mt-2.5">
-            <div className="w-[112px] sm:w-[128px] shrink-0" aria-hidden="true" />
-            <div className="flex-1 relative h-6">
+          <div className={`flex ${embedded ? 'mt-1.5' : 'mt-2.5'}`}>
+            <div className="w-[108px] sm:w-[122px] shrink-0" aria-hidden="true" />
+            <div className="flex-1 relative h-5">
               {model.axisDays.map((day) => {
                 const isAnySelected =
                   selectedMatchId !== null && day.matchIds.includes(selectedMatchId);
@@ -758,6 +814,7 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                 );
               })}
             </div>
+            <div className="hidden sm:block w-[36px] shrink-0" aria-hidden="true" />
           </div>
         </div>
       )}
