@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PlayerIdentity } from '../types/rapid';
 
 interface PlayerPortraitProps {
@@ -321,6 +321,166 @@ function getPlayerHeadshotInfo(player: PlayerIdentity): { url: string; isLocalCu
   return null;
 }
 
+interface PortraitSnapshot {
+  key: string;
+  player: PlayerIdentity;
+  url: string | null;
+  isLocalCutout: boolean;
+}
+
+const GLITCH_DURATION_MS = 560;
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function renderPedestalContent(player: PlayerIdentity) {
+  return (
+    <div className="relative w-full max-w-[116px] h-[144px] rounded-t-full bg-gradient-to-b from-[#0B1120]/90 via-[#080D1A]/95 to-[#060912] border-t-2 border-x border-white/15 flex flex-col items-center justify-center shadow-[0_-4px_24px_rgba(6,9,18,0.6)]">
+      <span
+        className="font-mono text-4xl font-extrabold tracking-tight text-white leading-none"
+        style={{ textShadow: '0 2px 12px rgba(6,9,18,0.9)' }}
+      >
+        {player.initials}
+      </span>
+      <span className="mt-1.5 text-[9.5px] font-mono font-semibold uppercase tracking-widest text-slate-400">
+        {player.nationality} #{player.latestRank}
+      </span>
+    </div>
+  );
+}
+
+function renderPodiumLayer(
+  snapshot: PortraitSnapshot,
+  mode: 'idle' | 'glitch-out' | 'glitch-in',
+  options?: {
+    hasError?: boolean;
+    isReady?: boolean;
+    imgRef?: React.RefObject<HTMLImageElement | null>;
+    onLoad?: () => void;
+    onError?: () => void;
+    customClassName?: string;
+  }
+) {
+  const showImg = Boolean(snapshot.url) && !options?.hasError;
+  const isGlitching = mode === 'glitch-out' || mode === 'glitch-in';
+  const baseAnimClass =
+    mode === 'glitch-out'
+      ? 'podium-glitch-out-base'
+      : mode === 'glitch-in'
+      ? 'podium-glitch-in-base'
+      : '';
+  const sliceAClass =
+    mode === 'glitch-out' ? 'podium-glitch-out-slice-a' : 'podium-glitch-in-slice-a';
+  const sliceBClass =
+    mode === 'glitch-out' ? 'podium-glitch-out-slice-b' : 'podium-glitch-in-slice-b';
+  const customClassName = options?.customClassName?.trim() ?? '';
+
+  if (showImg) {
+    const positionClass = customClassName
+      ? customClassName
+      : snapshot.isLocalCutout
+      ? '-left-2 h-[93%] w-[53%]'
+      : '-left-1 h-[93%] w-[49%]';
+    const readyOpacityClass = options?.isReady === false ? 'opacity-0' : '';
+    const baseImgLayout = customClassName
+      ? 'relative block h-full w-auto max-w-full'
+      : 'absolute inset-0 w-full h-full';
+
+    return (
+      <div
+        key={`${snapshot.key}-${mode}`}
+        className={`absolute bottom-0 ${positionClass} z-10 pointer-events-none select-none transition-transform duration-300 group-hover:scale-[1.03] ${readyOpacityClass}`}
+      >
+        <img
+          ref={options?.imgRef}
+          src={snapshot.url!}
+          alt={mode === 'glitch-out' ? '' : snapshot.player.officialName}
+          aria-hidden={mode === 'glitch-out' ? true : undefined}
+          referrerPolicy={snapshot.isLocalCutout ? undefined : 'no-referrer'}
+          decoding="async"
+          onLoad={options?.onLoad}
+          onError={options?.onError}
+          className={`${baseImgLayout} object-contain object-bottom drop-shadow-[0_8px_18px_rgba(6,9,18,0.65)] will-change-[opacity,transform,clip-path] ${baseAnimClass}`}
+        />
+        {isGlitching && (
+          <>
+            <img
+              src={snapshot.url!}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy={snapshot.isLocalCutout ? undefined : 'no-referrer'}
+              decoding="async"
+              className={`absolute inset-0 w-full h-full object-contain object-bottom pointer-events-none will-change-[opacity,transform,clip-path] ${sliceAClass}`}
+            />
+            <img
+              src={snapshot.url!}
+              alt=""
+              aria-hidden="true"
+              referrerPolicy={snapshot.isLocalCutout ? undefined : 'no-referrer'}
+              decoding="async"
+              className={`absolute inset-0 w-full h-full object-contain object-bottom pointer-events-none will-change-[opacity,transform,clip-path] ${sliceBClass}`}
+            />
+          </>
+        )}
+      </div>
+    );
+  }
+
+  // Strong editorial monogram pedestal fallback (fills bottom-left height cleanly without encroaching on right data cluster)
+  const fallbackPositionClass = customClassName ? customClassName : 'left-3 h-[82%] w-[39%]';
+  return (
+    <div
+      key={`${snapshot.key}-${mode}`}
+      className={`absolute bottom-0 ${fallbackPositionClass} z-10 flex flex-col items-center justify-end pointer-events-none select-none`}
+      aria-label={mode === 'glitch-out' ? undefined : snapshot.player.officialName}
+      aria-hidden={mode === 'glitch-out' ? true : undefined}
+    >
+      <div className={`relative w-full max-w-[116px] flex justify-center ${baseAnimClass}`}>
+        {renderPedestalContent(snapshot.player)}
+        {isGlitching && (
+          <>
+            <div className={`absolute inset-0 flex justify-center pointer-events-none ${sliceAClass}`}>
+              {renderPedestalContent(snapshot.player)}
+            </div>
+            <div className={`absolute inset-0 flex justify-center pointer-events-none ${sliceBClass}`}>
+              {renderPedestalContent(snapshot.player)}
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Subtle razor-thin cyan/coral/white horizontal signal-tear bars displayed strictly
+ * over the portrait zone during a glitch swap burst.
+ */
+function renderGlitchScanLines(burstKey: string, customClassName?: string) {
+  const widthClass = customClassName ? 'w-full h-full' : 'h-[93%] w-[52%]';
+  return (
+    <div
+      key={`scan-${burstKey}`}
+      aria-hidden="true"
+      className={`absolute bottom-0 left-0 ${widthClass} z-[15] pointer-events-none overflow-hidden`}
+    >
+      <div className="podium-glitch-scan-wrap relative w-full h-full">
+        <div
+          className="absolute left-0 right-[8%] top-[24%] h-[2px] bg-[#00F5B8] shadow-[0_0_8px_rgba(0,245,184,0.9)]"
+        />
+        <div
+          className="absolute left-[10%] right-0 top-[46%] h-[1.5px] bg-white/95 shadow-[0_0_6px_rgba(255,255,255,0.85)]"
+        />
+        <div
+          className="absolute left-[4%] right-[14%] top-[62%] h-[2px] bg-[#FF4D2E] shadow-[0_0_8px_rgba(255,77,46,0.9)]"
+        />
+      </div>
+    </div>
+  );
+}
+
 /**
  * Renders real player headshots (no SVG cartoons), prioritizing local studio cutouts.
  * Applies a clean high-contrast typographic fallback only if the image fails to load
@@ -336,9 +496,108 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = ({
   const isLocalCutout = headshot?.isLocalCutout ?? false;
   const [hasError, setHasError] = useState(false);
 
+  // Pro broadcast glitch-swap state for the podium variant
+  const revisionRef = useRef(0);
+  const exitTimerRef = useRef<number | null>(null);
+  const activeImgRef = useRef<HTMLImageElement | null>(null);
+  const [activeSnapshot, setActiveSnapshot] = useState<PortraitSnapshot>(() => ({
+    key: `${player.playerId}-0`,
+    player,
+    url: headshotUrl,
+    isLocalCutout,
+  }));
+  const [prevSnapshot, setPrevSnapshot] = useState<PortraitSnapshot | null>(null);
+  const [prevHadError, setPrevHadError] = useState(false);
+  const [isImageReady, setIsImageReady] = useState<boolean>(() => !headshotUrl);
+  const [isGlitching, setIsGlitching] = useState(false);
+
   useEffect(() => {
     setHasError(false);
   }, [player.playerId, headshotUrl]);
+
+  useEffect(() => {
+    if (variant !== 'podium') return;
+    if (
+      activeSnapshot.player.playerId === player.playerId &&
+      activeSnapshot.url === headshotUrl
+    ) {
+      return;
+    }
+
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+      exitTimerRef.current = null;
+    }
+
+    const nextKey = `${player.playerId}-${++revisionRef.current}`;
+
+    if (prefersReducedMotion()) {
+      setPrevSnapshot(null);
+      setIsGlitching(false);
+      setActiveSnapshot({
+        key: nextKey,
+        player,
+        url: headshotUrl,
+        isLocalCutout,
+      });
+      setHasError(false);
+      setIsImageReady(!headshotUrl);
+      return;
+    }
+
+    setPrevSnapshot(activeSnapshot);
+    setPrevHadError(hasError);
+    setActiveSnapshot({
+      key: nextKey,
+      player,
+      url: headshotUrl,
+      isLocalCutout,
+    });
+    setHasError(false);
+    setIsImageReady(!headshotUrl);
+    setIsGlitching(true);
+  }, [variant, player, headshotUrl, isLocalCutout, activeSnapshot, hasError]);
+
+  // Run glitch finish countdown only once the incoming image is ready (or has no image/errored)
+  useEffect(() => {
+    if (variant !== 'podium' || !isGlitching) return;
+    const readyToBurst = isImageReady || !activeSnapshot.url || hasError;
+    if (!readyToBurst) return;
+
+    if (exitTimerRef.current !== null) {
+      window.clearTimeout(exitTimerRef.current);
+    }
+    exitTimerRef.current = window.setTimeout(() => {
+      setPrevSnapshot(null);
+      setIsGlitching(false);
+      exitTimerRef.current = null;
+    }, GLITCH_DURATION_MS);
+
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+        exitTimerRef.current = null;
+      }
+    };
+  }, [variant, isGlitching, isImageReady, activeSnapshot.key, activeSnapshot.url, hasError]);
+
+  useLayoutEffect(() => {
+    if (variant !== 'podium' || !activeSnapshot.url || hasError) {
+      return;
+    }
+    const imgEl = activeImgRef.current;
+    if (imgEl && imgEl.complete && imgEl.naturalWidth > 0) {
+      setIsImageReady(true);
+    }
+  }, [variant, activeSnapshot.key, activeSnapshot.url, hasError]);
+
+  useEffect(() => {
+    return () => {
+      if (exitTimerRef.current !== null) {
+        window.clearTimeout(exitTimerRef.current);
+      }
+    };
+  }, []);
 
   const showImage = Boolean(headshotUrl) && !hasError;
 
@@ -375,39 +634,31 @@ export const PlayerPortrait: React.FC<PlayerPortraitProps> = ({
     );
   }
 
-  // Podium variant: anchored bottom-0 left-0 over the sharp 4-band diagonal ribbon
-  if (showImage) {
-    return (
-      <img
-        src={headshotUrl!}
-        alt={player.officialName}
-        referrerPolicy={isLocalCutout ? undefined : 'no-referrer'}
-        decoding="async"
-        onError={() => setHasError(true)}
-        className={`absolute bottom-0 ${
-          isLocalCutout ? '-left-2 h-[93%] w-[53%]' : '-left-1 h-[93%] w-[49%]'
-        } object-contain object-bottom z-10 pointer-events-none select-none drop-shadow-[0_8px_18px_rgba(6,9,18,0.65)] transition-transform duration-300 group-hover:scale-[1.03] ${className}`}
-      />
-    );
-  }
+  const incomingReady = isImageReady || !activeSnapshot.url || hasError;
+  const activeBurst = isGlitching && incomingReady;
 
-  // Strong editorial monogram pedestal fallback (fills bottom-left height cleanly without encroaching on right data cluster)
+  // Podium variant: broadcast-grade RGB slice glitch swap over the sharp 4-band diagonal ribbon
   return (
-    <div
-      className={`absolute bottom-0 left-3 h-[82%] w-[39%] z-10 flex flex-col items-center justify-end pointer-events-none select-none ${className}`}
-      aria-label={player.officialName}
-    >
-      <div className="relative w-full max-w-[116px] h-[144px] rounded-t-full bg-gradient-to-b from-[#0B1120]/90 via-[#080D1A]/95 to-[#060912] border-t-2 border-x border-white/15 flex flex-col items-center justify-center shadow-[0_-4px_24px_rgba(6,9,18,0.6)]">
-        <span
-          className="font-mono text-4xl font-extrabold tracking-tight text-white leading-none"
-          style={{ textShadow: '0 2px 12px rgba(6,9,18,0.9)' }}
-        >
-          {player.initials}
-        </span>
-        <span className="mt-1.5 text-[9.5px] font-mono font-semibold uppercase tracking-widest text-slate-400">
-          {player.nationality} #{player.latestRank}
-        </span>
-      </div>
-    </div>
+    <>
+      {prevSnapshot &&
+        prevSnapshot.key !== activeSnapshot.key &&
+        renderPodiumLayer(prevSnapshot, activeBurst ? 'glitch-out' : 'idle', {
+          hasError: prevHadError,
+          isReady: true,
+          customClassName: className,
+        })}
+      {renderPodiumLayer(activeSnapshot, activeBurst ? 'glitch-in' : 'idle', {
+        hasError,
+        isReady: incomingReady,
+        imgRef: activeImgRef,
+        onLoad: () => setIsImageReady(true),
+        onError: () => {
+          setHasError(true);
+          setIsImageReady(true);
+        },
+        customClassName: className,
+      })}
+      {activeBurst && renderGlitchScanLines(activeSnapshot.key, className)}
+    </>
   );
 };

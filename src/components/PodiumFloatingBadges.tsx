@@ -415,6 +415,7 @@ export const PodiumDeltaBadge: React.FC<PodiumDeltaBadgeProps> = ({
 export interface PodiumTripleRingProps {
   value: number | null;
   formattedValue: string;
+  formatAnimatedValue?: (val: number) => string;
   minVal: number;
   maxVal: number;
   hasObservedRange: boolean;
@@ -452,9 +453,44 @@ function computeSharedRatio(
  *   - Middle (mint):  Promedio (active metric value)
  *   - Inner (blue):   Piso (observed min in selected sample)
  */
+interface RingAnimState {
+  ceilingRatio: number;
+  avgRatio: number;
+  floorRatio: number;
+  avgVal: number;
+  ceilingVal: number;
+  floorVal: number;
+}
+
+const ZERO_RING_ANIM_STATE: RingAnimState = {
+  ceilingRatio: 0,
+  avgRatio: 0,
+  floorRatio: 0,
+  avgVal: 0,
+  ceilingVal: 0,
+  floorVal: 0,
+};
+
+function easeOutCubic(t: number): number {
+  const inv = 1 - t;
+  return 1 - inv * inv * inv;
+}
+
+function segmentProgress(t: number, start: number, end: number): number {
+  if (t <= start) return 0;
+  if (t >= end) return 1;
+  return easeOutCubic((t - start) / (end - start));
+}
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 export const PodiumTripleRing: React.FC<PodiumTripleRingProps> = ({
   value,
   formattedValue,
+  formatAnimatedValue,
   minVal,
   maxVal,
   hasObservedRange,
@@ -462,7 +498,7 @@ export const PodiumTripleRing: React.FC<PodiumTripleRingProps> = ({
   metricDef,
   instanceId,
 }) => {
-  const displayValue = formatPodiumMetricValue(formattedValue);
+  const finalDisplayValue = formatPodiumMetricValue(formattedValue);
   const unitText = getPodiumUnitLabel(metricDef);
 
   const avgNum = value ?? 0;
@@ -490,9 +526,114 @@ export const PodiumTripleRing: React.FC<PodiumTripleRingProps> = ({
     maxScale = Math.max(metricDef.ringMax ?? 20, ceilingNum * 1.12, avgNum * 1.2, 1);
   }
 
-  const ceilingRatio = value === null ? 0 : computeSharedRatio(ceilingNum, minScale, maxScale);
-  const avgRatio = value === null ? 0 : computeSharedRatio(avgNum, minScale, maxScale);
-  const floorRatio = value === null ? 0 : computeSharedRatio(floorNum, minScale, maxScale);
+  const targetCeilingRatio = value === null ? 0 : computeSharedRatio(ceilingNum, minScale, maxScale);
+  const targetAvgRatio = value === null ? 0 : computeSharedRatio(avgNum, minScale, maxScale);
+  const targetFloorRatio = value === null ? 0 : computeSharedRatio(floorNum, minScale, maxScale);
+
+  const [anim, setAnim] = useState<RingAnimState>(() =>
+    prefersReducedMotion() || value === null
+      ? {
+          ceilingRatio: targetCeilingRatio,
+          avgRatio: targetAvgRatio,
+          floorRatio: targetFloorRatio,
+          avgVal: avgNum,
+          ceilingVal: ceilingNum,
+          floorVal: floorNum,
+        }
+      : ZERO_RING_ANIM_STATE
+  );
+  const currentRef = useRef<RingAnimState>(anim);
+  const prevMetricKeyRef = useRef<string | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+
+    const target: RingAnimState = {
+      ceilingRatio: targetCeilingRatio,
+      avgRatio: targetAvgRatio,
+      floorRatio: targetFloorRatio,
+      avgVal: avgNum,
+      ceilingVal: ceilingNum,
+      floorVal: floorNum,
+    };
+
+    if (value === null || prefersReducedMotion()) {
+      currentRef.current = target;
+      prevMetricKeyRef.current = metricDef.key;
+      setAnim(target);
+      return;
+    }
+
+    const isMetricSwitch = prevMetricKeyRef.current !== metricDef.key;
+    prevMetricKeyRef.current = metricDef.key;
+
+    const from: RingAnimState = isMetricSwitch ? ZERO_RING_ANIM_STATE : { ...currentRef.current };
+    const duration = isMetricSwitch ? 760 : 540;
+    const startTime = performance.now();
+
+    const step = (now: number) => {
+      const rawT = Math.min(Math.max((now - startTime) / duration, 0), 1);
+
+      // Subtle concentric stagger on metric switch so the 3 rings visibly sweep in
+      const pCeil = isMetricSwitch ? segmentProgress(rawT, 0, 0.9) : easeOutCubic(rawT);
+      const pAvg = isMetricSwitch ? segmentProgress(rawT, 0.06, 0.96) : easeOutCubic(rawT);
+      const pFloor = isMetricSwitch ? segmentProgress(rawT, 0.12, 1) : easeOutCubic(rawT);
+
+      const next: RingAnimState =
+        rawT >= 1
+          ? target
+          : {
+              ceilingRatio: from.ceilingRatio + (target.ceilingRatio - from.ceilingRatio) * pCeil,
+              avgRatio: from.avgRatio + (target.avgRatio - from.avgRatio) * pAvg,
+              floorRatio: from.floorRatio + (target.floorRatio - from.floorRatio) * pFloor,
+              avgVal: from.avgVal + (target.avgVal - from.avgVal) * pAvg,
+              ceilingVal: from.ceilingVal + (target.ceilingVal - from.ceilingVal) * pCeil,
+              floorVal: from.floorVal + (target.floorVal - from.floorVal) * pFloor,
+            };
+
+      currentRef.current = next;
+      setAnim(next);
+
+      if (rawT < 1) {
+        rafRef.current = window.requestAnimationFrame(step);
+      } else {
+        rafRef.current = null;
+      }
+    };
+
+    if (isMetricSwitch) {
+      currentRef.current = ZERO_RING_ANIM_STATE;
+      setAnim(ZERO_RING_ANIM_STATE);
+    }
+
+    rafRef.current = window.requestAnimationFrame(step);
+
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [
+    metricDef.key,
+    value,
+    targetCeilingRatio,
+    targetAvgRatio,
+    targetFloorRatio,
+    avgNum,
+    ceilingNum,
+    floorNum,
+    hasObservedRange,
+  ]);
+
+  const displayValue =
+    value !== null && formatAnimatedValue
+      ? formatPodiumMetricValue(formatAnimatedValue(anim.avgVal))
+      : finalDisplayValue;
 
   const cx = 80;
   const cy = 80;
@@ -500,7 +641,7 @@ export const PodiumTripleRing: React.FC<PodiumTripleRingProps> = ({
     {
       key: 'ceiling',
       r: 74,
-      ratio: ceilingRatio,
+      ratio: anim.ceilingRatio,
       gradId: `tr-ceil-${instanceId}`,
       c1: '#FF7A18',
       c2: '#FFD166',
@@ -509,7 +650,7 @@ export const PodiumTripleRing: React.FC<PodiumTripleRingProps> = ({
     {
       key: 'avg',
       r: 67,
-      ratio: avgRatio,
+      ratio: anim.avgRatio,
       gradId: `tr-avg-${instanceId}`,
       c1: '#00F5B8',
       c2: '#7CFFC8',
@@ -518,7 +659,7 @@ export const PodiumTripleRing: React.FC<PodiumTripleRingProps> = ({
     {
       key: 'floor',
       r: 60,
-      ratio: floorRatio,
+      ratio: anim.floorRatio,
       gradId: `tr-floor-${instanceId}`,
       c1: '#008BFF',
       c2: '#38BDF8',
@@ -526,23 +667,25 @@ export const PodiumTripleRing: React.FC<PodiumTripleRingProps> = ({
     },
   ];
 
-  const ceilingLabel = hasObservedRange ? formatCompactExtreme(ceilingNum, metricDef) : '—';
-  const floorLabel = hasObservedRange ? formatCompactExtreme(floorNum, metricDef) : '—';
+  const finalCeilingLabel = hasObservedRange ? formatCompactExtreme(ceilingNum, metricDef) : '—';
+  const finalFloorLabel = hasObservedRange ? formatCompactExtreme(floorNum, metricDef) : '—';
+  const ceilingLabel = hasObservedRange ? formatCompactExtreme(anim.ceilingVal, metricDef) : '—';
+  const floorLabel = hasObservedRange ? formatCompactExtreme(anim.floorVal, metricDef) : '—';
   const scaleCaption = isPct
     ? 'Escala 0–100%'
     : isHandicap
     ? `Escala ${minScale.toFixed(0)} a +${maxScale.toFixed(0)}`
     : `Escala 0–${Math.round(maxScale)}`;
 
-  const valueLen = displayValue.length;
+  const valueLen = Math.max(displayValue.length, finalDisplayValue.length);
   const valueFontSize = valueLen >= 6 ? '16cqw' : valueLen === 5 ? '18.5cqw' : '21.5cqw';
 
   return (
     <div
       className="relative w-full max-w-[216px] aspect-square shrink-0 select-none [container-type:inline-size]"
       data-podium-badge="triple-ring"
-      title={`Promedio ${periodLabel}: ${displayValue} ${unitText} · Techo: ${ceilingLabel} · Piso: ${floorLabel} (${scaleCaption})`}
-      aria-label={`Promedio ${displayValue} ${unitText}, techo ${ceilingLabel}, piso ${floorLabel}`}
+      title={`Promedio ${periodLabel}: ${finalDisplayValue} ${unitText} · Techo: ${finalCeilingLabel} · Piso: ${finalFloorLabel} (${scaleCaption})`}
+      aria-label={`Promedio ${finalDisplayValue} ${unitText}, techo ${finalCeilingLabel}, piso ${finalFloorLabel}`}
     >
       <svg viewBox="0 0 160 160" className="w-full h-full block overflow-visible" aria-hidden="true">
         <defs>
@@ -587,6 +730,7 @@ export const PodiumTripleRing: React.FC<PodiumTripleRingProps> = ({
           const endAngle = Math.PI + ring.ratio * 2 * Math.PI;
           const dotX = cx + ring.r * Math.cos(endAngle);
           const dotY = cy + ring.r * Math.sin(endAngle);
+          const dotOpacity = ring.ratio <= 0.015 ? 0 : Math.min((ring.ratio - 0.015) / 0.04, 1);
 
           return (
             <g key={`active-${ring.key}`}>
@@ -601,9 +745,8 @@ export const PodiumTripleRing: React.FC<PodiumTripleRingProps> = ({
                 strokeDasharray={circumference}
                 strokeDashoffset={dashOffset}
                 transform={`rotate(180 ${cx} ${cy})`}
-                style={{ transition: 'stroke-dashoffset 450ms cubic-bezier(0.16, 1, 0.3, 1)' }}
               />
-              {ring.ratio > 0.02 && (
+              {dotOpacity > 0 && (
                 <circle
                   cx={dotX}
                   cy={dotY}
@@ -611,6 +754,7 @@ export const PodiumTripleRing: React.FC<PodiumTripleRingProps> = ({
                   fill="#FFFFFF"
                   stroke={ring.dotColor}
                   strokeWidth={1.3}
+                  opacity={dotOpacity}
                 />
               )}
             </g>

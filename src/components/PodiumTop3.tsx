@@ -60,7 +60,7 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
 
         return (
           <article
-            key={row.player.playerId}
+            key={`podium-slot-${idx}`}
             onClick={() => onSelectPlayer(row.player.playerId)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -92,14 +92,19 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
             <PlayerPortrait player={row.player} variant="podium" />
 
             {/* Top-left: Country Flag + Player Name */}
-            <div className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-2 max-w-[72%] px-2.5 py-1.5 rounded-lg bg-[#05080C]/82 border border-white/15 backdrop-blur-sm pointer-events-none shadow-sm">
-              <CountryFlag
-                code={row.player.nationality}
-                className="w-6 h-4 rounded-[3px] shrink-0 overflow-hidden inline-block"
-              />
-              <span className="text-[15.5px] font-extrabold text-[#F8FAFC] leading-none truncate tracking-tight">
-                {row.player.officialName}
-              </span>
+            <div className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-2 max-w-[72%] px-2.5 py-1.5 rounded-lg bg-[#05080C]/82 border border-white/15 backdrop-blur-sm pointer-events-none shadow-sm overflow-hidden">
+              <div
+                key={row.player.playerId}
+                className="inline-flex items-center gap-2 min-w-0 podium-content-fade"
+              >
+                <CountryFlag
+                  code={row.player.nationality}
+                  className="w-6 h-4 rounded-[3px] shrink-0 overflow-hidden inline-block"
+                />
+                <span className="text-[15.5px] font-extrabold text-[#F8FAFC] leading-none truncate tracking-tight">
+                  {row.player.officialName}
+                </span>
+              </div>
             </div>
 
             {/* Top-right holographic ATP / WTA logo */}
@@ -112,12 +117,15 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
               <PodiumTripleRing
                 value={row.activeMetricValue}
                 formattedValue={formattedValue}
+                formatAnimatedValue={(val) =>
+                  formatRankingMetricValue(val, metricDef.format, filters.mode)
+                }
                 minVal={row.windowSummary.min}
                 maxVal={row.windowSummary.max}
                 hasObservedRange={row.windowSummary.validMetricCount > 0}
                 periodLabel={periodLabel}
                 metricDef={metricDef}
-                instanceId={`${idx}-${row.player.playerId.replace(/[^a-zA-Z0-9]/g, '')}`}
+                instanceId={`slot-${idx}`}
               />
             </div>
 

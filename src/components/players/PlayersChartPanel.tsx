@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUpDown,
@@ -38,6 +38,7 @@ import { MarginGauge } from './MarginGauge';
 export type ChartViewMode = 'MARGIN_GAUGE' | 'SPLIT_DELTA';
 
 interface PlayersChartPanelProps {
+  playerId?: string;
   metricDef: MetricDefinition;
   chartMode: ChartViewMode;
   period: RankingStatsWindowKey;
@@ -97,6 +98,7 @@ function getMetricIcon(metricDef: MetricDefinition) {
 }
 
 export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
+  playerId = '',
   metricDef,
   chartMode,
   period,
@@ -124,7 +126,25 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
   const [draggingChart, setDraggingChart] = useState(false);
   const [draggingScrubber, setDraggingScrubber] = useState(false);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const prevChartModeRef = useRef<ChartViewMode>(chartMode);
+  const [chartGlitchTick, setChartGlitchTick] = useState(0);
+  const [showChartGlitch, setShowChartGlitch] = useState(false);
 
+  useEffect(() => {
+    if (prevChartModeRef.current === chartMode) return;
+    prevChartModeRef.current = chartMode;
+
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+
+    setChartGlitchTick((t) => t + 1);
+    setShowChartGlitch(true);
+    const id = window.setTimeout(() => setShowChartGlitch(false), 400);
+    return () => window.clearTimeout(id);
+  }, [chartMode]);
+
+  const animTriggerKey = `${playerId}|${metricDef.key}|${period}|${surface}|${h2hOnly ? '1' : '0'}|${selectedRivalTier ?? 'ALL'}|${chartMode}`;
   const Icon = getMetricIcon(metricDef);
   const lineFormatted = formatLineValue(lineValue, metricDef);
   const avgFormatted = formatRankingMetricValue(lineStats.avg, metricDef.format, metricDef.mode);
@@ -416,7 +436,11 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
       </div>
 
       {/* FILA 3: Anillo Radial + Gráfico de barras (h-[236px]) */}
-      <div className="bg-[#070D19]/85 border border-white/[0.08] rounded-xl px-3 py-2">
+      <div className="relative overflow-hidden bg-[#070D19]/85 border border-white/[0.08] rounded-xl px-3 py-2">
+        <div
+          key={`chart-view-${chartGlitchTick}`}
+          className={showChartGlitch ? 'panel-glitch-swap' : ''}
+        >
         {points.length === 0 ? (
           <div className="h-[236px] flex flex-col items-center justify-center text-center px-4">
             <p className="text-sm font-semibold text-slate-300">
@@ -431,7 +455,11 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
         ) : chartMode === 'MARGIN_GAUGE' ? (
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center md:h-[236px]">
             <div className="md:col-span-3 flex items-center justify-center">
-              <MarginGauge pct={lineStats.hitRatePct} sideLabel={lineStats.overSideLabel} />
+              <MarginGauge
+                pct={lineStats.hitRatePct}
+                sideLabel={lineStats.overSideLabel}
+                animTriggerKey={animTriggerKey}
+              />
             </div>
 
             <div className="md:col-span-9 h-[236px] flex flex-col min-w-0">
@@ -493,7 +521,9 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                             onMouseLeave={() => setHoveredIdx(null)}
                           >
                             <span
-                              className={`relative z-30 px-0.5 rounded bg-[#070D19]/85 text-[10px] font-bold font-mono tabular-nums mb-0.5 leading-tight ${
+                              key={`lbl-${animTriggerKey}-${pt.matchId}`}
+                              style={{ animationDelay: `${Math.min(idx * 22, 260) + 120}ms` }}
+                              className={`relative z-30 px-0.5 rounded bg-[#070D19]/85 text-[10px] font-bold font-mono tabular-nums mb-0.5 leading-tight player-bar-label-in ${
                                 isHovered
                                   ? 'text-white'
                                   : isOver
@@ -508,10 +538,14 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                                 : pt.value.toFixed(pt.value % 1 === 0 ? 0 : 1)}
                             </span>
                             <div
-                              className={`relative z-10 w-full max-w-[30px] rounded-t-sm transition-all duration-150 ${barColor} ${
+                              key={`bar-${animTriggerKey}-${pt.matchId}`}
+                              className={`relative z-10 w-full max-w-[30px] rounded-t-sm transition-[height,filter] duration-150 player-bar-grow-up ${barColor} ${
                                 isHovered ? 'brightness-125 ring-1 ring-white/50' : ''
                               }`}
-                              style={{ height: `${heightPct}%` }}
+                              style={{
+                                height: `${heightPct}%`,
+                                animationDelay: `${Math.min(idx * 22, 260)}ms`,
+                              }}
                             />
                           </div>
                         );
@@ -520,14 +554,17 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                       {/* PROY. striped dashed bar */}
                       <div className="relative flex-1 min-w-0 h-full flex flex-col justify-end items-center pl-1 border-l border-dashed border-white/15">
                         <span
-                          className={`relative z-30 px-0.5 rounded bg-[#070D19]/85 text-[10px] font-bold font-mono tabular-nums mb-0.5 leading-tight ${
+                          key={`proy-lbl-${animTriggerKey}`}
+                          style={{ animationDelay: `${Math.min(points.length * 22, 260) + 160}ms` }}
+                          className={`relative z-30 px-0.5 rounded bg-[#070D19]/85 text-[10px] font-bold font-mono tabular-nums mb-0.5 leading-tight player-bar-label-in ${
                             isProjOver ? 'text-[#00E676]' : 'text-[#FF4D4D]'
                           }`}
                         >
                           {projFormatted}
                         </span>
                         <div
-                          className={`relative z-10 w-full max-w-[30px] rounded-t-sm border-2 border-dashed ${
+                          key={`proy-bar-${animTriggerKey}`}
+                          className={`relative z-10 w-full max-w-[30px] rounded-t-sm border-2 border-dashed player-bar-grow-up ${
                             isProjOver ? 'border-[#00E676]' : 'border-[#FF4D4D]'
                           }`}
                           style={{
@@ -535,6 +572,7 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                               8,
                               Math.min(92, ((projection.projectedValue - yMin) / ySpan) * 100)
                             )}%`,
+                            animationDelay: `${Math.min(points.length * 22, 260) + 40}ms`,
                             backgroundImage: isProjOver
                               ? 'repeating-linear-gradient(45deg, rgba(0,230,118,0.16) 0px, rgba(0,230,118,0.16) 4px, transparent 4px, transparent 8px)'
                               : 'repeating-linear-gradient(45deg, rgba(255,77,77,0.16) 0px, rgba(255,77,77,0.16) 4px, transparent 4px, transparent 8px)',
@@ -656,48 +694,100 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                       onMouseLeave={() => setHoveredIdx(null)}
                     >
                       {positive ? (
-                        <div
-                          className="absolute bottom-1/2 w-full max-w-[30px] rounded-t-sm bg-gradient-to-t from-[#009E52] to-[#00E676] flex justify-center"
-                          style={{ height: `${pct}%` }}
-                        >
-                          <span className="text-[10px] font-mono font-bold tabular-nums text-[#00E676] -mt-4">
+                        <>
+                          <div
+                            key={`sd-pos-${animTriggerKey}-${pt.matchId}`}
+                            className="absolute bottom-1/2 w-full max-w-[30px] rounded-t-sm bg-gradient-to-t from-[#009E52] to-[#00E676] player-bar-grow-up"
+                            style={{
+                              height: `${pct}%`,
+                              animationDelay: `${Math.min(idx * 22, 260)}ms`,
+                            }}
+                          />
+                          <span
+                            key={`sd-pos-lbl-${animTriggerKey}-${pt.matchId}`}
+                            className="absolute z-20 text-[10px] font-mono font-bold tabular-nums text-[#00E676] pointer-events-none player-bar-label-in"
+                            style={{
+                              bottom: `calc(50% + ${pct}% + 2px)`,
+                              animationDelay: `${Math.min(idx * 22, 260) + 120}ms`,
+                            }}
+                          >
                             +{diff.toFixed(1)}
                           </span>
-                        </div>
+                        </>
                       ) : (
-                        <div
-                          className="absolute top-1/2 w-full max-w-[30px] rounded-b-sm bg-gradient-to-b from-[#B91C1C] to-[#FF4D4D] flex justify-center items-end"
-                          style={{ height: `${pct}%` }}
-                        >
-                          <span className="text-[10px] font-mono font-bold tabular-nums text-[#FF4D4D] -mb-4">
+                        <>
+                          <div
+                            key={`sd-neg-${animTriggerKey}-${pt.matchId}`}
+                            className="absolute top-1/2 w-full max-w-[30px] rounded-b-sm bg-gradient-to-b from-[#B91C1C] to-[#FF4D4D] player-bar-grow-down"
+                            style={{
+                              height: `${pct}%`,
+                              animationDelay: `${Math.min(idx * 22, 260)}ms`,
+                            }}
+                          />
+                          <span
+                            key={`sd-neg-lbl-${animTriggerKey}-${pt.matchId}`}
+                            className="absolute z-20 text-[10px] font-mono font-bold tabular-nums text-[#FF4D4D] pointer-events-none player-bar-label-in"
+                            style={{
+                              top: `calc(50% + ${pct}% + 2px)`,
+                              animationDelay: `${Math.min(idx * 22, 260) + 120}ms`,
+                            }}
+                          >
                             {diff.toFixed(1)}
                           </span>
-                        </div>
+                        </>
                       )}
                     </div>
                   );
                 })}
 
                 <div className="relative flex-1 min-w-0 h-full flex flex-col items-center justify-center pl-1 border-l border-dashed border-white/15">
-                  {projDelta >= 0 ? (
-                    <div
-                      className="absolute bottom-1/2 w-full max-w-[30px] rounded-t-sm border-2 border-dashed border-[#00E676] bg-[#00E676]/18 flex justify-center"
-                      style={{ height: `${Math.min(40, Math.max(6, (Math.abs(projDelta) / maxAbsDelta) * 40))}%` }}
-                    >
-                      <span className="text-[10px] font-mono font-bold tabular-nums text-[#00E676] -mt-4">
-                        +{projDelta.toFixed(1)}
-                      </span>
-                    </div>
-                  ) : (
-                    <div
-                      className="absolute top-1/2 w-full max-w-[30px] rounded-b-sm border-2 border-dashed border-[#FF4D4D] bg-[#FF4D4D]/18 flex justify-center items-end"
-                      style={{ height: `${Math.min(40, Math.max(6, (Math.abs(projDelta) / maxAbsDelta) * 40))}%` }}
-                    >
-                      <span className="text-[10px] font-mono font-bold tabular-nums text-[#FF4D4D] -mb-4">
-                        {projDelta.toFixed(1)}
-                      </span>
-                    </div>
-                  )}
+                  {(() => {
+                    const proyPct = Math.min(40, Math.max(6, (Math.abs(projDelta) / maxAbsDelta) * 40));
+                    const proyDelay = Math.min(points.length * 22, 260) + 40;
+                    return projDelta >= 0 ? (
+                      <>
+                        <div
+                          key={`sd-proy-pos-${animTriggerKey}`}
+                          className="absolute bottom-1/2 w-full max-w-[30px] rounded-t-sm border-2 border-dashed border-[#00E676] bg-[#00E676]/18 player-bar-grow-up"
+                          style={{
+                            height: `${proyPct}%`,
+                            animationDelay: `${proyDelay}ms`,
+                          }}
+                        />
+                        <span
+                          key={`sd-proy-pos-lbl-${animTriggerKey}`}
+                          className="absolute z-20 text-[10px] font-mono font-bold tabular-nums text-[#00E676] pointer-events-none player-bar-label-in"
+                          style={{
+                            bottom: `calc(50% + ${proyPct}% + 2px)`,
+                            animationDelay: `${proyDelay + 120}ms`,
+                          }}
+                        >
+                          +{projDelta.toFixed(1)}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <div
+                          key={`sd-proy-neg-${animTriggerKey}`}
+                          className="absolute top-1/2 w-full max-w-[30px] rounded-b-sm border-2 border-dashed border-[#FF4D4D] bg-[#FF4D4D]/18 player-bar-grow-down"
+                          style={{
+                            height: `${proyPct}%`,
+                            animationDelay: `${proyDelay}ms`,
+                          }}
+                        />
+                        <span
+                          key={`sd-proy-neg-lbl-${animTriggerKey}`}
+                          className="absolute z-20 text-[10px] font-mono font-bold tabular-nums text-[#FF4D4D] pointer-events-none player-bar-label-in"
+                          style={{
+                            top: `calc(50% + ${proyPct}% + 2px)`,
+                            animationDelay: `${proyDelay + 120}ms`,
+                          }}
+                        >
+                          {projDelta.toFixed(1)}
+                        </span>
+                      </>
+                    );
+                  })()}
                 </div>
               </div>
             </div>
@@ -719,6 +809,24 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                 PROY.
               </span>
             </div>
+          </div>
+        )}
+        </div>
+        {showChartGlitch && (
+          <div
+            key={`chart-glitch-fx-${chartGlitchTick}`}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 z-50 overflow-hidden rounded-xl panel-glitch-chroma"
+          >
+            <div className="panel-glitch-band absolute inset-x-0 top-0 h-[16%] bg-gradient-to-b from-transparent via-[#00F5B8]/18 to-transparent border-y border-[#00F5B8]/45" />
+            <div
+              className="panel-glitch-band absolute inset-x-0 top-[34%] h-[2px] bg-white/80 shadow-[0_0_8px_rgba(0,245,184,0.85)]"
+              style={{ animationDelay: '35ms' }}
+            />
+            <div
+              className="panel-glitch-band absolute inset-x-0 top-[62%] h-[2px] bg-[#FF4D2E]/90 shadow-[0_0_8px_rgba(255,77,46,0.85)]"
+              style={{ animationDelay: '70ms' }}
+            />
           </div>
         )}
       </div>

@@ -319,11 +319,14 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
                   const pct = Math.max(20, Math.round((b.hours / maxBarH) * 100));
                   return (
                     <div
-                      key={b.label + i}
-                      className={`flex-1 rounded-t-xs ${
+                      key={`${player.playerId}-${courtWindow}-${b.label}-${i}`}
+                      className={`flex-1 rounded-t-xs player-bar-grow-up ${
                         i >= kpis.courtBars.length - 3 ? 'bg-[#00C8FF]' : 'bg-[#1A2B45]'
                       }`}
-                      style={{ height: `${pct}%` }}
+                      style={{
+                        height: `${pct}%`,
+                        animationDelay: `${i * 32}ms`,
+                      }}
                       title={`${b.hours.toFixed(1)}h`}
                     />
                   );

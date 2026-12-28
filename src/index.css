@@ -388,6 +388,373 @@
   border: 1.5px solid #718096;
 }
 
+/* =====================================================================
+   Top 3 Podium Metric & Pro Broadcast Glitch Portrait Transitions
+   ===================================================================== */
+@keyframes podiumGlitchOutBase {
+  0% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) skewX(0deg);
+    filter: contrast(1) brightness(1);
+    clip-path: inset(0 0 0 0);
+  }
+  16% {
+    opacity: 1;
+    transform: translate3d(-4px, 0, 0) skewX(-2deg);
+    filter: contrast(1.22) brightness(1.08);
+    clip-path: inset(0 0 0 0);
+  }
+  30% {
+    opacity: 0.92;
+    transform: translate3d(6px, 1px, 0) skewX(3deg);
+    filter: contrast(1.38) brightness(1.18) saturate(1.25);
+    clip-path: inset(6% 0 8% 0);
+  }
+  42% {
+    opacity: 0.68;
+    transform: translate3d(-9px, -1px, 0) skewX(-4deg);
+    filter: contrast(1.5) brightness(1.28) saturate(1.3);
+    clip-path: inset(22% 0 18% 0);
+  }
+  50% {
+    opacity: 0;
+    transform: translate3d(12px, 0, 0) skewX(5deg);
+    clip-path: inset(44% 0 46% 0);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes podiumGlitchOutSliceA {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+    clip-path: inset(12% 0 68% 0);
+  }
+  12% {
+    opacity: 0.95;
+    transform: translate3d(-11px, 0, 0) skewX(-3deg);
+    clip-path: inset(10% 0 64% 0);
+  }
+  26% {
+    opacity: 0.9;
+    transform: translate3d(13px, 1px, 0);
+    clip-path: inset(38% 0 36% 0);
+  }
+  38% {
+    opacity: 0.85;
+    transform: translate3d(-15px, -1px, 0) skewX(4deg);
+    clip-path: inset(64% 0 12% 0);
+  }
+  48% {
+    opacity: 0;
+    transform: translate3d(16px, 0, 0);
+    clip-path: inset(28% 0 58% 0);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes podiumGlitchOutSliceB {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+    clip-path: inset(56% 0 18% 0);
+  }
+  14% {
+    opacity: 0.92;
+    transform: translate3d(10px, 0, 0) skewX(2.5deg);
+    clip-path: inset(52% 0 22% 0);
+  }
+  28% {
+    opacity: 0.88;
+    transform: translate3d(-12px, 0, 0);
+    clip-path: inset(18% 0 58% 0);
+  }
+  42% {
+    opacity: 0.72;
+    transform: translate3d(14px, 1px, 0) skewX(-3.5deg);
+    clip-path: inset(44% 0 28% 0);
+  }
+  52% {
+    opacity: 0;
+    transform: translate3d(-16px, 0, 0);
+    clip-path: inset(72% 0 10% 0);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes podiumGlitchInBase {
+  0%,
+  30% {
+    opacity: 0;
+    transform: translate3d(9px, 0, 0) skewX(-4deg);
+    filter: contrast(1.42) brightness(1.3) saturate(1.2);
+    clip-path: inset(28% 0 26% 0);
+  }
+  36% {
+    opacity: 0.92;
+    transform: translate3d(-7px, 0, 0) skewX(3deg);
+    filter: contrast(1.32) brightness(1.22);
+    clip-path: inset(4% 0 6% 0);
+  }
+  46% {
+    opacity: 0.78;
+    transform: translate3d(5px, -1px, 0) skewX(-2deg);
+    filter: contrast(1.2) brightness(1.14);
+    clip-path: inset(0 0 0 0);
+  }
+  56% {
+    opacity: 1;
+    transform: translate3d(-3px, 0, 0) skewX(1deg);
+    filter: contrast(1.12) brightness(1.08);
+    clip-path: inset(0 0 0 0);
+  }
+  68% {
+    opacity: 1;
+    transform: translate3d(2px, 0, 0) skewX(-0.5deg);
+    filter: contrast(1.05) brightness(1.03);
+  }
+  80%,
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) skewX(0deg);
+    filter: contrast(1) brightness(1) saturate(1);
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+@keyframes podiumGlitchInSliceA {
+  0%,
+  30% {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+    clip-path: inset(16% 0 58% 0);
+  }
+  38% {
+    opacity: 0.9;
+    transform: translate3d(-11px, 0, 0) skewX(-3deg);
+    clip-path: inset(14% 0 60% 0);
+  }
+  52% {
+    opacity: 0.75;
+    transform: translate3d(7px, 0, 0) skewX(2deg);
+    clip-path: inset(48% 0 28% 0);
+  }
+  66% {
+    opacity: 0.45;
+    transform: translate3d(-4px, 0, 0);
+    clip-path: inset(28% 0 50% 0);
+  }
+  80%,
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes podiumGlitchInSliceB {
+  0%,
+  32% {
+    opacity: 0;
+    transform: translate3d(14px, 0, 0);
+    clip-path: inset(60% 0 14% 0);
+  }
+  42% {
+    opacity: 0.88;
+    transform: translate3d(10px, 0, 0) skewX(2.5deg);
+    clip-path: inset(56% 0 18% 0);
+  }
+  56% {
+    opacity: 0.68;
+    transform: translate3d(-6px, 0, 0) skewX(-1.5deg);
+    clip-path: inset(22% 0 54% 0);
+  }
+  70% {
+    opacity: 0.35;
+    transform: translate3d(3px, 0, 0);
+    clip-path: inset(66% 0 14% 0);
+  }
+  84%,
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes podiumGlitchScan {
+  0% {
+    opacity: 0;
+    transform: translate3d(-10px, -8%, 0) scaleX(0.45);
+  }
+  16% {
+    opacity: 0.95;
+    transform: translate3d(8px, 6%, 0) scaleX(1.06);
+  }
+  32% {
+    opacity: 1;
+    transform: translate3d(-10px, -4%, 0) scaleX(1.1);
+  }
+  46% {
+    opacity: 0.9;
+    transform: translate3d(12px, 12%, 0) scaleX(0.85);
+  }
+  62% {
+    opacity: 0.55;
+    transform: translate3d(-6px, 2%, 0) scaleX(0.95);
+  }
+  78%,
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 14%, 0) scaleX(0.3);
+  }
+}
+
+@keyframes podiumContentFade {
+  0% {
+    opacity: 0.15;
+    transform: translate3d(-5px, 0, 0);
+  }
+  28% {
+    opacity: 0.9;
+    transform: translate3d(3px, 0, 0);
+  }
+  55% {
+    opacity: 0.78;
+    transform: translate3d(-1px, 0, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.podium-glitch-out-base {
+  animation: podiumGlitchOutBase 520ms steps(1, end) both;
+}
+
+.podium-glitch-out-slice-a {
+  animation: podiumGlitchOutSliceA 520ms steps(1, end) both;
+  filter: drop-shadow(-4px 0 0 rgba(0, 245, 184, 0.92)) contrast(1.4) brightness(1.2);
+  mix-blend-mode: screen;
+}
+
+.podium-glitch-out-slice-b {
+  animation: podiumGlitchOutSliceB 520ms steps(1, end) both;
+  filter: drop-shadow(4px 0 0 rgba(255, 77, 46, 0.92)) contrast(1.4) brightness(1.16);
+  mix-blend-mode: screen;
+}
+
+.podium-glitch-in-base {
+  animation: podiumGlitchInBase 520ms steps(1, end) both;
+}
+
+.podium-glitch-in-slice-a {
+  animation: podiumGlitchInSliceA 520ms steps(1, end) both;
+  filter: drop-shadow(-4px 0 0 rgba(0, 245, 184, 0.92)) contrast(1.38) brightness(1.18);
+  mix-blend-mode: screen;
+}
+
+.podium-glitch-in-slice-b {
+  animation: podiumGlitchInSliceB 520ms steps(1, end) both;
+  filter: drop-shadow(4px 0 0 rgba(255, 77, 46, 0.92)) contrast(1.38) brightness(1.14);
+  mix-blend-mode: screen;
+}
+
+.podium-glitch-scan-wrap {
+  animation: podiumGlitchScan 500ms steps(1, end) both;
+}
+
+.podium-content-fade {
+  animation: podiumContentFade 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* =====================================================================
+   Players Chart Columns Fill-Up Animation (Margin Gauge & Split Delta)
+   ===================================================================== */
+@keyframes playerBarGrowUp {
+  0% {
+    transform: scaleY(0);
+    opacity: 0.35;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes playerBarGrowDown {
+  0% {
+    transform: scaleY(0);
+    opacity: 0.35;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes playerBarLabelIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.player-bar-grow-up {
+  transform-origin: bottom center;
+  animation: playerBarGrowUp 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.player-bar-grow-down {
+  transform-origin: top center;
+  animation: playerBarGrowDown 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+.player-bar-label-in {
+  animation: playerBarLabelIn 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* =====================================================================
+   Players Panel RGB-Slice Glitch (Exact Match to Portrait Glitch Swap)
+   Only used when crossing between Stats <-> Historial Médico.
+   Reuses podiumGlitchOutBase / podiumGlitchInBase / SliceA / SliceB / Scan.
+   ===================================================================== */
+.panel-portrait-glitch-out-slice-a {
+  animation: podiumGlitchOutSliceA 520ms steps(1, end) both;
+  filter: drop-shadow(-3px 0 0 rgba(0, 245, 184, 0.9)) contrast(1.4) brightness(1.22) saturate(1.7);
+  mix-blend-mode: screen;
+}
+
+.panel-portrait-glitch-out-slice-b {
+  animation: podiumGlitchOutSliceB 520ms steps(1, end) both;
+  filter: drop-shadow(3px 0 0 rgba(255, 77, 46, 0.9)) contrast(1.4) brightness(1.18) hue-rotate(138deg) saturate(2.1);
+  mix-blend-mode: screen;
+}
+
+.panel-portrait-glitch-in-slice-a {
+  animation: podiumGlitchInSliceA 520ms steps(1, end) both;
+  filter: drop-shadow(-3px 0 0 rgba(0, 245, 184, 0.9)) contrast(1.38) brightness(1.2) saturate(1.7);
+  mix-blend-mode: screen;
+}
+
+.panel-portrait-glitch-in-slice-b {
+  animation: podiumGlitchInSliceB 520ms steps(1, end) both;
+  filter: drop-shadow(3px 0 0 rgba(255, 77, 46, 0.9)) contrast(1.38) brightness(1.16) hue-rotate(138deg) saturate(2.1);
+  mix-blend-mode: screen;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

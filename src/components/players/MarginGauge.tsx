@@ -1,4 +1,4 @@
-import React, { useId } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 
 interface MarginGaugeProps {
   pct: number;
@@ -10,6 +10,17 @@ interface MarginGaugeProps {
   valueClassName?: string;
   subLabelClassName?: string;
   valueColorOverride?: string;
+  animTriggerKey?: string;
+}
+
+function easeOutCubic(t: number): number {
+  const inv = 1 - t;
+  return 1 - inv * inv * inv;
+}
+
+function prefersReducedMotion(): boolean {
+  if (typeof window === 'undefined' || !window.matchMedia) return false;
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 const CENTER = 90;
@@ -38,13 +49,76 @@ export const MarginGauge: React.FC<MarginGaugeProps> = ({
   valueClassName,
   subLabelClassName,
   valueColorOverride,
+  animTriggerKey,
 }) => {
   const uid = useId().replace(/:/g, '');
   const filterId = `gaugeGlow-${uid}`;
   const arcGradId = `gaugeArc-${uid}`;
   const faceGradId = `gaugeFace-${uid}`;
-  const clamped = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
-  const isPositive = clamped >= 50;
+  const targetPct = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
+
+  const [animPct, setAnimPct] = useState<number>(() =>
+    prefersReducedMotion() ? targetPct : 0
+  );
+  const currentPctRef = useRef<number>(animPct);
+  const prevTriggerRef = useRef<string | undefined | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+
+    if (prefersReducedMotion()) {
+      currentPctRef.current = targetPct;
+      prevTriggerRef.current = animTriggerKey ?? '__default__';
+      setAnimPct(targetPct);
+      return;
+    }
+
+    const triggerId = animTriggerKey ?? '__default__';
+    const isFreshSweep = prevTriggerRef.current !== triggerId;
+    prevTriggerRef.current = triggerId;
+
+    const from = isFreshSweep ? 0 : currentPctRef.current;
+    const duration = isFreshSweep ? 680 : 260;
+
+    if (!isFreshSweep && Math.abs(targetPct - from) < 0.05) {
+      currentPctRef.current = targetPct;
+      setAnimPct(targetPct);
+      return;
+    }
+
+    if (isFreshSweep) {
+      currentPctRef.current = 0;
+      setAnimPct(0);
+    }
+
+    const startTime = performance.now();
+    const step = (now: number) => {
+      const rawT = Math.min(Math.max((now - startTime) / duration, 0), 1);
+      const next = rawT >= 1 ? targetPct : from + (targetPct - from) * easeOutCubic(rawT);
+      currentPctRef.current = next;
+      setAnimPct(next);
+      if (rawT < 1) {
+        rafRef.current = window.requestAnimationFrame(step);
+      } else {
+        rafRef.current = null;
+      }
+    };
+
+    rafRef.current = window.requestAnimationFrame(step);
+    return () => {
+      if (rafRef.current !== null) {
+        window.cancelAnimationFrame(rafRef.current);
+        rafRef.current = null;
+      }
+    };
+  }, [targetPct, animTriggerKey]);
+
+  const clamped = Math.max(0, Math.min(100, animPct));
+  const isPositive = targetPct >= 50;
   const accentColor = accentColorOverride ?? (isPositive ? '#00E676' : '#FF4D4D');
   const activeTickColor = hexToRgba(accentColor, 0.72);
   const dashOffset = CIRCUMFERENCE * (1 - clamped / 100);
@@ -68,7 +142,7 @@ export const MarginGauge: React.FC<MarginGaugeProps> = ({
         className="overflow-visible"
         style={{ width: size, height: size }}
         role="img"
-        aria-label={ariaLabel ?? `Hit rate ${clamped.toFixed(1)}% ${sideLabel}`}
+        aria-label={ariaLabel ?? `Hit rate ${targetPct.toFixed(1)}% ${sideLabel}`}
       >
         <defs>
           <filter id={filterId} x="-35%" y="-35%" width="170%" height="170%">
@@ -159,7 +233,7 @@ export const MarginGauge: React.FC<MarginGaugeProps> = ({
         />
 
         {/* LAYER 4: Active luminous progress arc */}
-        {clamped > 0 && (
+        {clamped > 0.2 && (
           <>
             <circle
               cx={CENTER}
@@ -174,7 +248,6 @@ export const MarginGauge: React.FC<MarginGaugeProps> = ({
               strokeDashoffset={dashOffset}
               transform={`rotate(-90 ${CENTER} ${CENTER})`}
               filter={`url(#${filterId})`}
-              className="transition-all duration-300"
             />
             <circle
               cx={CENTER}
@@ -187,7 +260,6 @@ export const MarginGauge: React.FC<MarginGaugeProps> = ({
               strokeDasharray={CIRCUMFERENCE}
               strokeDashoffset={dashOffset}
               transform={`rotate(-90 ${CENTER} ${CENTER})`}
-              className="transition-all duration-300"
             />
             <circle
               cx={dotX}
@@ -197,7 +269,6 @@ export const MarginGauge: React.FC<MarginGaugeProps> = ({
               stroke={accentColor}
               strokeWidth={2}
               filter={`url(#${filterId})`}
-              className="transition-all duration-300"
             />
           </>
         )}
