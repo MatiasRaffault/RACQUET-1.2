@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getPlayerMedicalProfile } from '../../engine/medicalTelemetry';
+import { calculateRMAI_v2, getPlayerMedicalProfile } from '../../engine/medicalTelemetry';
 import {
   buildRiskBreakdownData,
   buildSurfaceIncidenceData,
@@ -33,12 +33,89 @@ test('buildRiskBreakdownData maps real Zverev profile accurately without alterin
   );
   assert.deepEqual(
     data.factors.map((f) => f.weightPct),
-    [40, 20, 30, 10]
+    [40, 20, 25, 15]
   );
   for (const f of data.factors) {
     assert.ok(f.percent >= 0 && f.percent <= 100);
   }
   assert.ok(data.dominantFactor.label.length > 0);
+});
+
+test('calculateRMAI_v2 matches all 4 PDF validation scenarios', () => {
+  const ref = new Date('2026-12-28T12:00:00Z');
+  const dayMs = 86_400_000;
+
+  // 1. Healthy player with ICC_v2 = 56 -> 14% ÓPTIMO
+  const healthy = calculateRMAI_v2([], 56, null, ref);
+  assert.equal(healthy.score, 14);
+  assert.equal(healthy.status, 'ÓPTIMO');
+  assert.equal(healthy.acuteFloorApplied, false);
+
+  // 2. Own GRAVE retirement 10 days ago (ICC_v2 = 10) -> 60% ALTO RIESGO (acute floor)
+  const acute = calculateRMAI_v2(
+    [
+      {
+        date: new Date(ref.getTime() - 10 * dayMs).toISOString().slice(0, 10),
+        zone: 'Tobillo D.',
+        severity: 'GRAVE',
+        daysOut: 14,
+      },
+    ],
+    10,
+    null,
+    ref
+  );
+  assert.equal(acute.score, 60);
+  assert.equal(acute.status, 'ALTO RIESGO');
+  assert.equal(acute.acuteFloorApplied, true);
+
+  // 3. Two LEVE issues in 12 months (ICC_v2 = 30) -> ÓPTIMO (no recurrence penalty)
+  const mild = calculateRMAI_v2(
+    [
+      {
+        date: new Date(ref.getTime() - 180 * dayMs).toISOString().slice(0, 10),
+        zone: 'Pie D.',
+        severity: 'LEVE',
+        daysOut: 1,
+      },
+      {
+        date: new Date(ref.getTime() - 330 * dayMs).toISOString().slice(0, 10),
+        zone: 'Pie D.',
+        severity: 'LEVE',
+        daysOut: 1,
+      },
+    ],
+    30,
+    null,
+    ref
+  );
+  assert.equal(mild.breakdown.recurrencia, 0);
+  assert.ok(mild.score <= 24);
+  assert.equal(mild.status, 'ÓPTIMO');
+
+  // 4. Recurrent GRAVE knee + ICC_v2 = 75 + 1st match back -> ALTO RIESGO (>= 80)
+  const recurrent = calculateRMAI_v2(
+    [
+      {
+        date: new Date(ref.getTime() - 90 * dayMs).toISOString().slice(0, 10),
+        zone: 'Rodilla I.',
+        severity: 'GRAVE',
+        daysOut: 40,
+      },
+      {
+        date: new Date(ref.getTime() - 270 * dayMs).toISOString().slice(0, 10),
+        zone: 'Rodilla I.',
+        severity: 'GRAVE',
+        daysOut: 35,
+      },
+    ],
+    75,
+    1,
+    ref
+  );
+  assert.equal(recurrent.status, 'ALTO RIESGO');
+  assert.ok(recurrent.score >= 80);
+  assert.ok(recurrent.breakdown.sinergia > 0);
 });
 
 test('buildSurfaceIncidenceData buckets Zverev 5 events into 2 Dura indoor, 2 Arcilla, 1 Césped', () => {

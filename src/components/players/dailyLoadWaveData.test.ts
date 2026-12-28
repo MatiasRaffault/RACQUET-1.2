@@ -34,43 +34,53 @@ function makeMatch(overrides: Partial<LoadWindowMatchSummary>): LoadWindowMatchS
   };
 }
 
-test('detectDailyLoadScale selects Bo3 vs Bo5 thresholds and labels', () => {
+test('detectDailyLoadScale selects 4-band Bo3 vs Bo5 thresholds and labels including Peso Crítico', () => {
   const bo3 = detectDailyLoadScale([makeMatch({ bestOf: 3 })]);
   assert.equal(bo3.hasBo5Matches, false);
   assert.equal(bo3.formatLabel, 'Bo3 · Circuito');
-  assert.equal(bo3.lowMax, 1.2);
+  assert.equal(bo3.lowMax, 1.3);
   assert.equal(bo3.midMax, 2.2);
-  assert.equal(bo3.yMax, 2.8);
-  assert.equal(bo3.labels.high, 'Peso Alto (>2.2h)');
-  assert.equal(bo3.labels.mid, 'Peso Medio (1.2–2.2h)');
-  assert.equal(bo3.labels.low, 'Liviano (<1.2h)');
+  assert.equal(bo3.highMax, 2.8);
+  assert.equal(bo3.yMax, 3.4);
+  assert.equal(bo3.labels.critical, 'Peso Crítico (>2.8h)');
+  assert.equal(bo3.labels.high, 'Peso Alto (2.2–2.8h)');
+  assert.equal(bo3.labels.mid, 'Peso Medio (1.3–2.2h)');
+  assert.equal(bo3.labels.low, 'Liviano (<1.3h)');
 
   const bo5 = detectDailyLoadScale([makeMatch({ bestOf: 3 }), makeMatch({ matchId: 'm2', bestOf: 5 })]);
   assert.equal(bo5.hasBo5Matches, true);
   assert.equal(bo5.formatLabel, 'Bo5 · Grand Slam');
   assert.equal(bo5.lowMax, 2.0);
-  assert.equal(bo5.midMax, 3.0);
-  assert.equal(bo5.yMax, 3.6);
-  assert.equal(bo5.labels.high, 'Peso Alto (>3.0h)');
-  assert.equal(bo5.labels.mid, 'Peso Medio (2–3h)');
+  assert.equal(bo5.midMax, 3.2);
+  assert.equal(bo5.highMax, 4.2);
+  assert.equal(bo5.yMax, 5.0);
+  assert.equal(bo5.labels.critical, 'Peso Crítico (>4.2h)');
+  assert.equal(bo5.labels.high, 'Peso Alto (3.2–4.2h)');
+  assert.equal(bo5.labels.mid, 'Peso Medio (2.0–3.2h)');
   assert.equal(bo5.labels.low, 'Liviano (<2.0h)');
 });
 
 test('computeEffectiveHours adds 0.25h per tiebreak and caps at yMax', () => {
-  const eff = computeEffectiveHours({ durationMinutes: 98, tiebreaksPlayed: 1 }, 2.8);
+  const eff = computeEffectiveHours({ durationMinutes: 98, tiebreaksPlayed: 1 }, 3.4);
   assert.ok(Math.abs(eff - (98 / 60 + 0.25)) < 1e-6);
 
-  const capped = computeEffectiveHours({ durationMinutes: 240, tiebreaksPlayed: 3 }, 3.6);
-  assert.equal(capped, 3.6);
+  const capped = computeEffectiveHours({ durationMinutes: 300, tiebreaksPlayed: 3 }, 5.0);
+  assert.equal(capped, 5.0);
 });
 
-test('computeValleyDepth reflects recovery hours and residual fatigue', () => {
+test('computeValleyDepth reflects recovery hours and ICC v2 residual load decay', () => {
+  // Fallback mode without previous peak load
   assert.equal(computeValleyDepth(22), 1.1);
   assert.equal(computeValleyDepth(35), 1.1);
   assert.equal(computeValleyDepth(40), 0.55);
   assert.equal(computeValleyDepth(48), 0.35);
   assert.equal(computeValleyDepth(72), 0.35);
   assert.equal(computeValleyDepth(null), 0.35);
+
+  // ICC v2 Sec. 3.1: L_valle = max(0, L_prev - 0.045 * R)
+  assert.equal(computeValleyDepth(22, 3.2), 2.21);
+  assert.equal(computeValleyDepth(24, 2.5), 1.42);
+  assert.equal(computeValleyDepth(48, 2.0), 0);
 });
 
 test('formatCrestPillText and formatValleyRestLabel match exact user spec', () => {
@@ -148,8 +158,8 @@ test('buildDailyLoadWaveModel handles adjacent D13/D14 Zverev matches with anti-
   assert.equal(model.valleys[0].label, '22h poco descanso');
   assert.equal(model.valleys[0].isLowRest, true);
   // Bicolor stroke segments present (high-impact coral up + emerald down)
-  assert.ok(model.segments.some((s) => s.color === '#FB923C'));
-  assert.ok(model.segments.some((s) => s.color === '#34D399'));
+  assert.ok(model.segments.some((s) => s.color === '#F97316'));
+  assert.ok(model.segments.some((s) => s.color === '#10B981'));
 });
 
 test('buildDailyLoadWaveModel handles empty window and 30D window', () => {
@@ -166,8 +176,21 @@ test('buildDailyLoadWaveModel handles empty window and 30D window', () => {
 
   const model30 = buildDailyLoadWaveModel([m1, m2, m3], 30);
   assert.equal(model30.scale.formatLabel, 'Bo5 · Grand Slam');
+  assert.equal(model30.scale.isMixedFormats, true);
+  assert.equal(model30.scale.displayBadgeLabel, 'Mixto · Bo3 + Bo5');
   assert.equal(model30.crests[0].isHighWeight, true);
+  assert.equal(model30.crests[0].isBo5, true);
+  assert.equal(model30.crests[1].isBo5, false);
+  assert.equal(model30.formatTransitions.length, 1);
+  assert.equal(model30.formatTransitions[0].label, '→ BO3');
   assert.equal(model30.axisDays.length, 30);
   assert.equal(model30.valleys.length, 2);
   assert.equal(model30.valleys[0].label, '230h descanso');
+
+  // Explicit BO3 filter suppresses transition markers and forces Bo3 scale
+  const modelBo3 = buildDailyLoadWaveModel([m2, m3], 30, 'BO3');
+  assert.equal(modelBo3.scale.formatLabel, 'Bo3 · Circuito');
+  assert.equal(modelBo3.scale.displayBadgeLabel, 'Bo3 · Circuito');
+  assert.equal(modelBo3.formatTransitions.length, 0);
 });
+

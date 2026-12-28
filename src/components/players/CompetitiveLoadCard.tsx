@@ -22,6 +22,7 @@ const ICC_BADGE_CLASSES: Record<IccLevel, string> = {
   BAJA: 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400',
   MEDIA: 'bg-sky-500/15 border-sky-500/40 text-sky-400',
   ALTA: 'bg-orange-500/15 border-orange-500/40 text-orange-400',
+  'CRÍTICA': 'bg-red-500/20 border-red-500/50 text-red-400',
 };
 
 const DIFF_DELTA_CHIP_CLASS: Record<LoadDiffTone, string> = {
@@ -57,6 +58,13 @@ const MARKER_RING_STYLE: Record<
     bloom: 'rgba(249, 115, 22, 0.36)',
     shadow: '0 0 0 1px rgba(255,255,255,0.72), 0 0 6px rgba(249,115,22,0.38), 0 2px 5px rgba(2,6,23,0.72)',
     trackGlow: 'rgba(249, 115, 22, 0.45)',
+  },
+  'CRÍTICA': {
+    border: '#F87171',
+    core: '#DC2626',
+    bloom: 'rgba(239, 68, 68, 0.44)',
+    shadow: '0 0 0 1px rgba(255,255,255,0.78), 0 0 8px rgba(239,68,68,0.55), 0 2px 5px rgba(2,6,23,0.78)',
+    trackGlow: 'rgba(239, 68, 68, 0.56)',
   },
 };
 
@@ -384,9 +392,20 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
 
       {/* Row 1: Header + Segmented 14D | 30D Toggle */}
       <div className="relative z-20 pointer-events-none flex items-center justify-between gap-2 min-w-0">
-        <span className="text-[13px] font-bold text-white tracking-tight leading-none whitespace-nowrap">
-          Carga vs. {tourLabel}
-        </span>
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="text-[13px] font-bold text-white tracking-tight leading-none whitespace-nowrap">
+            Carga vs. {tourLabel}
+          </span>
+          {data.formatFilter && data.formatFilter !== 'MIXTO' && (
+            <span
+              className={`text-[10px] font-bold tabular-nums leading-none whitespace-nowrap ${
+                data.formatFilter === 'BO5' ? 'text-amber-300' : 'text-sky-300'
+              }`}
+            >
+              · {data.formatFilter}
+            </span>
+          )}
+        </div>
 
         <div
           role="group"
@@ -468,10 +487,10 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div>
                   <div className="text-xs font-bold text-[#F8FAFC] leading-tight">
-                    Índice de Carga Competitiva (ICC)
+                    Índice de Carga Competitiva (ICC v2)
                   </div>
                   <div className="text-[10.5px] text-sky-300 font-semibold mt-0.5 tabular-nums">
-                    {data.matchesCount} part. · {data.courtHours.toFixed(1)}h · {data.comparisonLabel}
+                    {data.matchesCount} part. · {data.courtHours.toFixed(1)}h · C_acum {(data.accumulatedLoad ?? 0).toFixed(2)}h eq.
                   </div>
                 </div>
                 <button
@@ -489,11 +508,11 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
 
               <div className="space-y-2 text-[11px] text-slate-200 leading-snug">
                 <div className="bg-[#111B2E] border border-[#1E293B] rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-100 tabular-nums">
-                  Estrato: {data.stratum} {tourLabel} · Ventana {windowKey} · {data.offCourtHours.toFixed(1)}h sin jugar
+                  Estrato: {data.stratum} {tourLabel} · {windowKey} · F_cong {(data.congestionFactor ?? 1).toFixed(2)}×
                 </div>
 
                 <p className="text-slate-300">
-                  Compara el desgaste reciente frente a la media real de{' '}
+                  Modelo fisiológico acumulativo (decaimiento τ=5.5d, factor de superficie y congestión 7D acotada [1.00–1.35×]) frente a{' '}
                   <strong className="text-white">
                     {data.baseline.samplePlayers} jugadores ({data.stratum})
                   </strong>{' '}
@@ -512,7 +531,7 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
                 </div>
 
                 <p className="text-[10.5px] text-slate-300 border-t border-[#1E293B] pt-1.5">
-                  BAJA &lt;45 · MEDIA 45–69 · ALTA ≥70. Tocá la tarjeta para abrir el Dashboard completo.
+                  BAJA 0–44 · MEDIA 45–69 · ALTA 70–84 · CRÍTICA 85–100.
                 </p>
               </div>
             </div>
@@ -654,7 +673,7 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
           infoComparison={`${data.tiebreaksPlayed} TB vs. med ${data.baseline.tiebreaksPlayed}`}
           infoStatusLabel={PILL_TONE_LABEL[tbTone].text}
           infoDescription={`Sets definidos en tiebreak dentro de los últimos ${windowKey}, comparados contra la media de ${data.stratum} (${tourLabel}).`}
-          infoImpact="Cada tiebreak suma +3 games equivalentes en el ICC porque concentra máxima tensión física y mental."
+          infoImpact="Cada tiebreak suma +0.25h equivalentes (+15 min) en el ICC v2 por su alta tensión neuromuscular."
           alignRight
           isInfoOpen={openInfoKey === 'tb'}
           onToggleInfo={toggleInfo}
@@ -691,7 +710,7 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
               ? `Promedio de horas reales sin jugar entre partidos consecutivos (fin del partido previo → inicio del siguiente) en ${windowKey}, comparado contra ${data.stratum} (${tourLabel}). En total acumula ${data.offCourtHours.toFixed(1)}h sin jugar de ${data.windowTotalHours}h.`
               : `Con menos de 2 partidos en ${windowKey} no se puede medir un intervalo real, por lo que se aplica un fallback saludable de 72h. En la ventana acumula ${data.offCourtHours.toFixed(1)}h sin jugar de ${data.windowTotalHours}h.`
           }
-          infoImpact="Descuenta la duración de cada partido previo para reflejar el descanso real; menos horas libres elevan el multiplicador de fatiga del ICC."
+          infoImpact="El descanso de los últimos 7D calibra el factor de congestión acotado F_cong [1.00–1.35×] del ICC v2."
           alignRight
           isInfoOpen={openInfoKey === 'rest'}
           onToggleInfo={toggleInfo}

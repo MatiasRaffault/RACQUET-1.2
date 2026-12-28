@@ -1,4 +1,8 @@
-import type { CompetitiveLoadData, LoadWindowMatchSummary } from './competitiveLoadData';
+import {
+  ELITE_LOAD_CEILING,
+  type CompetitiveLoadData,
+  type LoadWindowMatchSummary,
+} from './competitiveLoadData';
 
 export type LoadLedgerFilter = 'all' | 'tb' | 'g25' | 'rest36';
 
@@ -65,14 +69,25 @@ export function getCompactPlayerName(fullName: string): string {
   return `${parts[0][0]}. ${parts.slice(1).join(' ')}`;
 }
 
-/** Computes exact unrounded decimal ICC value (1 decimal) for the live formula box. */
-export function computeIccDecimal(data: Pick<CompetitiveLoadData, 'matchesCount' | 'gamesPlayed' | 'tiebreaksPlayed' | 'avgRestHours'>): string {
+/** Computes exact unrounded decimal ICC v2 value (1 decimal) for the live formula readout. */
+export function computeIccDecimal(
+  data: Pick<CompetitiveLoadData, 'matchesCount' | 'gamesPlayed' | 'tiebreaksPlayed' | 'avgRestHours'> &
+    Partial<Pick<CompetitiveLoadData, 'accumulatedLoad' | 'congestionFactor'>>
+): string {
   if (data.matchesCount === 0) return '0.0';
-  const raw =
-    ((data.gamesPlayed + 3 * data.tiebreaksPlayed) / data.matchesCount) *
-    (48 / Math.max(data.avgRestHours || 48, 18)) *
-    2.2;
-  return Math.min(100, raw).toFixed(1);
+  if (typeof data.accumulatedLoad === 'number' && typeof data.congestionFactor === 'number') {
+    const raw = ((data.accumulatedLoad * data.congestionFactor) / ELITE_LOAD_CEILING) * 100;
+    return Math.min(100, raw).toFixed(1);
+  }
+  const estEqHours =
+    data.gamesPlayed * 0.075 +
+    data.tiebreaksPlayed * 0.25 +
+    0.015 * Math.max(0, data.gamesPlayed - 18 * data.matchesCount);
+  const fCong =
+    data.matchesCount >= 2
+      ? Math.min(1.35, 1 + 0.35 * Math.max(0, (48 - (data.avgRestHours || 48)) / 48))
+      : 1.0;
+  return Math.min(100, ((estEqHours * fCong) / ELITE_LOAD_CEILING) * 100).toFixed(1);
 }
 
 /** Maps a match into its day bucket (1..windowDays) anchored to the latest match in the window. */

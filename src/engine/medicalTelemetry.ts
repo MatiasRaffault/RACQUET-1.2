@@ -34,6 +34,7 @@ export interface MedicalEventInput {
   severity: MedicalSeverity;
   daysOut: number;
   label?: string;
+  isActive?: boolean;
 }
 
 export interface MedicalRiskBreakdown {
@@ -41,6 +42,21 @@ export interface MedicalRiskBreakdown {
   carga: number;
   recurrencia: number;
   regreso: number;
+  sinergia?: number;
+}
+
+export interface RMAIOutput {
+  score: number;
+  status: ClinicalStatus;
+  dominantReason: string;
+  acuteFloorApplied: boolean;
+  breakdown: {
+    recencia: number;
+    cargaIcc: number;
+    recurrencia: number;
+    regreso: number;
+    sinergia: number;
+  };
 }
 
 export interface MedicalRiskResult {
@@ -51,8 +67,20 @@ export interface MedicalRiskResult {
   clinicalStatusLong: string;
   breakdown: MedicalRiskBreakdown;
   hoursLast30d: number;
+  iccV2Score?: number;
+  acuteFloorApplied?: boolean;
   matchesSinceLongAbsence: number | null;
 }
+
+/** RMAI v2 differentiated biological decay and recurrence weight configuration. */
+export const SEVERITY_CONFIG: Record<
+  MedicalSeverity,
+  { base: number; lambda: number; recPts: number }
+> = {
+  GRAVE: { base: 100, lambda: 0.08, recPts: 2 },
+  ALERTA: { base: 55, lambda: 0.16, recPts: 1 },
+  LEVE: { base: 25, lambda: 0.35, recPts: 0 },
+};
 
 export interface MedicalIncidentRecord {
   id: string;
@@ -195,58 +223,45 @@ function diffDays(startIso: string, endIso: string): number {
 }
 
 /**
- * Exact 4-factor Clinical Risk Index model (Especificación de Datos — Historial Médico v1.0)
- * IR = clamp(0, 100, 0.40 * S_recencia + 0.30 * S_carga + 0.20 * S_recurrencia + 0.10 * S_regreso)
+ * RMAI v2 — Registro Médico Acoplado a ICC v2
+ * RMAI_base = 0.40 * S_recencia + 0.25 * S_carga + 0.20 * S_recurrencia + 0.15 * S_regreso + B_sinergia
+ * RMAI_v2   = clamp(0, 100, max(RMAI_base, P_agudo))
  */
-export function calculateMedicalRiskIndex(
+export function calculateRMAI_v2(
   events: MedicalEventInput[],
-  hoursLast30d: number,
+  iccV2Score: number,
   matchesSinceLongAbsence: number | null,
   referenceDate: Date = new Date()
-): MedicalRiskResult {
-  const SEVERITY_WEIGHT: Record<MedicalSeverity, number> = {
-    GRAVE: 100,
-    ALERTA: 55,
-    LEVE: 25,
-  };
-  const LAMBDA = 0.08;
-
-  // 1. Recencia con decaimiento exponencial (40%)
+): RMAIOutput {
   let rawRecency = 0;
-  const zoneCount18m: Record<string, number> = {};
-  let topRecentEvent: { ev: MedicalEventInput; impact: number } | null = null;
+  let acuteFloor = 0;
+  const zoneScore18m: Record<string, number> = {};
 
   for (const ev of events) {
     const evTime = new Date(ev.date.includes('T') ? ev.date : `${ev.date}T00:00:00Z`).getTime();
-    const monthsAgo = Math.max(0, (referenceDate.getTime() - evTime) / MS_PER_MONTH);
-    const impact = SEVERITY_WEIGHT[ev.severity] * Math.exp(-LAMBDA * monthsAgo);
-    rawRecency += impact;
-    if (!topRecentEvent || impact > topRecentEvent.impact) {
-      topRecentEvent = { ev, impact };
+    const diffDaysVal = Math.max(0, (referenceDate.getTime() - evTime) / MS_PER_DAY);
+    const monthsAgo = diffDaysVal / 30.44;
+    const cfg = SEVERITY_CONFIG[ev.severity];
+
+    rawRecency += cfg.base * Math.exp(-cfg.lambda * monthsAgo);
+
+    if (monthsAgo <= 18 && cfg.recPts > 0 && ev.zone) {
+      zoneScore18m[ev.zone] = (zoneScore18m[ev.zone] ?? 0) + cfg.recPts;
     }
-    if (monthsAgo <= 18 && ev.zone) {
-      zoneCount18m[ev.zone] = (zoneCount18m[ev.zone] ?? 0) + 1;
+
+    if (ev.isActive || (ev.severity === 'GRAVE' && diffDaysVal <= 21)) {
+      acuteFloor = 60;
     }
   }
+
   const sRecencia = Math.min(100, rawRecency);
+  const sCarga = Math.max(0, Math.min(100, Number.isFinite(iccV2Score) ? iccV2Score : 0));
 
-  // 2. Carga física actual 30d (30%)
-  const safeHours = Number.isFinite(hoursLast30d) ? Math.max(0, hoursLast30d) : 0;
-  const sCarga = Math.max(0, Math.min(100, ((safeHours - 10) / 14) * 100));
+  const zoneValues = Object.values(zoneScore18m);
+  const maxZonePts = zoneValues.length > 0 ? Math.max(...zoneValues) : 0;
+  const sRecurrencia =
+    maxZonePts >= 4 ? 100 : maxZonePts === 3 ? 75 : maxZonePts === 2 ? 45 : 0;
 
-  // 3. Recurrencia en misma zona en 18 meses (20%)
-  const zoneEntries = Object.entries(zoneCount18m);
-  let maxZone = 0;
-  let recurrentZoneName = '';
-  for (const [z, cnt] of zoneEntries) {
-    if (cnt > maxZone) {
-      maxZone = cnt;
-      recurrentZoneName = z;
-    }
-  }
-  const sRecurrencia = maxZone >= 3 ? 100 : maxZone === 2 ? 50 : 0;
-
-  // 4. Estado de regreso post-baja >= 30d (10%)
   const sRegreso =
     matchesSinceLongAbsence === null
       ? 0
@@ -256,71 +271,101 @@ export function calculateMedicalRiskIndex(
       ? 50
       : 0;
 
-  const breakdown: MedicalRiskBreakdown = {
+  const sinergia =
+    sRecencia >= 40 && sCarga >= 65
+      ? Math.min(10, Math.round(((sRecencia - 40) * (sCarga - 65)) / 210))
+      : 0;
+
+  const breakdown = {
     recencia: +(sRecencia * 0.4).toFixed(1),
-    carga: +(sCarga * 0.3).toFixed(1),
+    cargaIcc: +(sCarga * 0.25).toFixed(1),
     recurrencia: +(sRecurrencia * 0.2).toFixed(1),
-    regreso: +(sRegreso * 0.1).toFixed(1),
+    regreso: +(sRegreso * 0.15).toFixed(1),
+    sinergia,
   };
 
-  const score = Math.round(
-    Math.max(
-      0,
-      Math.min(
-        100,
-        breakdown.recencia + breakdown.carga + breakdown.recurrencia + breakdown.regreso
-      )
-    )
-  );
+  const baseScore =
+    breakdown.recencia +
+    breakdown.cargaIcc +
+    breakdown.recurrencia +
+    breakdown.regreso +
+    breakdown.sinergia;
 
+  const finalScore = Math.round(Math.max(0, Math.min(100, Math.max(baseScore, acuteFloor))));
   const status: ClinicalStatus =
-    score >= 55 ? 'ALTO RIESGO' : score >= 25 ? 'PRECAUCIÓN' : 'ÓPTIMO';
+    finalScore >= 55 ? 'ALTO RIESGO' : finalScore >= 25 ? 'PRECAUCIÓN' : 'ÓPTIMO';
+
+  const dominantReason =
+    acuteFloor > 0
+      ? 'Evento grave o baja reciente (<=21d)'
+      : breakdown.recencia >= breakdown.cargaIcc && breakdown.recencia >= 15
+      ? 'Historial reciente'
+      : breakdown.cargaIcc >= 15
+      ? `Carga ICC v2 elevada (${Math.round(sCarga)})`
+      : breakdown.recurrencia >= 9
+      ? 'Recurrencia en zona anatómica'
+      : breakdown.regreso >= 7.5
+      ? 'Regreso tras baja prolongada'
+      : 'Apto competición';
+
+  return {
+    score: finalScore,
+    status,
+    dominantReason,
+    acuteFloorApplied: acuteFloor > baseScore,
+    breakdown,
+  };
+}
+
+/**
+ * RMAI v2 risk index wrapper compatible with PlayerMedicalProfile.
+ * Couples S_carga directly to iccV2Score (falls back to mapped 30d hours when omitted).
+ */
+export function calculateMedicalRiskIndex(
+  events: MedicalEventInput[],
+  hoursLast30d: number,
+  matchesSinceLongAbsence: number | null,
+  referenceDate: Date = new Date(),
+  iccV2Score?: number
+): MedicalRiskResult {
+  const safeHours = Number.isFinite(hoursLast30d) ? Math.max(0, hoursLast30d) : 0;
+  const effectiveIcc =
+    typeof iccV2Score === 'number' && Number.isFinite(iccV2Score)
+      ? Math.max(0, Math.min(100, iccV2Score))
+      : Math.max(0, Math.min(100, Math.round((safeHours / 22) * 100)));
+
+  const rmai = calculateRMAI_v2(events, effectiveIcc, matchesSinceLongAbsence, referenceDate);
+
   const riskLabel: 'BAJO' | 'MEDIO' | 'ALTO' =
-    score >= 55 ? 'ALTO' : score >= 25 ? 'MEDIO' : 'BAJO';
-
-  // Single-line explainable motive based on dominant factor
-  let motiveLabel = 'Apto competición';
-  if (status !== 'ÓPTIMO') {
-    const factors = [
-      { key: 'recencia' as const, val: breakdown.recencia },
-      { key: 'carga' as const, val: breakdown.carga },
-      { key: 'recurrencia' as const, val: breakdown.recurrencia },
-      { key: 'regreso' as const, val: breakdown.regreso },
-    ].sort((a, b) => b.val - a.val);
-
-    const top = factors[0].key;
-    if (top === 'carga') {
-      motiveLabel = 'Carga alta 30d';
-    } else if (top === 'recurrencia') {
-      motiveLabel = recurrentZoneName
-        ? `Recurrencia · ${recurrentZoneName}`
-        : 'Recurrencia de zona';
-    } else if (top === 'regreso') {
-      motiveLabel = 'Regreso post-baja';
-    } else if (topRecentEvent?.ev.severity === 'GRAVE') {
-      motiveLabel = 'Retiro / baja grave reciente';
-    } else if (topRecentEvent?.ev.zone) {
-      motiveLabel = `Molestia reciente · ${topRecentEvent.ev.zone}`;
-    } else {
-      motiveLabel = 'Historial reciente';
-    }
-  }
+    rmai.status === 'ALTO RIESGO'
+      ? 'ALTO'
+      : rmai.status === 'PRECAUCIÓN'
+      ? 'MEDIO'
+      : 'BAJO';
 
   const clinicalStatusLong =
-    status === 'ÓPTIMO'
+    rmai.status === 'ÓPTIMO'
       ? 'ÓPTIMO · APTO'
-      : status === 'PRECAUCIÓN'
+      : rmai.status === 'PRECAUCIÓN'
       ? 'PRECAUCIÓN'
       : 'ALTO RIESGO';
 
   return {
-    score,
-    status,
+    score: rmai.score,
+    status: rmai.status,
     riskLabel,
-    motiveLabel,
+    motiveLabel: rmai.dominantReason,
     clinicalStatusLong,
-    breakdown,
+    breakdown: {
+      recencia: rmai.breakdown.recencia,
+      carga: rmai.breakdown.cargaIcc,
+      recurrencia: rmai.breakdown.recurrencia,
+      regreso: rmai.breakdown.regreso,
+      sinergia: rmai.breakdown.sinergia,
+    },
     hoursLast30d: +safeHours.toFixed(1),
+    iccV2Score: Math.round(effectiveIcc),
+    acuteFloorApplied: rmai.acuteFloorApplied,
     matchesSinceLongAbsence,
   };
 }
@@ -2061,7 +2106,8 @@ function buildInjuryFreeTimeline(
 export function getPlayerMedicalProfile(
   player: PlayerRecord,
   hoursLast30d: number = 0,
-  referenceDate: Date = new Date('2026-12-27T12:00:00Z')
+  referenceDate: Date = new Date('2026-12-27T12:00:00Z'),
+  iccV2Score?: number
 ): PlayerMedicalProfile {
   const documented = DOCUMENTED_HISTORY[player.identity.officialName] ?? [];
   const events: MedicalIncidentRecord[] = [...documented];
@@ -2190,10 +2236,12 @@ export function getPlayerMedicalProfile(
       severity: e.severity,
       daysOut: e.daysOut,
       label: e.diagnosis,
+      isActive: Boolean(e.isOngoing || addDaysIso(e.dateIso, e.daysOut) > refIso),
     })),
     hoursLast30d,
     matchesSinceLongAbsence,
-    referenceDate
+    referenceDate,
+    iccV2Score
   );
 
   const { intervals, longestStreakDays } = buildInjuryFreeTimeline(absencesAsc, refIso);

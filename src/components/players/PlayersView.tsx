@@ -44,7 +44,11 @@ import { PlayersChartPanel } from './PlayersChartPanel';
 import { PlayersMedicalView } from './PlayersMedicalView';
 import { CompetitiveLoadDashboard } from './CompetitiveLoadDashboard';
 import { getPlayerMedicalProfile } from '../../engine/medicalTelemetry';
-import { computePlayerLoad, type LoadWindowKey } from './competitiveLoadData';
+import {
+  computePlayerLoad,
+  type LoadFormatFilter,
+  type LoadWindowKey,
+} from './competitiveLoadData';
 import {
   NEON_PRIMARY_ACTIVE,
   NEON_PRIMARY_INACTIVE,
@@ -105,6 +109,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
   const [activeCardTab, setActiveCardTab] = useState<'gauge' | 'split' | 'medical' | 'load'>('gauge');
   const [lastChartTab, setLastChartTab] = useState<'gauge' | 'split'>('gauge');
   const [loadWindow, setLoadWindow] = useState<LoadWindowKey>('14D');
+  const [loadFormat, setLoadFormat] = useState<LoadFormatFilter>('MIXTO');
   const [isChartMenuOpen, setIsChartMenuOpen] = useState<boolean>(false);
   const [chartAuraFlash, setChartAuraFlash] = useState<boolean>(false);
   const [rivalTierFilter, setRivalTierFilter] = useState<RivalTierId | null>(null);
@@ -166,6 +171,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       setH2hOnly(false);
       setRivalTierFilter(null);
       setCustomLine(null);
+      setLoadFormat('MIXTO');
       return;
     }
     if (!tourPlayers.some((p) => p.identity.playerId === selectedId)) {
@@ -174,6 +180,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       setH2hOnly(false);
       setRivalTierFilter(null);
       setCustomLine(null);
+      setLoadFormat('MIXTO');
     }
   }, [tour, initialPlayerId, tourPlayers, selectedId]);
 
@@ -350,18 +357,23 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     return getHeroKpis(selectedPlayer, upcomingMatch);
   }, [selectedPlayer, upcomingMatch]);
 
-  const medicalProfile = useMemo(() => {
-    if (!selectedPlayer || !heroKpis) return null;
-    return getPlayerMedicalProfile(selectedPlayer, heroKpis.courtHours30d);
-  }, [selectedPlayer, heroKpis]);
-
   const competitiveLoadByWindow = useMemo(() => {
     if (!selectedPlayer) return null;
     return {
-      '14D': computePlayerLoad(selectedPlayer, tourPlayers, '14D'),
-      '30D': computePlayerLoad(selectedPlayer, tourPlayers, '30D'),
+      '14D': computePlayerLoad(selectedPlayer, tourPlayers, '14D', loadFormat),
+      '30D': computePlayerLoad(selectedPlayer, tourPlayers, '30D', loadFormat),
     };
-  }, [selectedPlayer, tourPlayers]);
+  }, [selectedPlayer, tourPlayers, loadFormat]);
+
+  const medicalProfile = useMemo(() => {
+    if (!selectedPlayer || !heroKpis || !competitiveLoadByWindow) return null;
+    return getPlayerMedicalProfile(
+      selectedPlayer,
+      heroKpis.courtHours30d,
+      undefined,
+      competitiveLoadByWindow['30D'].icc
+    );
+  }, [selectedPlayer, heroKpis, competitiveLoadByWindow]);
 
   const activeMetricRankPos = useMemo(() => {
     if (!selectedPlayer) return 1;
@@ -457,6 +469,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                 }
                 setRivalTierFilter(null);
                 setCustomLine(null);
+                setLoadFormat('MIXTO');
               }}
               className={NEON_SELECT_CONTROL}
             >
@@ -724,7 +737,12 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               playerName={selectedPlayer.identity.officialName}
               data={competitiveLoadByWindow[loadWindow]}
               windowKey={loadWindow}
+              formatFilter={loadFormat}
               onChangeWindow={setLoadWindow}
+              onChangeFormat={setLoadFormat}
+              otherWindowMatchCount={
+                competitiveLoadByWindow[loadWindow === '14D' ? '30D' : '14D'].matchesCount
+              }
               onClose={() => setActiveCardTab(lastChartTab)}
             />
           ) : (

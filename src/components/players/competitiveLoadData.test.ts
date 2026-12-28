@@ -2,11 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { PlayerMatchPerspective, PlayerRecord } from '../../types/rapid';
 import {
+  SURFACE_FACTOR,
   buildCompetitiveLoadData,
   computeCompetitiveLoadMetrics,
+  computeICC_v2,
   computeIccScore,
+  computeMatchEquivalentHours,
   computePlayerLoad,
   computeTourLoadBaseline,
+  computeValleyResidualLoad,
   countTiebreaksFromMatch,
   getComparisonLabel,
   getIccLevel,
@@ -99,38 +103,175 @@ function makePlayer(
   } as PlayerRecord;
 }
 
-test('computeIccScore matches exact prompt formula and edge cases', () => {
+test('ICC v2 SURFACE_FACTOR, computeMatchEquivalentHours, and computeValleyResidualLoad match PDF spec', () => {
+  assert.deepEqual(SURFACE_FACTOR, { clay: 1.12, hard: 1.0, grass: 0.92, indoor: 0.92 });
+
+  // Hard 1.63h, 22g, 1 TB -> (1.63 + 0.25 + 0.015 * 4) * 1.0 = 1.94
+  assert.equal(
+    computeMatchEquivalentHours({
+      dateISO: '2026-12-27T18:00:00Z',
+      durationHours: 1.63,
+      games: 22,
+      sets: 2,
+      tiebreaks: 1,
+      surface: 'hard',
+    }),
+    1.94
+  );
+
+  // Clay increases load by 1.12x; grass & indoor decrease to 0.92x
+  const base = { dateISO: '2026-12-27T18:00:00Z', durationHours: 2.0, games: 18, sets: 2, tiebreaks: 0 };
+  assert.equal(computeMatchEquivalentHours({ ...base, surface: 'clay' }), 2.24);
+  assert.equal(computeMatchEquivalentHours({ ...base, surface: 'grass' }), 1.84);
+  assert.equal(computeMatchEquivalentHours({ ...base, surface: 'indoor' }), 1.84);
+
+  // Missing duration fallback: H_i = G_i * 0.075
+  assert.equal(
+    computeMatchEquivalentHours({
+      dateISO: '2026-12-27T18:00:00Z',
+      durationHours: 0,
+      games: 20,
+      sets: 2,
+      tiebreaks: 0,
+      surface: 'hard',
+    }),
+    1.53
+  );
+
+  // PDF Sec. 3.1: 3.2h peak, 22h rest -> 3.2 - 0.045 * 22 = 2.21h eq.
+  assert.equal(computeValleyResidualLoad(3.2, 22), 2.21);
+  assert.equal(computeValleyResidualLoad(2.0, 48), 0);
+  assert.equal(computeValleyResidualLoad(2.5, null), 0);
+});
+
+test('computeICC_v2 matches all 4 PDF validation scenarios', () => {
+  const ref = new Date('2026-12-28T18:00:00Z');
+
+  // 1. Zverev (2 exh. back-to-back, 3.1h, 41g, 1 TB, 22h rest) -> ~39 (BAJA, NOT 100)
+  const zverev = computeICC_v2(
+    [
+      {
+        dateISO: '2026-12-27T18:00:00Z',
+        durationHours: 1.63,
+        games: 22,
+        sets: 2,
+        tiebreaks: 1,
+        surface: 'hard',
+        isExhibition: true,
+        restHoursBefore: null,
+      },
+      {
+        dateISO: '2026-12-28T18:00:00Z',
+        durationHours: 1.47,
+        games: 19,
+        sets: 2,
+        tiebreaks: 0,
+        surface: 'hard',
+        isExhibition: true,
+        restHoursBefore: 22,
+      },
+    ],
+    ref
+  );
+  assert.equal(zverev.icc, 39);
+  assert.equal(zverev.level, 'BAJA');
+  assert.equal(zverev.accumulatedLoad, 3.1);
+  assert.equal(zverev.congestionFactor, 1.19);
+
+  // 2. Standard QF tournament (4 matches, 7.2h, 48h rest) -> MEDIA
+  const qf = computeICC_v2(
+    [6, 4, 2, 0].map((d, idx) => ({
+      dateISO: new Date(ref.getTime() - d * DAY_MS).toISOString(),
+      durationHours: 1.8,
+      games: 20,
+      sets: 2,
+      tiebreaks: 0,
+      surface: 'hard' as const,
+      restHoursBefore: idx === 0 ? null : 48,
+    })),
+    ref
+  );
+  assert.equal(qf.level, 'MEDIA');
+  assert.equal(qf.congestionFactor, 1.0);
+  assert.ok(qf.icc >= 40 && qf.icc <= 69);
+
+  // 3. Hard SF/F (6 matches, 14.5h, 32h rest) -> CRÍTICA (>= 85)
+  const hardRun = computeICC_v2(
+    [10, 8, 6, 4, 2, 0].map((d, idx) => ({
+      dateISO: new Date(ref.getTime() - d * DAY_MS).toISOString(),
+      durationHours: 14.5 / 6,
+      games: 24,
+      sets: 3,
+      tiebreaks: 0,
+      surface: 'hard' as const,
+      restHoursBefore: idx === 0 ? null : 32,
+    })),
+    ref
+  );
+  assert.equal(hardRun.level, 'CRÍTICA');
+  assert.ok(hardRun.icc >= 85 && hardRun.icc <= 100);
+  assert.equal(hardRun.congestionFactor, 1.12);
+
+  // 4. Inactive window (0 matches) -> 0 (BAJA, no division by zero)
+  const inactive = computeICC_v2([], ref);
+  assert.deepEqual(inactive, {
+    icc: 0,
+    level: 'BAJA',
+    accumulatedLoad: 0,
+    congestionFactor: 1.0,
+    avgRest7d: null,
+  });
+});
+
+test('computeIccScore uses ICC v2 formula and caps at 100', () => {
   assert.equal(
     computeIccScore({ matchesCount: 0, gamesPlayed: 0, tiebreaksPlayed: 0, avgRestHours: 72 }),
     0
   );
 
-  // Example: 5 matches, 138 games, 3 TB, 36h rest -> ((138+9)/5) * (48/36) * 2.2 = 29.4 * 1.3333 * 2.2 = 86.24 -> 86
+  // Precomputed C_acum and F_cong: (3.11 * 1.19 / 9.5) * 100 = 38.96 -> 39
   assert.equal(
-    computeIccScore({ matchesCount: 5, gamesPlayed: 138, tiebreaksPlayed: 3, avgRestHours: 36 }),
-    86
+    computeIccScore({
+      accumulatedLoad: 3.11,
+      congestionFactor: 1.19,
+      matchesCount: 2,
+      gamesPlayed: 41,
+      tiebreaksPlayed: 1,
+      avgRestHours: 22,
+    }),
+    39
   );
 
-  // Floor avgRestHours at 18h and cap ICC at 100
+  // Cap at 100
   assert.equal(
-    computeIccScore({ matchesCount: 2, gamesPlayed: 80, tiebreaksPlayed: 4, avgRestHours: 6 }),
+    computeIccScore({
+      accumulatedLoad: 9.0,
+      congestionFactor: 1.35,
+      matchesCount: 6,
+      gamesPlayed: 160,
+      tiebreaksPlayed: 4,
+      avgRestHours: 18,
+    }),
     100
   );
 
-  // Healthy rest fallback: 1 match, 19 games, 0 TB, 72h rest -> 19 * (48/72) * 2.2 = 27.86 -> 28
+  // Aggregate fallback (1 match, 19 games, 0 TB, 72h rest): (19*0.075 + 0.015*1) * 1.0 / 9.5 * 100 = 15.16 -> 15
   assert.equal(
     computeIccScore({ matchesCount: 1, gamesPlayed: 19, tiebreaksPlayed: 0, avgRestHours: 72 }),
-    28
+    15
   );
 });
 
-test('getIccLevel classifies BAJA (<45), MEDIA (45-69), and ALTA (>=70)', () => {
+test('getIccLevel classifies 4 ICC v2 tiers: BAJA (0-44), MEDIA (45-69), ALTA (70-84), CRÍTICA (85-100)', () => {
   assert.equal(getIccLevel(0), 'BAJA');
+  assert.equal(getIccLevel(39), 'BAJA');
   assert.equal(getIccLevel(44), 'BAJA');
   assert.equal(getIccLevel(45), 'MEDIA');
   assert.equal(getIccLevel(69), 'MEDIA');
   assert.equal(getIccLevel(70), 'ALTA');
-  assert.equal(getIccLevel(100), 'ALTA');
+  assert.equal(getIccLevel(84), 'ALTA');
+  assert.equal(getIccLevel(85), 'CRÍTICA');
+  assert.equal(getIccLevel(100), 'CRÍTICA');
 });
 
 test('getLollipopPos centers on baseline and clamps to [12, 88]', () => {
@@ -361,3 +502,76 @@ test('getPlayerAllLoadMatches and computePlayerLoad always merge exhibitionMatch
   assert.equal(load.windowMatches[2].isExhibition, false);
 });
 
+test('computeCompetitiveLoadMetrics filters BO3, BO5, and MIXTO while preserving window anchor and real rest gaps', () => {
+  const baseTs = Date.UTC(2026, 4, 28, 16, 0, 0);
+  const matches = [
+    // Most recent: BO5 match in Grand Slam week
+    makeMatch({
+      matchId: 'BO5-1',
+      timestamp: baseTs,
+      date: '2026-05-28',
+      bestOf: 5,
+      setsPlayed: 4,
+      totalGames: 41,
+      tiebreaksPlayed: 1,
+      score: '7-6(4) 4-6 6-3 6-4',
+      durationMinutes: 195,
+    }),
+    // 48h earlier: BO3 match from previous week (still in 14D window!)
+    makeMatch({
+      matchId: 'BO3-1',
+      timestamp: baseTs - 48 * HOUR_MS,
+      date: '2026-05-26',
+      bestOf: 3,
+      setsPlayed: 2,
+      totalGames: 20,
+      tiebreaksPlayed: 0,
+      score: '6-4 6-4',
+      durationMinutes: 90,
+    }),
+    // 96h earlier: another BO3 match
+    makeMatch({
+      matchId: 'BO3-2',
+      timestamp: baseTs - 96 * HOUR_MS,
+      date: '2026-05-24',
+      bestOf: 3,
+      setsPlayed: 3,
+      totalGames: 31,
+      tiebreaksPlayed: 1,
+      score: '7-6(2) 4-6 6-4',
+      durationMinutes: 135,
+    }),
+  ];
+
+  const mixto = computeCompetitiveLoadMetrics(matches, '14D', 'MIXTO');
+  assert.equal(mixto.matchesCount, 3);
+  assert.deepEqual(mixto.formatCounts, { mixto: 3, bo3: 2, bo5: 1 });
+  assert.equal(mixto.formatBreakdown?.bo3Count, 2);
+  assert.equal(mixto.formatBreakdown?.bo5Count, 1);
+  assert.equal(mixto.formatBreakdown?.hasTransition, true);
+  assert.equal(mixto.formatBreakdown?.lastTransitionLabel, 'BO3 → BO5');
+  assert.equal((mixto.formatBreakdown?.bo3Pct ?? 0) + (mixto.formatBreakdown?.bo5Pct ?? 0), 100);
+
+  const onlyBo3 = computeCompetitiveLoadMetrics(matches, '14D', 'BO3');
+  assert.equal(onlyBo3.matchesCount, 2);
+  assert.deepEqual(onlyBo3.formatCounts, { mixto: 3, bo3: 2, bo5: 1 });
+  assert.equal(onlyBo3.gamesPlayed, 51);
+  assert.equal(onlyBo3.tiebreaksPlayed, 1);
+  assert.equal(onlyBo3.formatBreakdown?.hasTransition, false);
+
+  const onlyBo5 = computeCompetitiveLoadMetrics(matches, '14D', 'BO5');
+  assert.equal(onlyBo5.matchesCount, 1);
+  assert.deepEqual(onlyBo5.formatCounts, { mixto: 3, bo3: 2, bo5: 1 });
+  assert.equal(onlyBo5.gamesPlayed, 41);
+  // Real physical rest before BO5-1 comes from actual previous BO3-1 match (48h - 1.5h = 46.5h -> 47h)
+  assert.equal(onlyBo5.windowMatches[0].restHoursBefore, 47);
+
+  // If no BO5 matches exist in 14D, anchor stays at latest match and returns 0 instead of pulling old Slams
+  const oldBo5Only = [
+    makeMatch({ matchId: 'RECENT-BO3', timestamp: baseTs, bestOf: 3 }),
+    makeMatch({ matchId: 'OLD-BO5', timestamp: baseTs - 40 * DAY_MS, bestOf: 5 }),
+  ];
+  const emptyBo5 = computeCompetitiveLoadMetrics(oldBo5Only, '14D', 'BO5');
+  assert.equal(emptyBo5.matchesCount, 0);
+  assert.deepEqual(emptyBo5.formatCounts, { mixto: 1, bo3: 1, bo5: 0 });
+});

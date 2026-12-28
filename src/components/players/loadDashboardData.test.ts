@@ -151,12 +151,23 @@ test('computeLedgerFilterCounts, matchPassesLedgerFilter, and computeLedgerTotal
   assert.equal(totals.avgRestHours, 36);
 });
 
-test('helper formatting utilities compute decimal ICC and compact player names cleanly', () => {
+test('helper formatting utilities compute decimal ICC v2 and compact player names cleanly', () => {
   assert.equal(getLastName('Alexander Zverev'), 'Zverev');
   assert.equal(getCompactPlayerName('Casper Ruud'), 'C. Ruud');
   assert.equal(
+    computeIccDecimal({
+      matchesCount: 2,
+      gamesPlayed: 41,
+      tiebreaksPlayed: 1,
+      avgRestHours: 22,
+      accumulatedLoad: 3.11,
+      congestionFactor: 1.19,
+    }),
+    '39.0'
+  );
+  assert.equal(
     computeIccDecimal({ matchesCount: 7, gamesPlayed: 150, tiebreaksPlayed: 1, avgRestHours: 48 }),
-    '48.1'
+    '100.0'
   );
   assert.equal(
     computeIccDecimal({ matchesCount: 0, gamesPlayed: 0, tiebreaksPlayed: 0, avgRestHours: 72 }),

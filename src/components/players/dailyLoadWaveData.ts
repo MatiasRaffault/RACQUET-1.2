@@ -1,33 +1,53 @@
-import type { LoadWindowMatchSummary } from './competitiveLoadData';
+import {
+  computeMatchEquivalentHours,
+  computeValleyResidualLoad,
+  normalizeSurfaceType,
+  type LoadFormatFilter,
+  type LoadWindowMatchSummary,
+} from './competitiveLoadData';
 import { buildCalendarSlots, getLastName } from './loadDashboardData';
 
 export interface DailyLoadScale {
   hasBo5Matches: boolean;
+  isMixedFormats?: boolean;
   formatLabel: 'Bo5 · Grand Slam' | 'Bo3 · Circuito';
+  displayBadgeLabel?: 'Mixto · Bo3 + Bo5' | 'Bo5 · Grand Slam' | 'Bo3 · Circuito';
   lowMax: number;
   midMax: number;
+  highMax: number;
   yMax: number;
   labels: {
+    critical: string;
     high: string;
     mid: string;
     low: string;
   };
   /** Percentage height of each horizontal band from top to bottom (sums to 100). */
   bandHeightsPct: {
+    critical: number;
     high: number;
     mid: number;
     low: number;
   };
-  /** Y percentage (0 = top, 100 = bottom) of the two threshold dividers. */
+  /** Y percentage (0 = top, 100 = bottom) of the threshold dividers. */
   dividersYPct: {
+    criticalHigh: number;
     highMid: number;
     midLow: number;
   };
 }
 
+export interface FormatTransitionMarker {
+  id: string;
+  fromFormat: 3 | 5;
+  toFormat: 3 | 5;
+  label: '→ BO5' | '→ BO3';
+  xPct: number;
+}
+
 export interface WavePoint {
   day: number; // integer 1..windowDays, or fractional (e.g. 13.5) for adjacent-match rest troughs
-  value: number; // hours scale 0..yMax
+  value: number; // equivalent hours scale 0..yMax
   xPct: number; // 0..100 inside plot area
   yPct: number; // 0..100 inside plot area (0 = top, 100 = bottom)
   type: 'match' | 'rest' | 'baseline';
@@ -36,7 +56,7 @@ export interface WavePoint {
 export interface WaveSegment {
   id: string;
   direction: 'up' | 'down';
-  color: '#FB923C' | '#34D399';
+  color: '#F97316' | '#10B981';
   strokePath: string;
   areaPath: string;
 }
@@ -47,15 +67,18 @@ export interface CrestAnnotation {
   dayLabel: string;
   lastName: string;
   durationHours: number;
+  /** ICC v2 equivalent hours P_i (duration + TB + game density) × F_sup. */
   effectiveHours: number;
   isHighWeight: boolean;
+  isCriticalWeight?: boolean;
   hasTiebreak: boolean;
+  isBo5?: boolean;
   pillText: string;
   xPct: number;
   yPct: number;
   /** Vertical anti-collision offset tier (0 = closest to node, 1+ = stepped upward). */
   collisionTier: number;
-  /** Exact top-edge pixel Y (relative to 175px plot height) for the bottom of the pill. */
+  /** Exact top-edge pixel Y (relative to plot height) for the bottom of the pill. */
   pillAnchorYPx: number;
   /** Distance from node top to pill anchor so elevated pills can show a subtle connector tick. */
   pillLiftPx: number;
@@ -68,6 +91,7 @@ export interface ValleyAnnotation {
   afterMatchId: string;
   beforeMatchId: string;
   restHours: number;
+  residualLoadEq?: number;
   isLowRest: boolean;
   label: string;
   xPct: number;
@@ -100,6 +124,7 @@ export interface DailyLoadWaveModel {
   segments: WaveSegment[];
   crests: CrestAnnotation[];
   valleys: ValleyAnnotation[];
+  formatTransitions: FormatTransitionMarker[];
   axisDays: DayAxisItem[];
   dayByMatchId: Record<string, number>;
 }
@@ -108,71 +133,126 @@ const VIEWBOX_WIDTH = 1000;
 const VIEWBOX_HEIGHT = 310;
 const PLOT_PAD_X_PCT = 4;
 
-export function detectDailyLoadScale(windowMatches: LoadWindowMatchSummary[]): DailyLoadScale {
-  const hasBo5Matches = windowMatches.some((m) => m.bestOf === 5);
+/** ICC v2 Section 3 calibrated equivalent-hour bands for Bo3 (ATP/WTA) and Bo5 (Grand Slam). */
+export function detectDailyLoadScale(
+  windowMatches: LoadWindowMatchSummary[],
+  formatFilter: LoadFormatFilter = 'MIXTO'
+): DailyLoadScale {
+  const hasBo5InData = windowMatches.some((m) => m.bestOf === 5);
+  const hasBo3InData = windowMatches.some((m) => m.bestOf !== 5);
+  const isMixedFormats = formatFilter === 'MIXTO' && hasBo5InData && hasBo3InData;
+  const hasBo5Matches =
+    formatFilter === 'BO5' ? true : formatFilter === 'BO3' ? false : hasBo5InData;
+
+  const displayBadgeLabel: DailyLoadScale['displayBadgeLabel'] = isMixedFormats
+    ? 'Mixto · Bo3 + Bo5'
+    : hasBo5Matches
+    ? 'Bo5 · Grand Slam'
+    : 'Bo3 · Circuito';
 
   if (hasBo5Matches) {
     const lowMax = 2.0;
-    const midMax = 3.0;
-    const yMax = 3.6;
+    const midMax = 3.2;
+    const highMax = 4.2;
+    const yMax = 5.0;
     return {
       hasBo5Matches: true,
+      isMixedFormats,
       formatLabel: 'Bo5 · Grand Slam',
+      displayBadgeLabel,
       lowMax,
       midMax,
+      highMax,
       yMax,
       labels: {
-        high: 'Peso Alto (>3.0h)',
-        mid: 'Peso Medio (2–3h)',
+        critical: 'Peso Crítico (>4.2h)',
+        high: 'Peso Alto (3.2–4.2h)',
+        mid: 'Peso Medio (2.0–3.2h)',
         low: 'Liviano (<2.0h)',
       },
       bandHeightsPct: {
-        high: ((yMax - midMax) / yMax) * 100,
+        critical: ((yMax - highMax) / yMax) * 100,
+        high: ((highMax - midMax) / yMax) * 100,
         mid: ((midMax - lowMax) / yMax) * 100,
         low: (lowMax / yMax) * 100,
       },
       dividersYPct: {
+        criticalHigh: ((yMax - highMax) / yMax) * 100,
         highMid: ((yMax - midMax) / yMax) * 100,
         midLow: ((yMax - lowMax) / yMax) * 100,
       },
     };
   }
 
-  const lowMax = 1.2;
+  const lowMax = 1.3;
   const midMax = 2.2;
-  const yMax = 2.8;
+  const highMax = 2.8;
+  const yMax = 3.4;
   return {
     hasBo5Matches: false,
+    isMixedFormats: false,
     formatLabel: 'Bo3 · Circuito',
+    displayBadgeLabel,
     lowMax,
     midMax,
+    highMax,
     yMax,
     labels: {
-      high: 'Peso Alto (>2.2h)',
-      mid: 'Peso Medio (1.2–2.2h)',
-      low: 'Liviano (<1.2h)',
+      critical: 'Peso Crítico (>2.8h)',
+      high: 'Peso Alto (2.2–2.8h)',
+      mid: 'Peso Medio (1.3–2.2h)',
+      low: 'Liviano (<1.3h)',
     },
     bandHeightsPct: {
-      high: ((yMax - midMax) / yMax) * 100,
+      critical: ((yMax - highMax) / yMax) * 100,
+      high: ((highMax - midMax) / yMax) * 100,
       mid: ((midMax - lowMax) / yMax) * 100,
       low: (lowMax / yMax) * 100,
     },
     dividersYPct: {
+      criticalHigh: ((yMax - highMax) / yMax) * 100,
       highMid: ((yMax - midMax) / yMax) * 100,
       midLow: ((yMax - lowMax) / yMax) * 100,
     },
   };
 }
 
+/**
+ * ICC v2 Equivalent Load Hours (P_i) capped to chart yMax.
+ * Accepts either a full match summary (uses exact P_i with surface + density bonus) or minimal {durationMinutes, tiebreaksPlayed}.
+ */
 export function computeEffectiveHours(
-  match: Pick<LoadWindowMatchSummary, 'durationMinutes' | 'tiebreaksPlayed'>,
+  match: Pick<LoadWindowMatchSummary, 'durationMinutes' | 'tiebreaksPlayed'> &
+    Partial<Pick<LoadWindowMatchSummary, 'equivalentHours' | 'gamesPlayed' | 'setsPlayed' | 'surface' | 'surfaceType' | 'bestOf'>>,
   yMax: number
 ): number {
+  if (typeof match.equivalentHours === 'number' && Number.isFinite(match.equivalentHours)) {
+    return Math.min(yMax, match.equivalentHours);
+  }
+  if (typeof match.gamesPlayed === 'number') {
+    const eq = computeMatchEquivalentHours({
+      dateISO: '',
+      durationHours: match.durationMinutes / 60,
+      games: match.gamesPlayed,
+      sets: match.setsPlayed ?? 2,
+      tiebreaks: match.tiebreaksPlayed,
+      surface: match.surfaceType ?? normalizeSurfaceType(match.surface),
+      isBo5: match.bestOf === 5,
+    });
+    return Math.min(yMax, eq);
+  }
   const durationHours = match.durationMinutes / 60;
   return Math.min(yMax, durationHours + match.tiebreaksPlayed * 0.25);
 }
 
-export function computeValleyDepth(restHours: number | null): number {
+/**
+ * ICC v2 Section 3.1 valley load depth:
+ * L_valle = max(0, L_prev - 0.045 * R) when prevPeakEqHours is provided.
+ */
+export function computeValleyDepth(restHours: number | null, prevPeakEqHours?: number): number {
+  if (typeof prevPeakEqHours === 'number') {
+    return computeValleyResidualLoad(prevPeakEqHours, restHours);
+  }
   if (restHours === null) return 0.35;
   if (restHours < 36) return 1.1;
   if (restHours < 48) return 0.55;
@@ -288,7 +368,7 @@ function buildWaveSegments(points: WavePoint[], yMax: number): WaveSegment[] {
 
     const isAscending = p1.value > p0.value + 0.015;
     const direction: WaveSegment['direction'] = isAscending ? 'up' : 'down';
-    const color: WaveSegment['color'] = isAscending ? '#FB923C' : '#34D399';
+    const color: WaveSegment['color'] = isAscending ? '#F97316' : '#10B981';
 
     const strokePath = `M ${fmt(x0)} ${fmt(y0)} C ${fmt(cp1x)} ${fmt(cp1y)}, ${fmt(cp2x)} ${fmt(cp2y)}, ${fmt(x1)} ${fmt(y1)}`;
     const areaPath = `${strokePath} L ${fmt(x1)} ${fmt(baseLineY)} L ${fmt(x0)} ${fmt(baseLineY)} Z`;
@@ -308,9 +388,10 @@ function buildWaveSegments(points: WavePoint[], yMax: number): WaveSegment[] {
 /** Builds the complete pure model for Card 03 (DailyLoadWaveCard). */
 export function buildDailyLoadWaveModel(
   windowMatches: LoadWindowMatchSummary[],
-  windowDays: 14 | 30
+  windowDays: 14 | 30,
+  formatFilter: LoadFormatFilter = 'MIXTO'
 ): DailyLoadWaveModel {
-  const scale = detectDailyLoadScale(windowMatches);
+  const scale = detectDailyLoadScale(windowMatches, formatFilter);
   const { slots, tiles, dayByMatchId } = buildCalendarSlots(windowMatches, windowDays);
 
   if (tiles.length === 0) {
@@ -340,6 +421,7 @@ export function buildDailyLoadWaveModel(
       segments: [],
       crests: [],
       valleys: [],
+      formatTransitions: [],
       axisDays,
       dayByMatchId,
     };
@@ -387,9 +469,10 @@ export function buildDailyLoadWaveModel(
 
     const prevPeak = peakValueByDay.get(prevDay) ?? 1.2;
     const nextPeak = peakValueByDay.get(nextDay) ?? 1.2;
-    let valleyValue = computeValleyDepth(restHours);
+    // ICC v2 Section 3.1: residual physiological load after R real off-court hours (0.045h eq./h recovered)
+    let valleyValue = computeValleyDepth(restHours, prevPeak);
     // Keep valley visibly below the lower adjacent crest so every recovery interval shows a real trough
-    const maxAllowedTrough = Math.max(0.3, Math.min(prevPeak, nextPeak) - 0.18);
+    const maxAllowedTrough = Math.max(0.25, Math.min(prevPeak, nextPeak) - 0.18);
     valleyValue = Math.min(valleyValue, maxAllowedTrough);
 
     intervals.push({
@@ -503,6 +586,7 @@ export function buildDailyLoadWaveModel(
       afterMatchId: iv.prevMatchId,
       beforeMatchId: iv.nextMatchId,
       restHours: iv.restHours,
+      residualLoadEq: Math.round(iv.valleyValue * 100) / 100,
       isLowRest: iv.restHours < 36,
       label: formatValleyRestLabel(iv.restHours),
       xPct,
@@ -523,6 +607,7 @@ export function buildDailyLoadWaveModel(
       const durationHours = m.durationMinutes / 60;
       const effectiveHours = computeEffectiveHours(m, scale.yMax);
       const isHighWeight = effectiveHours > scale.midMax;
+      const isCriticalWeight = effectiveHours > scale.highMax;
       const hasTiebreak = m.tiebreaksPlayed > 0;
       const lastName = getLastName(m.opponentName);
       // Slight horizontal offset if multiple matches occurred on the exact same day
@@ -533,6 +618,7 @@ export function buildDailyLoadWaveModel(
       const align: CrestAnnotation['align'] =
         xPct < 19 ? 'left' : xPct > 78 ? 'right' : 'center';
 
+      const isBo5 = m.bestOf === 5;
       crestsRaw.push({
         match: m,
         dayNumber: slot.dayNumber,
@@ -541,7 +627,9 @@ export function buildDailyLoadWaveModel(
         durationHours,
         effectiveHours,
         isHighWeight,
+        isCriticalWeight,
         hasTiebreak,
+        isBo5,
         pillText: formatCrestPillText({
           dayNumber: slot.dayNumber,
           lastName,
@@ -681,6 +769,28 @@ export function buildDailyLoadWaveModel(
     }
   }
 
+  // Detect BO3 ↔ BO5 transitions across chronological matches (highlighted in Mixto mode)
+  const formatTransitions: FormatTransitionMarker[] = [];
+  if (formatFilter === 'MIXTO') {
+    const chronoCrests = crestsRaw.slice().sort((a, b) => a.match.timestamp - b.match.timestamp);
+    for (let i = 1; i < chronoCrests.length; i++) {
+      const prev = chronoCrests[i - 1];
+      const curr = chronoCrests[i];
+      const fromFormat: 3 | 5 = prev.match.bestOf === 5 ? 5 : 3;
+      const toFormat: 3 | 5 = curr.match.bestOf === 5 ? 5 : 3;
+      if (fromFormat !== toFormat) {
+        const midXPct = Math.max(8, Math.min(92, (prev.xPct + curr.xPct) / 2));
+        formatTransitions.push({
+          id: `fmt-${prev.match.matchId}-${curr.match.matchId}`,
+          fromFormat,
+          toFormat,
+          label: toFormat === 5 ? '→ BO5' : '→ BO3',
+          xPct: midXPct,
+        });
+      }
+    }
+  }
+
   return {
     windowDays,
     scale,
@@ -690,6 +800,7 @@ export function buildDailyLoadWaveModel(
     segments,
     crests: crestsRaw,
     valleys,
+    formatTransitions,
     axisDays,
     dayByMatchId,
   };

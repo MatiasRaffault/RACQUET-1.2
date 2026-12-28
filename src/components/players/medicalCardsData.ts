@@ -122,20 +122,20 @@ export function buildRiskBreakdownData(profile: PlayerMedicalProfile): RiskBreak
     {
       key: 'load',
       factorId: 'carga',
-      label: 'Carga Física:',
-      valueText: `${formatPoints(breakdown.carga)} (30%)`,
-      percent: clampPct((breakdown.carga / 30) * 100),
+      label: 'Carga ICC v2:',
+      valueText: `${formatPoints(breakdown.carga)} (25%)`,
+      percent: clampPct((breakdown.carga / 25) * 100),
       points: breakdown.carga,
-      weightPct: 30,
+      weightPct: 25,
     },
     {
       key: 'surface',
       factorId: 'regreso',
       label: 'Regreso post-baja:',
-      valueText: `${formatPoints(breakdown.regreso)} (10%)`,
-      percent: clampPct((breakdown.regreso / 10) * 100),
+      valueText: `${formatPoints(breakdown.regreso)} (15%)`,
+      percent: clampPct((breakdown.regreso / 15) * 100),
       points: breakdown.regreso,
-      weightPct: 10,
+      weightPct: 15,
     },
   ];
 
