@@ -332,7 +332,7 @@ export const PlayersMedicalView: React.FC<PlayersMedicalViewProps> = ({
 
   return (
     <>
-      <div className="lg:col-span-12 grid grid-cols-1 lg:grid-cols-12 gap-3.5 min-w-0 lg:h-[514px]">
+      <div className="lg:col-span-12 grid grid-cols-1 lg:grid-cols-12 gap-3.5 min-w-0 lg:h-[576px]">
         {/* COLUMNA IZQUIERDA (4/12): 01 · MAPA ANATÓMICO + RUEDAS MARGIN GAUGE */}
         <div className="lg:col-span-4 flex flex-col justify-between bg-[#080F1E] border border-white/10 rounded-xl p-3.5 min-h-0">
           <div className="shrink-0">

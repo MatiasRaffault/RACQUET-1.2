@@ -123,7 +123,7 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
   );
 
   return (
-    <aside className="lg:col-span-3 flex flex-col gap-2 min-w-0 lg:h-[514px]">
+    <aside className="lg:col-span-3 flex flex-col gap-2 min-w-0 lg:h-[576px]">
       {/* Search input + Exclusive Collapsible Metric Accordion (Data Bet 19 & Data Analytics 28) */}
       <div className="bg-[#080F1E] border border-white/10 rounded-xl p-2 flex flex-col gap-1.5 flex-1 min-h-0">
         {/* Search bar */}
