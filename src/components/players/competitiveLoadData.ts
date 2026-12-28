@@ -21,6 +21,7 @@ export interface LoadWindowMatchSummary {
   setsPlayed: number;
   gamesPlayed: number;
   tiebreaksPlayed: number;
+  bestOf?: 3 | 5;
   /** Hours of real off-court rest since the end of the previous match in the window (null for oldest match in window). */
   restHoursBefore: number | null;
 }
@@ -277,6 +278,7 @@ export function computeCompetitiveLoadMetrics(
       setsPlayed: matchSets,
       gamesPlayed: matchGames,
       tiebreaksPlayed: matchTbs,
+      bestOf: m.bestOf === 5 ? 5 : 3,
       restHoursBefore,
     });
   }
