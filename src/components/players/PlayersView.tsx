@@ -93,56 +93,6 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
   const [surface, setSurface] = useState<LiveSurfaceKey>('All');
   const [h2hOnly, setH2hOnly] = useState<boolean>(false);
   const [activeCardTab, setActiveCardTab] = useState<'gauge' | 'split' | 'medical'>('gauge');
-  const prevTabRef = useRef<'gauge' | 'split' | 'medical'>('gauge');
-  const glitchTimerRef = useRef<number | null>(null);
-  const glitchRevRef = useRef(0);
-  const [medicalGlitch, setMedicalGlitch] = useState<{
-    key: number;
-    outgoingTab: 'gauge' | 'split' | 'medical';
-  } | null>(null);
-
-  useEffect(() => {
-    const prevTab = prevTabRef.current;
-    prevTabRef.current = activeCardTab;
-
-    const crossingMedicalBoundary =
-      (prevTab === 'medical') !== (activeCardTab === 'medical');
-
-    if (!crossingMedicalBoundary) {
-      return;
-    }
-
-    if (glitchTimerRef.current !== null) {
-      window.clearTimeout(glitchTimerRef.current);
-      glitchTimerRef.current = null;
-    }
-
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    ) {
-      setMedicalGlitch(null);
-      return;
-    }
-
-    setMedicalGlitch({
-      key: ++glitchRevRef.current,
-      outgoingTab: prevTab,
-    });
-
-    glitchTimerRef.current = window.setTimeout(() => {
-      setMedicalGlitch(null);
-      glitchTimerRef.current = null;
-    }, 560);
-  }, [activeCardTab]);
-
-  useEffect(() => {
-    return () => {
-      if (glitchTimerRef.current !== null) {
-        window.clearTimeout(glitchTimerRef.current);
-      }
-    };
-  }, []);
   const [rivalTierFilter, setRivalTierFilter] = useState<RivalTierId | null>(null);
   const [customLine, setCustomLine] = useState<number | null>(null);
 
@@ -412,7 +362,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
   return (
     <div className="max-w-[1440px] w-full mx-auto">
       {/* Compact Header Row: Title + Tour badge + Player & Rival Selectors */}
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-2">
+      <header className="relative z-30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-2">
         <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <h1 className="text-2xl font-bold text-white tracking-tight leading-none shrink-0">
             Players
@@ -584,133 +534,62 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
         />
 
         {/* Main Card Body */}
-        {(() => {
-          const renderPanelContent = (tab: 'gauge' | 'split' | 'medical') =>
-            tab === 'medical' ? (
-              <PlayersMedicalView
-                profile={medicalProfile}
-                playerName={selectedPlayer.identity.officialName}
-                tour={tour}
-                countryCode={selectedPlayer.identity.nationality}
+        <div
+          className={`grid grid-cols-1 lg:grid-cols-12 gap-4 p-3.5 bg-[#0B1324] rounded-b-2xl border border-white/10 border-t-0 backdrop-blur-md ${
+            activeCardTab === 'medical' ? 'rounded-tr-none' : 'rounded-tr-2xl'
+          }`}
+        >
+          {activeCardTab === 'medical' ? (
+            <PlayersMedicalView
+              profile={medicalProfile}
+              playerName={selectedPlayer.identity.officialName}
+              tour={tour}
+              countryCode={selectedPlayer.identity.nationality}
+            />
+          ) : (
+            <>
+              <PlayersSidebarColumn
+                groups={accordionGroups}
+                activeMode={mode}
+                activeSubTabId={subTab}
+                activeMetricKey={activeMetricDef.key}
+                onSelectMetric={handleSelectMetric}
+                activeMetricDef={activeMetricDef}
+                projection={projection}
+                selectedRival={selectedRival}
+                onOpenRivalPicker={focusRivalPicker}
               />
-            ) : (
-              <>
-                <PlayersSidebarColumn
-                  groups={accordionGroups}
-                  activeMode={mode}
-                  activeSubTabId={subTab}
-                  activeMetricKey={activeMetricDef.key}
-                  onSelectMetric={handleSelectMetric}
-                  activeMetricDef={activeMetricDef}
-                  projection={projection}
-                  selectedRival={selectedRival}
-                  onOpenRivalPicker={focusRivalPicker}
-                />
 
-                <PlayersChartPanel
-                  playerId={selectedPlayer.identity.playerId}
-                  metricDef={activeMetricDef}
-                  chartMode={tab === 'split' ? 'SPLIT_DELTA' : 'MARGIN_GAUGE'}
-                  period={period}
-                  onPeriodChange={handlePeriodChange}
-                  surface={surface}
-                  onSurfaceChange={handleSurfaceChange}
-                  h2hOnly={h2hOnly}
-                  onToggleH2H={handleToggleH2H}
-                  hasSelectedRival={Boolean(selectedRival)}
-                  selectedRivalTier={rivalTierFilter}
-                  onSelectRivalTier={(tier) => {
-                    setRivalTierFilter(tier);
-                    setCustomLine(null);
-                  }}
-                  points={seriesData.points}
-                  projection={projection}
-                  lineValue={lineValue}
-                  lineRange={lineRange}
-                  onLineChange={(val) => setCustomLine(val)}
-                  lineStats={lineStats}
-                  deltaPct={activeDeltaPct}
-                  isDeltaPositive={activeDeltaPositive}
-                  activeRivalTierLabel={activeRivalTierLabel}
-                  matchupFooter={matchupFooter}
-                />
-              </>
-            );
-
-          const isGlitching = medicalGlitch !== null;
-
-          return (
-            <div
-              className={`relative overflow-hidden p-3.5 bg-[#0B1324] rounded-b-2xl border border-white/10 border-t-0 backdrop-blur-md ${
-                activeCardTab === 'medical' ? 'rounded-tr-none' : 'rounded-tr-2xl'
-              }`}
-            >
-              {/* Outgoing panel glitching out with RGB horizontal slices (exact match to portrait glitch) */}
-              {isGlitching && (
-                <div
-                  key={`med-out-${medicalGlitch.key}`}
-                  aria-hidden="true"
-                  className="pointer-events-none select-none absolute inset-0 p-3.5 z-10 overflow-hidden"
-                >
-                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 h-full podium-glitch-out-base will-change-[opacity,transform,clip-path]">
-                    {renderPanelContent(medicalGlitch.outgoingTab)}
-                  </div>
-                  <div className="pointer-events-none absolute inset-0 p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-4 panel-portrait-glitch-out-slice-a will-change-[opacity,transform,clip-path]">
-                    {renderPanelContent(medicalGlitch.outgoingTab)}
-                  </div>
-                  <div className="pointer-events-none absolute inset-0 p-3.5 grid grid-cols-1 lg:grid-cols-12 gap-4 panel-portrait-glitch-out-slice-b will-change-[opacity,transform,clip-path]">
-                    {renderPanelContent(medicalGlitch.outgoingTab)}
-                  </div>
-                </div>
-              )}
-
-              {/* Active / Incoming panel (clean normal flow when idle, no glitch for Margin Gauge <-> Split Delta) */}
-              <div
-                key={activeCardTab === 'medical' ? 'panel-med' : 'panel-stats'}
-                className="relative z-20"
-              >
-                <div
-                  className={`grid grid-cols-1 lg:grid-cols-12 gap-4 ${
-                    isGlitching ? 'podium-glitch-in-base will-change-[opacity,transform,clip-path]' : ''
-                  }`}
-                >
-                  {renderPanelContent(activeCardTab)}
-                </div>
-                {isGlitching && (
-                  <React.Fragment key={`in-slices-${medicalGlitch.key}`}>
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none select-none absolute inset-0 grid grid-cols-1 lg:grid-cols-12 gap-4 panel-portrait-glitch-in-slice-a will-change-[opacity,transform,clip-path]"
-                    >
-                      {renderPanelContent(activeCardTab)}
-                    </div>
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none select-none absolute inset-0 grid grid-cols-1 lg:grid-cols-12 gap-4 panel-portrait-glitch-in-slice-b will-change-[opacity,transform,clip-path]"
-                    >
-                      {renderPanelContent(activeCardTab)}
-                    </div>
-                  </React.Fragment>
-                )}
-              </div>
-
-              {/* Same razor-thin cyan / white / coral horizontal signal-tear bars as portraits */}
-              {isGlitching && (
-                <div
-                  key={`med-scan-${medicalGlitch.key}`}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 z-30 overflow-hidden"
-                >
-                  <div className="podium-glitch-scan-wrap relative w-full h-full">
-                    <div className="absolute left-0 right-[8%] top-[24%] h-[2px] bg-[#00F5B8] shadow-[0_0_8px_rgba(0,245,184,0.9)]" />
-                    <div className="absolute left-[10%] right-0 top-[46%] h-[1.5px] bg-white/95 shadow-[0_0_6px_rgba(255,255,255,0.85)]" />
-                    <div className="absolute left-[4%] right-[14%] top-[62%] h-[2px] bg-[#FF4D2E] shadow-[0_0_8px_rgba(255,77,46,0.9)]" />
-                  </div>
-                </div>
-              )}
-            </div>
-          );
-        })()}
+              <PlayersChartPanel
+                playerId={selectedPlayer.identity.playerId}
+                metricDef={activeMetricDef}
+                chartMode={activeCardTab === 'split' ? 'SPLIT_DELTA' : 'MARGIN_GAUGE'}
+                period={period}
+                onPeriodChange={handlePeriodChange}
+                surface={surface}
+                onSurfaceChange={handleSurfaceChange}
+                h2hOnly={h2hOnly}
+                onToggleH2H={handleToggleH2H}
+                hasSelectedRival={Boolean(selectedRival)}
+                selectedRivalTier={rivalTierFilter}
+                onSelectRivalTier={(tier) => {
+                  setRivalTierFilter(tier);
+                  setCustomLine(null);
+                }}
+                points={seriesData.points}
+                projection={projection}
+                lineValue={lineValue}
+                lineRange={lineRange}
+                onLineChange={(val) => setCustomLine(val)}
+                lineStats={lineStats}
+                deltaPct={activeDeltaPct}
+                isDeltaPositive={activeDeltaPositive}
+                activeRivalTierLabel={activeRivalTierLabel}
+                matchupFooter={matchupFooter}
+              />
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

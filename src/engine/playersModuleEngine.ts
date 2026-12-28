@@ -715,9 +715,16 @@ export function getHeroKpis(
       ? 'Carga elevada reciente'
       : 'Sin retiros ni bajas';
 
-  const latest = finished[0];
+  const latestOfficial = finished[0];
+  const latestExhibition = player.exhibitionMatches?.[0];
+  const latestIsExhibition =
+    Boolean(latestExhibition) &&
+    (!latestOfficial || latestExhibition!.timestamp > latestOfficial.timestamp);
+  const latest = latestIsExhibition ? latestExhibition : latestOfficial;
   const lastMatchLabel = latest
-    ? `vs ${latest.opponentName} · ${latest.score}`
+    ? latestIsExhibition
+      ? `vs ${latest.opponentName} · ${latest.score} (Exh.)`
+      : `vs ${latest.opponentName} · ${latest.score}`
     : 'Sin partido reciente';
 
   const nextMatchLabel = upcomingMatch

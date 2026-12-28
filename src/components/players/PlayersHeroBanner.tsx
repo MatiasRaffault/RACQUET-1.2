@@ -144,98 +144,70 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
   return (
     <section
       aria-label="Resumen del jugador"
-      className="relative rounded-2xl overflow-hidden bg-[#0B1324] border border-white/10 lg:h-[152px]"
+      className="relative z-10 mt-6 lg:mt-8 rounded-2xl bg-[#0B1324] border border-white/10 lg:h-[152px]"
     >
-      {/* Full-bleed 4-band diagonal split directly on banner surface (desktop) */}
+      {/* Clipped background layer so rounded corners stay crisp while the portrait head pops out */}
       <div
         aria-hidden="true"
-        className="hidden lg:block absolute inset-y-0 left-0 w-[235px] pointer-events-none z-0"
-        style={{ background: DIAGONAL_BANDS_BG }}
-      />
+        className="pointer-events-none absolute inset-0 rounded-2xl overflow-hidden z-0"
+      >
+        <div
+          className="hidden lg:block absolute inset-y-0 left-0 w-[248px]"
+          style={{ background: DIAGONAL_BANDS_BG }}
+        />
+      </div>
 
       <div className="relative z-10 flex flex-col lg:flex-row lg:items-stretch lg:h-full">
-        {/* Mobile full-bleed top band + cutout */}
-        <div
-          className="lg:hidden relative h-[138px] w-full overflow-hidden flex items-end justify-center"
-          style={{
-            background:
-              'linear-gradient(125deg, #FF6800 0% 25%, #CBFF00 25% 47%, #00F5B8 47% 69%, #00C8FF 69% 90%, #0B1324 90% 100%)',
-          }}
-        >
+        {/* Mobile full-bleed top band + 2D pop-out cutout */}
+        <div className="lg:hidden relative h-[138px] w-full flex items-end justify-center">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-t-2xl overflow-hidden"
+            style={{
+              background:
+                'linear-gradient(125deg, #FF6800 0% 25%, #CBFF00 25% 47%, #00F5B8 47% 69%, #00C8FF 69% 90%, #0B1324 90% 100%)',
+            }}
+          />
           <PlayerPortrait
             player={player}
             variant="podium"
-            className="!left-1/2 !-translate-x-1/2 !h-full !w-auto max-w-[90%] object-contain object-bottom z-10"
+            className="!left-1/2 !-translate-x-1/2 !bottom-0 !h-[122%] !w-auto max-w-[92%] object-contain object-bottom z-20"
           />
         </div>
 
-        {/* Left half: Desktop cutout + Center-Left Identity & Badges */}
+        {/* Left half: Desktop 2D pop-out cutout + Center-Left Identity & Badges */}
         <div className="flex items-stretch lg:w-[50%] min-w-0">
-          {/* Desktop cutout aligned bottom-0 full height directly over full-bleed bands */}
-          <div className="hidden lg:block relative shrink-0 w-[198px] h-full z-10 pointer-events-none">
+          {/* Desktop cutout anchored bottom-0, popping cleanly above the top edge */}
+          <div className="hidden lg:block relative shrink-0 w-[212px] h-full z-20 pointer-events-none">
             <PlayerPortrait
               player={player}
               variant="podium"
-              className="!left-[8px] !translate-x-0 !bottom-0 !h-full !w-auto max-w-[172px] object-contain object-bottom"
+              className="!left-[4px] !translate-x-0 !bottom-0 !h-[124%] !w-auto max-w-[206px] object-contain object-bottom"
             />
           </div>
 
-          {/* Identity & Badges */}
-          <div className="flex-1 min-w-0 px-4 py-3 lg:py-2 lg:pl-2.5 lg:pr-3.5 flex flex-col justify-center gap-1.5 z-10">
-            {/* Inline block sized cleanly so TourHoloBadge aligns DIRECTLY ABOVE the Δ delta badge */}
-            <div className="inline-flex flex-col items-stretch gap-1.5 max-w-full w-fit">
-              <div className="flex items-end justify-between gap-3 min-w-0">
-                <h2 className="flex items-center gap-2 text-base sm:text-lg font-bold text-white tracking-tight leading-none min-w-0 pb-0.5">
-                  <CountryFlag
-                    code={player.nationality}
-                    className="w-5 h-3.5 rounded-[2px] shrink-0 overflow-hidden inline-block shadow-sm"
-                  />
-                  <span className="truncate">{player.officialName}</span>
-                </h2>
-                <TourHoloBadge
-                  tour={player.tour}
-                  size="lg"
-                  className={
-                    player.tour === 'ATP'
-                      ? '!w-[78px] !h-[38px] shrink-0'
-                      : '!w-[94px] !h-[36px] shrink-0'
-                  }
+          {/* Identity, Last/Next match & Badges below */}
+          <div className="flex-1 min-w-0 px-4 py-3 lg:py-2 lg:pl-2.5 lg:pr-3.5 flex flex-col justify-center gap-2 z-10">
+            <div className="flex items-end justify-between gap-3 min-w-0">
+              <h2 className="flex items-center gap-2 text-base sm:text-lg font-bold text-white tracking-tight leading-none min-w-0 pb-0.5">
+                <CountryFlag
+                  code={player.nationality}
+                  className="w-5 h-3.5 rounded-[2px] shrink-0 overflow-hidden inline-block shadow-sm"
                 />
-              </div>
-
-              {/* Badges Row: Exact Top Index trio — Gold ATP #rank | PodiumPositionBadge | PodiumDeltaBadge */}
-              <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 pl-1">
-                <span
-                  className="podium-chip-rank podium-chip-rank--gold inline-flex items-center justify-center px-3 py-1.5 pointer-events-none select-none shrink-0"
-                  data-podium-badge="rank"
-                  title={`Ranking oficial ${player.tour}: #${player.latestRank}`}
-                  aria-label={`Ranking oficial ${player.tour} número ${player.latestRank}`}
-                >
-                  <span
-                    className="whitespace-nowrap tabular-nums text-[12.5px] font-black tracking-[0.01em]"
-                    style={{ transform: 'skewX(11deg)' }}
-                  >
-                    {player.tour} #{player.latestRank}
-                  </span>
-                </span>
-                <PodiumPositionBadge
-                  position={activeMetricRankPos}
-                  metricDef={activeMetricDef}
-                />
-                <div className="ml-auto shrink-0">
-                  <PodiumDeltaBadge
-                    delta={activeMetricDelta}
-                    sampleAvg={activeMetricSampleAvg}
-                    baselineAvg={activeMetricBaselineAvg}
-                    metricDef={activeMetricDef}
-                    period={period}
-                    matchesInWindow={activeMetricMatchesInWindow}
-                  />
-                </div>
-              </div>
+                <span className="truncate">{player.officialName}</span>
+              </h2>
+              <TourHoloBadge
+                tour={player.tour}
+                size="lg"
+                className={
+                  player.tour === 'ATP'
+                    ? '!w-[78px] !h-[38px] shrink-0'
+                    : '!w-[94px] !h-[36px] shrink-0'
+                }
+              />
             </div>
 
-            {/* Last / Next match single compact row */}
+            {/* Last / Next match single compact row (now above badges) */}
             <div className="text-[11px] text-[#94A3B8] truncate leading-tight">
               <span>Últ: </span>
               <span className="text-slate-200">{kpis.lastMatchLabel}</span>
@@ -243,11 +215,42 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
               <span>Próx: </span>
               <span className="text-slate-200">{kpis.nextMatchLabel}</span>
             </div>
+
+            {/* Badges Row below Últ / Próx: Gold ATP #rank | PodiumPositionBadge | PodiumDeltaBadge */}
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 pl-0.5 pt-0.5">
+              <span
+                className="podium-chip-rank podium-chip-rank--gold inline-flex items-center justify-center px-3 py-1.5 pointer-events-none select-none shrink-0"
+                data-podium-badge="rank"
+                title={`Ranking oficial ${player.tour}: #${player.latestRank}`}
+                aria-label={`Ranking oficial ${player.tour} número ${player.latestRank}`}
+              >
+                <span
+                  className="whitespace-nowrap tabular-nums text-[12.5px] font-black tracking-[0.01em]"
+                  style={{ transform: 'skewX(11deg)' }}
+                >
+                  {player.tour} #{player.latestRank}
+                </span>
+              </span>
+              <PodiumPositionBadge
+                position={activeMetricRankPos}
+                metricDef={activeMetricDef}
+              />
+              <div className="shrink-0">
+                <PodiumDeltaBadge
+                  delta={activeMetricDelta}
+                  sampleAvg={activeMetricSampleAvg}
+                  baselineAvg={activeMetricBaselineAvg}
+                  metricDef={activeMetricDef}
+                  period={period}
+                  matchesInWindow={activeMetricMatchesInWindow}
+                />
+              </div>
+            </div>
           </div>
         </div>
 
         {/* Right half: 4 Compact KPI Telemetry Cards */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 lg:w-[50%] lg:h-full lg:border-l border-t lg:border-t-0 border-white/[0.08] bg-[#080F1E]/75">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 lg:w-[50%] lg:h-full lg:border-l border-t lg:border-t-0 border-white/[0.08] bg-[#080F1E]/75 rounded-b-2xl lg:rounded-bl-none lg:rounded-r-2xl">
           {/* KPI 1: Win Rate */}
           <div className="rounded-xl border border-white/10 bg-[#0B1324] px-2.5 py-2 flex flex-col justify-between min-w-0">
             <div className="text-[11px] text-[#94A3B8] truncate leading-tight">

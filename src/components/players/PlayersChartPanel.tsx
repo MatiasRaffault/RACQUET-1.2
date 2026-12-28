@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   Activity,
   ArrowUpDown,
@@ -126,25 +126,8 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
   const [draggingChart, setDraggingChart] = useState(false);
   const [draggingScrubber, setDraggingScrubber] = useState(false);
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
-  const prevChartModeRef = useRef<ChartViewMode>(chartMode);
-  const [chartGlitchTick, setChartGlitchTick] = useState(0);
-  const [showChartGlitch, setShowChartGlitch] = useState(false);
 
-  useEffect(() => {
-    if (prevChartModeRef.current === chartMode) return;
-    prevChartModeRef.current = chartMode;
-
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-      return;
-    }
-
-    setChartGlitchTick((t) => t + 1);
-    setShowChartGlitch(true);
-    const id = window.setTimeout(() => setShowChartGlitch(false), 400);
-    return () => window.clearTimeout(id);
-  }, [chartMode]);
-
-  const animTriggerKey = `${playerId}|${metricDef.key}|${period}|${surface}|${h2hOnly ? '1' : '0'}|${selectedRivalTier ?? 'ALL'}|${chartMode}`;
+  const animTriggerKey = `${playerId}|${metricDef.key}|${period}|${surface}|${h2hOnly ? '1' : '0'}|${selectedRivalTier ?? 'ALL'}`;
   const Icon = getMetricIcon(metricDef);
   const lineFormatted = formatLineValue(lineValue, metricDef);
   const avgFormatted = formatRankingMetricValue(lineStats.avg, metricDef.format, metricDef.mode);
@@ -436,11 +419,7 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
       </div>
 
       {/* FILA 3: Anillo Radial + Gráfico de barras (h-[236px]) */}
-      <div className="relative overflow-hidden bg-[#070D19]/85 border border-white/[0.08] rounded-xl px-3 py-2">
-        <div
-          key={`chart-view-${chartGlitchTick}`}
-          className={showChartGlitch ? 'panel-glitch-swap' : ''}
-        >
+      <div className="bg-[#070D19]/85 border border-white/[0.08] rounded-xl px-3 py-2">
         {points.length === 0 ? (
           <div className="h-[236px] flex flex-col items-center justify-center text-center px-4">
             <p className="text-sm font-semibold text-slate-300">
@@ -809,24 +788,6 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                 PROY.
               </span>
             </div>
-          </div>
-        )}
-        </div>
-        {showChartGlitch && (
-          <div
-            key={`chart-glitch-fx-${chartGlitchTick}`}
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-50 overflow-hidden rounded-xl panel-glitch-chroma"
-          >
-            <div className="panel-glitch-band absolute inset-x-0 top-0 h-[16%] bg-gradient-to-b from-transparent via-[#00F5B8]/18 to-transparent border-y border-[#00F5B8]/45" />
-            <div
-              className="panel-glitch-band absolute inset-x-0 top-[34%] h-[2px] bg-white/80 shadow-[0_0_8px_rgba(0,245,184,0.85)]"
-              style={{ animationDelay: '35ms' }}
-            />
-            <div
-              className="panel-glitch-band absolute inset-x-0 top-[62%] h-[2px] bg-[#FF4D2E]/90 shadow-[0_0_8px_rgba(255,77,46,0.85)]"
-              style={{ animationDelay: '70ms' }}
-            />
           </div>
         )}
       </div>

@@ -726,35 +726,6 @@
   animation: playerBarLabelIn 380ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
-/* =====================================================================
-   Players Panel RGB-Slice Glitch (Exact Match to Portrait Glitch Swap)
-   Only used when crossing between Stats <-> Historial Médico.
-   Reuses podiumGlitchOutBase / podiumGlitchInBase / SliceA / SliceB / Scan.
-   ===================================================================== */
-.panel-portrait-glitch-out-slice-a {
-  animation: podiumGlitchOutSliceA 520ms steps(1, end) both;
-  filter: drop-shadow(-3px 0 0 rgba(0, 245, 184, 0.9)) contrast(1.4) brightness(1.22) saturate(1.7);
-  mix-blend-mode: screen;
-}
-
-.panel-portrait-glitch-out-slice-b {
-  animation: podiumGlitchOutSliceB 520ms steps(1, end) both;
-  filter: drop-shadow(3px 0 0 rgba(255, 77, 46, 0.9)) contrast(1.4) brightness(1.18) hue-rotate(138deg) saturate(2.1);
-  mix-blend-mode: screen;
-}
-
-.panel-portrait-glitch-in-slice-a {
-  animation: podiumGlitchInSliceA 520ms steps(1, end) both;
-  filter: drop-shadow(-3px 0 0 rgba(0, 245, 184, 0.9)) contrast(1.38) brightness(1.2) saturate(1.7);
-  mix-blend-mode: screen;
-}
-
-.panel-portrait-glitch-in-slice-b {
-  animation: podiumGlitchInSliceB 520ms steps(1, end) both;
-  filter: drop-shadow(3px 0 0 rgba(255, 77, 46, 0.9)) contrast(1.38) brightness(1.16) hue-rotate(138deg) saturate(2.1);
-  mix-blend-mode: screen;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
