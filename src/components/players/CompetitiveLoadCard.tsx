@@ -171,10 +171,10 @@ const LoadMiniPill: React.FC<LoadMiniPillProps> = ({
         aria-hidden="true"
       />
 
-      <div className="px-1.5 py-[5px] flex flex-col gap-[3px] min-w-0">
-        {/* Top inner row: short metric label + (i) button */}
+      <div className="px-2 py-[5px] flex flex-col gap-[3px] min-w-0">
+        {/* Top inner row: crisp readable metric label + (i) button */}
         <div className="flex items-center justify-between gap-1 min-w-0 leading-none">
-          <span className="text-[10.5px] font-extrabold uppercase tracking-wide text-white truncate">
+          <span className="text-[11px] font-bold tracking-tight text-slate-200 truncate">
             {shortLabel}
           </span>
           <button
@@ -189,40 +189,40 @@ const LoadMiniPill: React.FC<LoadMiniPillProps> = ({
             className={`pointer-events-auto w-[15px] h-[15px] rounded-full inline-flex items-center justify-center border transition-all duration-150 cursor-pointer shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 ${
               isInfoOpen
                 ? 'bg-sky-500/25 border-sky-400 text-sky-200'
-                : 'bg-[#0B1220]/90 border-slate-400/80 text-slate-100 hover:border-sky-400 hover:text-white'
+                : 'bg-[#0B1220]/90 border-slate-500/80 text-slate-200 hover:border-sky-400 hover:text-white'
             }`}
           >
             <Info className="w-[9.5px] h-[9.5px]" strokeWidth={2.5} aria-hidden="true" />
           </button>
         </div>
 
-        {/* Middle inner row: bold value + high-impact directional arrow badge */}
+        {/* Middle inner row: Geist Mono bold value + clean directional arrow badge */}
         <div className="flex items-center justify-between gap-1 min-w-0 leading-none">
-          <span className="text-[15.5px] font-extrabold text-white tabular-nums whitespace-nowrap">
+          <span className="font-mono text-[16px] font-extrabold text-white tabular-nums whitespace-nowrap tracking-tight">
             {valueText}
           </span>
           <span
-            className={`w-[22px] h-[20px] rounded-md border inline-flex items-center justify-center shrink-0 ${toneStyle.badge}`}
+            className={`w-[20px] h-[19px] rounded border inline-flex items-center justify-center shrink-0 ${toneStyle.badge}`}
             aria-hidden="true"
           >
             {direction === 'up' ? (
-              <ArrowUp className="w-3.5 h-3.5" strokeWidth={3} />
+              <ArrowUp className="w-3 h-3" strokeWidth={2.8} />
             ) : direction === 'down' ? (
-              <ArrowDown className="w-3.5 h-3.5" strokeWidth={3} />
+              <ArrowDown className="w-3 h-3" strokeWidth={2.8} />
             ) : (
               <Minus className="w-3 h-3" strokeWidth={2.6} />
             )}
           </span>
         </div>
 
-        {/* Bottom inner row: crisp baseline reference + prominent italic delta % */}
+        {/* Bottom inner row: crisp mono baseline reference + legible delta % */}
         <div className="flex items-baseline justify-between gap-1 min-w-0 leading-none pt-[2px]">
-          <span className="text-[10.5px] font-bold text-[#E2E8F0] tabular-nums whitespace-nowrap tracking-tight">
+          <span className="font-mono text-[10.5px] font-medium text-slate-300 tabular-nums whitespace-nowrap">
             {baselineText}
           </span>
           {deltaPctText && (
             <span
-              className={`text-[13.5px] font-black italic tabular-nums whitespace-nowrap shrink-0 tracking-tight ${toneStyle.deltaText}`}
+              className={`font-mono text-[12px] font-extrabold tabular-nums whitespace-nowrap shrink-0 tracking-tight ${toneStyle.deltaText}`}
             >
               {deltaPctText}
             </span>
@@ -390,15 +390,15 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
         className="absolute inset-0 rounded-xl cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 z-0"
       />
 
-      {/* Row 1: Header + Segmented 14D | 30D Toggle */}
+      {/* Row 1: Header + Segmented 14D | 30D Toggle (unified with ICC dashboard typography) */}
       <div className="relative z-20 pointer-events-none flex items-center justify-between gap-2 min-w-0">
         <div className="flex items-center gap-1.5 min-w-0">
-          <span className="text-[13px] font-bold text-white tracking-tight leading-none whitespace-nowrap">
+          <span className="text-[13.5px] font-extrabold text-white tracking-tight leading-none whitespace-nowrap">
             Carga vs. {tourLabel}
           </span>
           {data.formatFilter && data.formatFilter !== 'MIXTO' && (
             <span
-              className={`text-[10px] font-bold tabular-nums leading-none whitespace-nowrap ${
+              className={`font-mono text-[11px] font-bold tabular-nums leading-none whitespace-nowrap ${
                 data.formatFilter === 'BO5' ? 'text-amber-300' : 'text-sky-300'
               }`}
             >
@@ -411,7 +411,7 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
           role="group"
           aria-label="Ventana de carga competitiva"
           onClick={(e) => e.stopPropagation()}
-          className="pointer-events-auto inline-flex items-center gap-0.5 rounded-lg bg-[#080F1E] border border-[#1E293B] p-[2px] shrink-0"
+          className="pointer-events-auto inline-flex items-center gap-0.5 rounded-md bg-[#060B14] border border-[#1E293B] p-[2px] shrink-0"
         >
           {(['14D', '30D'] as const).map((w) => {
             const isActive = windowKey === w;
@@ -424,10 +424,10 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
                   e.stopPropagation();
                   onChangeWindow(w);
                 }}
-                className={`h-[19px] px-2.5 rounded-md text-[11px] tabular-nums leading-none whitespace-nowrap transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 ${
+                className={`h-[20px] px-2.5 rounded text-[11px] font-bold font-mono tabular-nums leading-none whitespace-nowrap transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 ${
                   isActive
                     ? `${NEON_SECONDARY_ACTIVE} !border-transparent`
-                    : 'text-slate-200 font-semibold hover:text-white'
+                    : 'text-slate-300 hover:text-white'
                 }`}
               >
                 {w}
@@ -437,14 +437,14 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
         </div>
       </div>
 
-      {/* Row 2: ICC Score + Level Badge + Skewed Neon % vs Tour Delta Chip with (i) */}
+      {/* Row 2: Unified ICC Score + Level Badge + % vs Tour Delta Chip with (i) */}
       <div className="relative z-30 pointer-events-none flex items-center justify-between gap-2 min-w-0">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="text-[19px] font-extrabold text-white tracking-tight tabular-nums leading-none whitespace-nowrap">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-mono text-[20px] font-black text-white tracking-tight tabular-nums leading-none whitespace-nowrap">
             ICC {data.icc}
           </span>
           <span
-            className={`text-[10.5px] font-bold uppercase tracking-wider px-1.5 py-[2px] rounded-md border leading-none whitespace-nowrap ${ICC_BADGE_CLASSES[data.iccLevel]}`}
+            className={`text-[10.5px] font-extrabold uppercase tracking-wider px-2 py-[3px] rounded-md border leading-none whitespace-nowrap ${ICC_BADGE_CLASSES[data.iccLevel]}`}
           >
             {data.iccLevel}
           </span>
@@ -453,7 +453,7 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
         <div className="relative pointer-events-auto inline-flex items-center gap-1.5 shrink-0">
           <span
             data-testid="competitive-load-diff-badge"
-            className={`${DIFF_DELTA_CHIP_CLASS[data.diffTone]} inline-flex items-center justify-center px-3 py-[5.5px] text-[13px] tabular-nums whitespace-nowrap select-none`}
+            className={`${DIFF_DELTA_CHIP_CLASS[data.diffTone]} inline-flex items-center justify-center px-3 py-[5px] font-mono text-[12.5px] font-extrabold tabular-nums whitespace-nowrap select-none`}
           >
             <span style={{ transform: 'skewX(11deg)' }}>{data.diffLabel}</span>
           </span>
@@ -487,10 +487,10 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div>
                   <div className="text-xs font-bold text-[#F8FAFC] leading-tight">
-                    Índice de Carga Competitiva (ICC v2)
+                    Índice de Carga Competitiva (ICC)
                   </div>
                   <div className="text-[10.5px] text-sky-300 font-semibold mt-0.5 tabular-nums">
-                    {data.matchesCount} part. · {data.courtHours.toFixed(1)}h · C_acum {(data.accumulatedLoad ?? 0).toFixed(2)}h eq.
+                    {data.matchesCount} part. · {data.courtHours.toFixed(1)}h en cancha
                   </div>
                 </div>
                 <button
@@ -508,11 +508,12 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
 
               <div className="space-y-2 text-[11px] text-slate-200 leading-snug">
                 <div className="bg-[#111B2E] border border-[#1E293B] rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-slate-100 tabular-nums">
-                  Estrato: {data.stratum} {tourLabel} · {windowKey} · F_cong {(data.congestionFactor ?? 1).toFixed(2)}×
+                  Estrato: {data.stratum} {tourLabel} · Ventana {windowKey}
                 </div>
 
                 <p className="text-slate-300">
-                  Modelo fisiológico acumulativo (decaimiento τ=5.5d, factor de superficie y congestión 7D acotada [1.00–1.35×]) frente a{' '}
+                  Mide el desgaste físico acumulado según el tiempo en cancha, la superficie, los
+                  tiebreaks, el descanso y la recuperación natural, frente a{' '}
                   <strong className="text-white">
                     {data.baseline.samplePlayers} jugadores ({data.stratum})
                   </strong>{' '}
@@ -655,7 +656,7 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
           infoComparison={`${data.gamesPlayed} games vs. med ${data.baseline.gamesPlayed}`}
           infoStatusLabel={PILL_TONE_LABEL[gamesTone].text}
           infoDescription={`Suma de todos los games disputados en ${windowKey} (propios y del rival), frente al promedio real de ${data.stratum} (${tourLabel}).`}
-          infoImpact="Es la base directa del volumen de juego en la fórmula del ICC; partidos largos elevan rápidamente este valor."
+          infoImpact="A mayor cantidad de games disputados, mayor desgaste sostenido en la ventana."
           isInfoOpen={openInfoKey === 'games'}
           onToggleInfo={toggleInfo}
           onCloseInfo={() => setOpenInfoKey(null)}
@@ -673,7 +674,7 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
           infoComparison={`${data.tiebreaksPlayed} TB vs. med ${data.baseline.tiebreaksPlayed}`}
           infoStatusLabel={PILL_TONE_LABEL[tbTone].text}
           infoDescription={`Sets definidos en tiebreak dentro de los últimos ${windowKey}, comparados contra la media de ${data.stratum} (${tourLabel}).`}
-          infoImpact="Cada tiebreak suma +0.25h equivalentes (+15 min) en el ICC v2 por su alta tensión neuromuscular."
+          infoImpact="Los tiebreaks añaden exigencia extra al ICC por su alta tensión física y mental."
           alignRight
           isInfoOpen={openInfoKey === 'tb'}
           onToggleInfo={toggleInfo}
@@ -710,7 +711,7 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
               ? `Promedio de horas reales sin jugar entre partidos consecutivos (fin del partido previo → inicio del siguiente) en ${windowKey}, comparado contra ${data.stratum} (${tourLabel}). En total acumula ${data.offCourtHours.toFixed(1)}h sin jugar de ${data.windowTotalHours}h.`
               : `Con menos de 2 partidos en ${windowKey} no se puede medir un intervalo real, por lo que se aplica un fallback saludable de 72h. En la ventana acumula ${data.offCourtHours.toFixed(1)}h sin jugar de ${data.windowTotalHours}h.`
           }
-          infoImpact="El descanso de los últimos 7D calibra el factor de congestión acotado F_cong [1.00–1.35×] del ICC v2."
+          infoImpact="Menos horas de descanso entre partidos consecutivos aumentan la fatiga acumulada."
           alignRight
           isInfoOpen={openInfoKey === 'rest'}
           onToggleInfo={toggleInfo}

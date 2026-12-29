@@ -108,7 +108,7 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
   return (
     <section
       aria-label="Resumen del jugador"
-      className="relative z-[35] mt-6 lg:mt-8 rounded-2xl bg-[#0B1324] border border-white/10 lg:h-[178px]"
+      className="relative z-[35] mt-4 lg:mt-6 rounded-2xl bg-[#0B1324] border border-white/10 lg:h-[178px]"
     >
       {/* Clipped background layer so rounded corners stay crisp while the portrait head pops out */}
       <div
@@ -121,8 +121,19 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
         />
       </div>
 
+      {/* Desktop 2D portrait layer: open at top so only the head pops out, flush-clipped on bottom & left with exact rounded-2xl curve */}
+      <div className="hidden lg:block pointer-events-none absolute inset-0 z-20 [clip-path:inset(-120px_0px_0px_0px_round_0_0_0_15px)]">
+        <div className="relative w-[224px] h-full">
+          <PlayerPortrait
+            player={player}
+            variant="podium"
+            className="!-left-[18px] !translate-x-0 !-bottom-[12px] !h-[120%] !w-auto !max-w-none object-contain object-bottom"
+          />
+        </div>
+      </div>
+
       <div className="relative z-10 flex flex-col lg:flex-row lg:items-stretch lg:h-full">
-        {/* Mobile full-bleed top band + 2D pop-out cutout */}
+        {/* Mobile full-bleed top band + 2D pop-out cutout (open at top only, clipped flush on bottom & sides) */}
         <div className="lg:hidden relative h-[138px] w-full flex items-end justify-center">
           <div
             aria-hidden="true"
@@ -132,23 +143,18 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
                 'linear-gradient(125deg, #FF6800 0% 25%, #CBFF00 25% 47%, #00F5B8 47% 69%, #00C8FF 69% 90%, #0B1324 90% 100%)',
             }}
           />
-          <PlayerPortrait
-            player={player}
-            variant="podium"
-            className="!left-1/2 !-translate-x-1/2 !bottom-0 !h-[122%] !w-auto max-w-[92%] object-contain object-bottom z-20"
-          />
-        </div>
-
-        {/* Left half: Desktop 2D pop-out cutout + Center-Left Identity & Badges */}
-        <div className="flex items-stretch lg:w-[42%] min-w-0">
-          {/* Desktop cutout anchored bottom-0, popping cleanly above the top edge */}
-          <div className="hidden lg:block relative shrink-0 w-[192px] h-full z-20 pointer-events-none">
+          <div className="pointer-events-none absolute inset-0 z-20 [clip-path:inset(-100px_0px_0px_0px)]">
             <PlayerPortrait
               player={player}
               variant="podium"
-              className="!left-[2px] !translate-x-0 !bottom-0 !h-[124%] !w-auto max-w-[188px] object-contain object-bottom"
+              className="!left-1/2 !-translate-x-1/2 !-bottom-[12px] !h-[120%] !w-auto !max-w-none object-contain object-bottom"
             />
           </div>
+        </div>
+
+        {/* Left half: Desktop portrait spacer + Center-Left Identity & Badges */}
+        <div className="flex items-stretch lg:w-[42%] min-w-0">
+          <div className="hidden lg:block shrink-0 w-[198px] h-full pointer-events-none" aria-hidden="true" />
 
           {/* Identity, Last/Next match & Badges below */}
           <div className="flex-1 min-w-0 px-4 py-3 lg:py-2 lg:pl-2.5 lg:pr-3.5 flex flex-col justify-center gap-2 z-10">
@@ -245,52 +251,52 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
           >
             {/* Row 1: Header */}
             <div className="flex items-center justify-between gap-1.5 w-full">
-              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-100 tracking-tight whitespace-nowrap">
+              <span className="inline-flex items-center gap-1 text-[11.5px] font-extrabold text-white tracking-tight whitespace-nowrap">
                 <Activity className="w-3.5 h-3.5 text-slate-200 shrink-0" aria-hidden="true" />
                 <span>Historial Médico</span>
               </span>
               <span
-                className={`text-[9.5px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full border whitespace-nowrap shrink-0 ${riskTheme.badge}`}
+                className={`text-[10px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded-md border whitespace-nowrap shrink-0 ${riskTheme.badge}`}
               >
                 {riskTheme.label}
               </span>
             </div>
 
-            {/* Row 2: KPI Dual */}
+            {/* Row 2: KPI Dual (unified Geist Mono tabular-nums with ICC panel) */}
             <div className="grid grid-cols-2 items-center my-2 relative divide-x divide-[#1E293B] w-full">
               <div className="pr-2.5 min-w-0">
-                <div className="text-base font-bold text-white tabular-nums leading-none whitespace-nowrap">
+                <div className="font-mono text-[17px] font-extrabold text-white tabular-nums leading-none whitespace-nowrap">
                   {totalEvents} ev.
                 </div>
-                <div className="text-[11px] text-slate-300 mt-1 leading-tight whitespace-nowrap">
+                <div className="text-[11px] font-medium text-slate-300 mt-1 leading-tight whitespace-nowrap">
                   Episodios
                 </div>
               </div>
               <div className="pl-2.5 min-w-0">
                 {totalEvents === 0 ? (
                   <>
-                    <div className="text-sm font-bold text-emerald-300 leading-none whitespace-nowrap">
+                    <div className="text-[14px] font-extrabold text-emerald-300 leading-none whitespace-nowrap">
                       Sin bajas
                     </div>
-                    <div className="text-[11px] text-slate-300 mt-1 leading-tight whitespace-nowrap">
+                    <div className="text-[11px] font-medium text-slate-300 mt-1 leading-tight whitespace-nowrap">
                       Disponible
                     </div>
                   </>
                 ) : medicalIsCurrentlyOut ? (
                   <>
-                    <div className="text-base font-bold text-red-400 tabular-nums leading-none whitespace-nowrap">
+                    <div className="font-mono text-[17px] font-extrabold text-red-400 tabular-nums leading-none whitespace-nowrap">
                       0d
                     </div>
-                    <div className="text-[11px] text-slate-300 mt-1 leading-tight whitespace-nowrap">
+                    <div className="text-[11px] font-medium text-slate-300 mt-1 leading-tight whitespace-nowrap">
                       En baja
                     </div>
                   </>
                 ) : (
                   <>
-                    <div className="text-base font-bold text-white tabular-nums leading-none whitespace-nowrap">
+                    <div className="font-mono text-[17px] font-extrabold text-white tabular-nums leading-none whitespace-nowrap">
                       {daysWithoutAbsence}d
                     </div>
-                    <div className="text-[11px] text-slate-300 mt-1 leading-tight whitespace-nowrap">
+                    <div className="text-[11px] font-medium text-slate-300 mt-1 leading-tight whitespace-nowrap">
                       Sin baja
                     </div>
                   </>

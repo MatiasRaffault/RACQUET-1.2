@@ -618,13 +618,11 @@ function useRiskIndexData(profile: PlayerMedicalProfile) {
         borderActive: 'rgba(56, 189, 248, 0.72)',
         glow: '0 0 18px rgba(56, 189, 248, 0.14)',
         description:
-          'Mide qué tan recientes son las lesiones, bajas y retiros propios. Cuanto más reciente es un episodio, más pesa; con los meses decae de forma exponencial (λ = 0,08).',
+          'Mide qué tan recientes son las lesiones, bajas y retiros propios. Cuanto más reciente es un episodio, mayor impacto tiene; con el paso de los meses su peso disminuye progresivamente.',
         formulaExpr:
           profile.events.length === 0
-            ? '0 eventos propios ⇒ S = 0,0 · 0,40 = +0,00'
-            : `min(100, ${recencyTerms.join(' + ')}${
-                moreEvents > 0 ? ` + ${moreEvents} más` : ''
-              }) = ${fmtEs(sRecencia, 1)} · 0,40 = +${fmtEs(contribRecencia, 2)}`,
+            ? 'Sin episodios propios registrados · Aporte: 0 pts'
+            : `Impacto acumulado según cercanía de los episodios · Aporte: +${fmtEs(contribRecencia, 1)} pts`,
         curveTitle: 'Aporte de recencia · decaimiento exponencial · puntos',
         curveCaption:
           profile.events.length === 0
@@ -661,11 +659,8 @@ function useRiskIndexData(profile: PlayerMedicalProfile) {
         borderActive: 'rgba(245, 183, 0, 0.78)',
         glow: '0 0 18px rgba(245, 183, 0, 0.14)',
         description:
-          'Mide la fatiga acumulada por horas en cancha en los últimos 30 días. Hasta 10 h suma 0 pts; luego sube en línea recta y se satura desde las 24 h (máx. 30 pts).',
-        formulaExpr: `clamp(0, 100, (${fmtEs(safeHours, 1)} − 10) / 14 · 100) = ${fmtEs(
-          sCarga,
-          1
-        )} · 0,30 = +${fmtEs(contribCarga, 2)}`,
+          'Refleja la fatiga acumulada por tiempo en cancha en los últimos 30 días. A mayor volumen de juego reciente, mayor aporte al riesgo.',
+        formulaExpr: `${fmtEs(safeHours, 1)} h en los últimos 30 días · Aporte: +${fmtEs(contribCarga, 1)} pts`,
         curveTitle: 'Aporte de carga · 30 días · puntos',
         curveCaption: `${cargaDatum} · ${fmtEs(contribCarga, 2)} de 30 puntos posibles`,
         xTicks: cargaXTicks,
@@ -690,10 +685,10 @@ function useRiskIndexData(profile: PlayerMedicalProfile) {
         borderActive: 'rgba(167, 139, 250, 0.72)',
         glow: '0 0 18px rgba(167, 139, 250, 0.14)',
         description:
-          'Detecta episodios repetidos en la misma zona anatómica en los últimos 18 meses. 0–1 episodio = 0 pts, 2 episodios = 10 pts y 3 o más = 20 pts.',
-        formulaExpr: `máx. episodios/zona (18m) = ${maxZoneCount}${
+          'Detecta episodios repetidos en la misma zona del cuerpo en los últimos 18 meses.',
+        formulaExpr: `Máx. episodios en misma zona (18m): ${maxZoneCount}${
           topZoneName ? ` (${topZoneName})` : ''
-        } ⇒ ${sRecurrencia} · 0,20 = +${fmtEs(contribRecurrencia, 2)}`,
+        } · Aporte: +${fmtEs(contribRecurrencia, 1)} pts`,
         curveTitle: 'Aporte de recurrencia · misma zona (18m) · puntos',
         curveCaption: `${recurrenciaDatum} recurrentes · ${fmtEs(
           contribRecurrencia,
@@ -730,14 +725,11 @@ function useRiskIndexData(profile: PlayerMedicalProfile) {
         borderActive: 'rgba(52, 211, 153, 0.72)',
         glow: '0 0 18px rgba(52, 211, 153, 0.14)',
         description:
-          'Evalúa la falta de ritmo competitivo al volver de una baja de 30 días o más. 0–2 partidos = 10 pts, 3–5 partidos = 5 pts y más de 5 partidos = 0 pts.',
+          'Evalúa el ritmo competitivo al volver de una baja de 30 días o más.',
         formulaExpr:
           matchesBack === null
-            ? 'sin baja ≥30d reciente ⇒ 0 · 0,10 = +0,00'
-            : `${matchesBack} part. post-baja ≥30d ⇒ ${sRegreso} · 0,10 = +${fmtEs(
-                contribRegreso,
-                2
-              )}`,
+            ? 'Sin baja prolongada reciente · Aporte: 0 pts'
+            : `${matchesBack} partidos desde el alta · Aporte: +${fmtEs(contribRegreso, 1)} pts`,
         curveTitle: 'Aporte de regreso · partidos post-baja ≥30d · puntos',
         curveCaption:
           matchesBack === null
@@ -1308,7 +1300,7 @@ export const RiskCalculationFullView: React.FC<{
       <div className={styles.waterfallBox}>
         <div className={styles.waterfallFormulaRow}>
           <span className={styles.waterfallEquation}>
-            IR = clamp(0, 100, 0,40·S_rec + 0,30·S_car + 0,20·S_recu + 0,10·S_reg)
+            Índice combinado según recencia, carga, recurrencia y regreso
           </span>
           <span className={styles.waterfallSum}>
             {fmtEs(computed.factors[0].contribution, 2)} +{' '}
@@ -1485,7 +1477,7 @@ function FullMathPlot({
   const gradId = `rq-full-plot-grad-${factor.id}`;
   const xAxisTitle =
     factor.id === 'recencia'
-      ? 'Meses transcurridos desde el evento (λ = 0,08 / mes)'
+      ? 'Meses transcurridos desde el evento'
       : factor.id === 'carga'
       ? 'Horas en cancha últimos 30 días (≤10h sano · ≥24h saturación)'
       : factor.id === 'recurrencia'
@@ -1856,7 +1848,7 @@ export const RiskFactorFullView: React.FC<{
       <div className={styles.waterfallBox}>
         <div className={styles.waterfallFormulaRow}>
           <span className={styles.waterfallEquation}>
-            IR = 0,40·Recencia + 0,30·Carga + 0,20·Recurrencia + 0,10·Regreso
+            Índice combinado según recencia, carga, recurrencia y regreso
           </span>
           <span className={styles.waterfallSum}>
             {fmtEs(computed.factors[0].contribution, 2)} +{' '}
@@ -2707,7 +2699,7 @@ export const RiskIndexModal: React.FC<RiskIndexModalProps> = ({
           <div className={styles.calcDrawer}>
             <div className={styles.calcMaster}>
               <span className={styles.calcMasterFormula}>
-                IR = clamp(0, 100, 0,40·Recencia + 0,30·Carga + 0,20·Recurrencia + 0,10·Regreso)
+                Índice combinado según recencia, carga, recurrencia y regreso
               </span>
               <span className={styles.calcMasterResult}>
                 {fmtEs(computed.factors[0].contribution, 2)} +{' '}

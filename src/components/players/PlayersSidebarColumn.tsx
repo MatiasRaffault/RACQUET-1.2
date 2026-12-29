@@ -44,7 +44,10 @@ interface PlayersSidebarColumnProps {
   activeMetricDef: MetricDefinition;
   projection: ProjectionSummary;
   selectedRival: PlayerRecord | null;
-  onOpenRivalPicker: () => void;
+  rivalOptions: PlayerRecord[];
+  onSelectRival: (rivalId: string) => void;
+  onClearRival: () => void;
+  rivalSelectRef?: React.RefObject<HTMLSelectElement | null>;
 }
 
 export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
@@ -56,7 +59,10 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
   activeMetricDef,
   projection,
   selectedRival,
-  onOpenRivalPicker,
+  rivalOptions,
+  onSelectRival,
+  onClearRival,
+  rivalSelectRef,
 }) => {
   const toAccordionMode = (mode: PlayerPropsMode): 'bet' | 'analytics' =>
     mode === 'DATA_BET' ? 'bet' : 'analytics';
@@ -341,20 +347,51 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
             : 'Seleccioná un rival para proyectar este mercado'}
         </p>
 
-        <button
-          type="button"
-          onClick={onOpenRivalPicker}
-          className={`w-full h-8 px-3.5 mt-0.5 rounded-full text-xs flex items-center justify-center gap-1 whitespace-nowrap transition-all duration-200 cursor-pointer ${
-            selectedRival ? NEON_SECONDARY_ACTIVE : NEON_SECONDARY_INACTIVE
-          }`}
-        >
-          <span>
-            {selectedRival ? `Rival: ${selectedRival.identity.shortName}` : 'Elegir rival'}
-          </span>
-          <ChevronRight
-            className={`w-3.5 h-3.5 ${selectedRival ? 'text-white' : 'text-sky-400'}`}
-          />
-        </button>
+        <div className="flex items-center gap-1.5 mt-0.5">
+          <div className="relative flex-1 min-w-0">
+            <label htmlFor="players-select-rival" className="sr-only">
+              Seleccionar rival para proyección
+            </label>
+            <select
+              ref={rivalSelectRef}
+              id="players-select-rival"
+              value={selectedRival?.identity.playerId ?? ''}
+              onChange={(e) => onSelectRival(e.target.value)}
+              className={`w-full h-8 pl-3 pr-7 rounded-full text-xs appearance-none truncate transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 ${
+                selectedRival ? NEON_SECONDARY_ACTIVE : NEON_SECONDARY_INACTIVE
+              }`}
+            >
+              <option value="" className="bg-[#0B1324] text-slate-200">
+                Elegir rival...
+              </option>
+              {rivalOptions.map((p) => (
+                <option
+                  key={p.identity.playerId}
+                  value={p.identity.playerId}
+                  className="bg-[#0B1324] text-slate-100"
+                >
+                  vs #{p.identity.latestRank} {p.identity.officialName}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              className={`w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${
+                selectedRival ? 'text-white' : 'text-sky-400'
+              }`}
+              aria-hidden="true"
+            />
+          </div>
+          {selectedRival && (
+            <button
+              type="button"
+              onClick={onClearRival}
+              aria-label="Quitar rival seleccionado"
+              className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 transition-all duration-200 cursor-pointer ${NEON_SECONDARY_INACTIVE}`}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
     </aside>
   );

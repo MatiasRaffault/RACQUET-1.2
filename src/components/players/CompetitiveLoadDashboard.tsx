@@ -8,7 +8,6 @@ import {
   X,
 } from 'lucide-react';
 import {
-  DECAY_TAU_DAYS,
   ELITE_LOAD_CEILING,
   type CompetitiveLoadData,
   type IccLevel,
@@ -297,7 +296,14 @@ export const CompetitiveLoadDashboard: React.FC<CompetitiveLoadDashboardProps> =
   const theme = ICC_THEME[data.iccLevel];
   const accumulatedLoad = data.accumulatedLoad ?? 0;
   const congestionFactor = data.congestionFactor ?? 1.0;
-  const tbEqHours = data.tiebreaksPlayed * 0.25;
+  const congestionSummary =
+    congestionFactor >= 1.2
+      ? { label: 'Ritmo muy exigente', colorClass: 'text-[#F87171]', barLevel: 'Muy alta' }
+      : congestionFactor > 1.08
+      ? { label: 'Ritmo exigente', colorClass: 'text-[#FB923C]', barLevel: 'Alta' }
+      : congestionFactor > 1.0
+      ? { label: 'Ritmo activo', colorClass: 'text-[#38BDF8]', barLevel: 'Moderada' }
+      : { label: 'Buena recuperación', colorClass: 'text-[#34D399]', barLevel: 'Baja' };
   const hasBo5Matches =
     formatFilter === 'BO5'
       ? true
@@ -461,7 +467,7 @@ export const CompetitiveLoadDashboard: React.FC<CompetitiveLoadDashboardProps> =
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-stretch">
         {/* 1) Left Telemetry Rail (col-span-4) */}
         <aside
-          aria-label="Desglose ICC v2"
+          aria-label="Desglose ICC"
           className="lg:col-span-4 rounded-xl bg-[#0B1220] border border-[#1E293B] p-3 flex flex-col gap-2.5 relative overflow-visible"
         >
           {/* Ambient radial glow strictly clipped */}
@@ -482,7 +488,7 @@ export const CompetitiveLoadDashboard: React.FC<CompetitiveLoadDashboardProps> =
           <div className="relative z-20 flex items-center justify-between gap-2">
             <div className="min-w-0">
               <h4 className="text-[12.5px] font-extrabold tracking-tight text-white leading-none whitespace-nowrap">
-                01. Desglose ICC v2
+                01. Desglose ICC
                 <span className="ml-1.5 font-mono text-[11px] font-semibold text-slate-400">
                   · {data.matchesCount} part.
                 </span>
@@ -492,7 +498,7 @@ export const CompetitiveLoadDashboard: React.FC<CompetitiveLoadDashboardProps> =
             <div ref={formulaInfoRef} className="relative shrink-0">
               <button
                 type="button"
-                aria-label="Explicación de la fórmula ICC v2"
+                aria-label="Qué es el ICC"
                 aria-expanded={isFormulaInfoOpen}
                 onClick={() => setIsFormulaInfoOpen((prev) => !prev)}
                 className={`w-6 h-6 rounded-full border inline-flex items-center justify-center transition-colors cursor-pointer ${
@@ -507,29 +513,28 @@ export const CompetitiveLoadDashboard: React.FC<CompetitiveLoadDashboardProps> =
               {isFormulaInfoOpen && (
                 <div
                   role="dialog"
-                  aria-label="Fórmula ICC v2"
-                  className="absolute right-0 top-full mt-2 w-[304px] rounded-xl bg-[#0B1220]/98 border border-slate-700 shadow-[0_20px_50px_rgba(2,6,23,0.92)] backdrop-blur-md p-3.5 text-left z-50"
+                  aria-label="Qué es el ICC"
+                  className="absolute right-0 top-full mt-2 w-[308px] rounded-xl bg-[#0B1220]/98 border border-slate-700 shadow-[0_20px_50px_rgba(2,6,23,0.92)] backdrop-blur-md p-3.5 text-left z-50"
                 >
                   <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="text-xs font-extrabold text-white">Motor ICC v2 · 4 Pesos</span>
+                    <span className="text-xs font-extrabold text-white">Índice de Carga Competitiva (ICC)</span>
                     <button
                       type="button"
-                      aria-label="Cerrar fórmula"
+                      aria-label="Cerrar explicación"
                       onClick={() => setIsFormulaInfoOpen(false)}
                       className="w-5 h-5 rounded inline-flex items-center justify-center text-slate-400 hover:text-white hover:bg-[#111B2E] cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   </div>
-                  <div className="font-mono text-[10.5px] bg-[#060B14] border border-[#1E293B] rounded-lg px-2.5 py-2 text-[#38BDF8] mb-2 leading-relaxed tabular-nums">
-                    <div>Pᵢ = (Hᵢ + 0.25·TB + 0.015·max(0,G−18)) × F_sup</div>
-                    <div className="mt-1">ICC = min(100, round(C_acum × F_cong / 9.5 × 100))</div>
-                  </div>
-                  <p className="text-[11px] text-slate-200 leading-snug mb-1.5">
-                    <strong className="text-white">Superficie:</strong> Clay 1.12 · Hard 1.00 · Grass/Indoor 0.92.
+                  <p className="text-[11.5px] text-slate-100 leading-relaxed mb-2">
+                    El ICC resume cuánto desgaste físico real acumula el jugador en los últimos{' '}
+                    {windowKey}, en una escala de 0 (fresco) a 100 (carga crítica).
                   </p>
-                  <p className="text-[11px] text-slate-200 leading-snug mb-2">
-                    <strong className="text-white">Decaimiento τ={DECAY_TAU_DAYS}d:</strong> vida media fisiológica ~4 días.
+                  <p className="text-[11px] text-slate-300 leading-relaxed mb-2.5">
+                    Tiene en cuenta el tiempo en cancha, la exigencia de cada superficie (la arcilla
+                    desgasta más que el césped o indoor), la tensión extra de los tiebreaks, el
+                    descanso entre partidos y la recuperación natural con el paso de los días.
                   </p>
                   <div className="grid grid-cols-2 gap-1.5 text-[10.5px] font-semibold pt-2 border-t border-[#1E293B] text-slate-200">
                     <span><strong className="text-[#34D399]">BAJA</strong> 0–44</span>
@@ -654,14 +659,11 @@ export const CompetitiveLoadDashboard: React.FC<CompetitiveLoadDashboardProps> =
             </div>
           </div>
 
-          {/* Live Equation Strip */}
-          <div className="relative z-10 rounded-md bg-[#060B14]/85 border border-[#1E293B] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-slate-300 text-center tabular-nums whitespace-nowrap overflow-hidden text-ellipsis">
-            C_acum <strong className="text-[#38BDF8]">{accumulatedLoad.toFixed(2)}h</strong> × F_cong{' '}
-            <strong className={congIsHigh ? 'text-[#FB923C]' : 'text-[#34D399]'}>
-              {congestionFactor.toFixed(2)}
-            </strong>{' '}
-            / {ELITE_LOAD_CEILING} ={' '}
-            <strong className={theme.textClass}>{data.icc}</strong>
+          {/* Live Plain-Language Load Summary Strip */}
+          <div className="relative z-10 rounded-md bg-[#060B14]/85 border border-[#1E293B] px-2.5 py-1.5 text-[11.5px] font-semibold text-slate-300 text-center tabular-nums whitespace-nowrap overflow-hidden text-ellipsis">
+            Acumulado <strong className="font-mono text-[#38BDF8]">{accumulatedLoad.toFixed(1)}h eq.</strong>
+            <span aria-hidden="true" className="mx-1.5 text-slate-600">·</span>
+            <strong className={congestionSummary.colorClass}>{congestionSummary.label}</strong>
           </div>
 
           {/* 2×2 High-Contrast Hairline-Divided Metric Matrix */}
@@ -701,7 +703,7 @@ export const CompetitiveLoadDashboard: React.FC<CompetitiveLoadDashboardProps> =
                   {data.tiebreaksPlayed} TB
                 </span>
                 <span className="text-[10.5px] font-semibold text-slate-400 whitespace-nowrap">
-                  +{tbEqHours.toFixed(2)}h
+                  {data.tiebreaksPlayed > 0 ? 'alta tensión' : 'sin TB'}
                 </span>
               </div>
             </div>
@@ -739,9 +741,9 @@ export const CompetitiveLoadDashboard: React.FC<CompetitiveLoadDashboardProps> =
           <div className="relative z-10 space-y-2 pt-0.5">
             <div>
               <div className="flex items-center justify-between gap-2 text-[11.5px] mb-1 tabular-nums">
-                <span className="text-slate-200 font-semibold whitespace-nowrap">Carga eq. acum.</span>
+                <span className="text-slate-200 font-semibold whitespace-nowrap">Carga acumulada</span>
                 <span className="font-mono text-[#38BDF8] font-bold whitespace-nowrap">
-                  {accumulatedLoad.toFixed(2)}h / {ELITE_LOAD_CEILING}h
+                  {accumulatedLoad.toFixed(1)}h eq.
                 </span>
               </div>
               <div className="h-2 w-full rounded-full bg-[#111B2E] overflow-hidden">
@@ -756,11 +758,11 @@ export const CompetitiveLoadDashboard: React.FC<CompetitiveLoadDashboardProps> =
               <div className="flex items-center justify-between gap-2 text-[11.5px] mb-1 tabular-nums">
                 <span className="text-slate-200 font-semibold whitespace-nowrap">Congestión 7D</span>
                 <span
-                  className={`font-mono font-bold whitespace-nowrap ${
+                  className={`font-bold whitespace-nowrap ${
                     congIsHigh ? 'text-[#FB923C]' : 'text-[#34D399]'
                   }`}
                 >
-                  {congestionFactor.toFixed(2)}x <span className="text-slate-500 font-medium">/ 1.35x</span>
+                  {congestionSummary.barLevel}
                 </span>
               </div>
               <div className="h-2 w-full rounded-full bg-[#111B2E] overflow-hidden">
@@ -777,9 +779,9 @@ export const CompetitiveLoadDashboard: React.FC<CompetitiveLoadDashboardProps> =
 
             <div>
               <div className="flex items-center justify-between gap-2 text-[11.5px] mb-1 tabular-nums">
-                <span className="text-slate-200 font-semibold whitespace-nowrap">Fricción TB</span>
+                <span className="text-slate-200 font-semibold whitespace-nowrap">Tensión tiebreaks</span>
                 <span className="font-mono text-[#FB923C] font-bold whitespace-nowrap">
-                  {data.tiebreaksPlayed} TB <span className="text-slate-400 font-medium">(+{tbEqHours.toFixed(2)}h)</span>
+                  {data.tiebreaksPlayed} TB
                 </span>
               </div>
               <div className="h-2 w-full rounded-full bg-[#111B2E] overflow-hidden">
@@ -893,7 +895,7 @@ export const CompetitiveLoadDashboard: React.FC<CompetitiveLoadDashboardProps> =
           <div className="grid grid-cols-2 sm:grid-cols-4 rounded-lg bg-[#060B14]/90 border border-[#1E293B] divide-x divide-[#1E293B] shrink-0 tabular-nums">
             <div className="px-3 py-1.5 min-w-0">
               <div className="text-[10.5px] font-medium text-slate-400 leading-none">
-                Pico máx. (Pᵢ)
+                Pico máx.
               </div>
               <div className="flex items-baseline gap-1.5 mt-1 leading-none">
                 <span className={`text-[16px] font-extrabold ${peakZoneStyle.text}`}>
@@ -1142,7 +1144,7 @@ export const CompetitiveLoadDashboard: React.FC<CompetitiveLoadDashboardProps> =
                             <td className="py-2 px-2 text-right whitespace-nowrap">
                               <span
                                 className="font-extrabold text-[#38BDF8]"
-                                title={`F_sup ${m.surfaceFactor ?? 1}× · peso residual ${Math.round((m.decayWeight ?? 1) * 100)}%`}
+                                title={`Superficie ${formatSurfaceLabel(m.surface)} · vigencia ${Math.round((m.decayWeight ?? 1) * 100)}%`}
                               >
                                 {eqHours.toFixed(2)}h
                               </span>

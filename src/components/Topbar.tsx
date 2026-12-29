@@ -1,16 +1,28 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Menu, Search, UserCheck, X } from 'lucide-react';
-import type { ContextNewsItem, RapidTour } from '../types/rapid';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Bell, ChevronRight, Menu, Search, UserCheck, X } from 'lucide-react';
+import type { ContextNewsItem, PlayerRecord, RapidTour } from '../types/rapid';
+import { CountryFlag } from './CountryFlag';
 
 interface TopbarProps {
   tour: RapidTour;
   onTourChange: (tour: RapidTour) => void;
   search: string;
   onSearchChange: (val: string) => void;
+  mode?: 'topIndex' | 'players';
+  players?: PlayerRecord[];
+  onSelectPlayer?: (player: PlayerRecord) => void;
   notifications: ContextNewsItem[];
   onOpenNews: () => void;
   onToggleMobileMenu: () => void;
   onLogoClick: () => void;
+}
+
+function normalizeQuery(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
 }
 
 /** Exact RACQUET 4-stripe diagonal brand mark */
@@ -40,6 +52,9 @@ export const Topbar: React.FC<TopbarProps> = ({
   onTourChange,
   search,
   onSearchChange,
+  mode = 'topIndex',
+  players = [],
+  onSelectPlayer,
   notifications,
   onOpenNews,
   onToggleMobileMenu,
@@ -47,17 +62,64 @@ export const Topbar: React.FC<TopbarProps> = ({
 }) => {
   const [bellOpen, setBellOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [highlightedIdx, setHighlightedIdx] = useState(0);
   const bellRef = useRef<HTMLDivElement>(null);
   const profileRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
+
+  const isPlayersMode = mode === 'players';
+
+  const playerResults = useMemo(() => {
+    if (!isPlayersMode) return [];
+    const q = normalizeQuery(search);
+    if (!q) {
+      return players
+        .filter((p) => p.identity.tour === tour)
+        .sort((a, b) => a.identity.latestRank - b.identity.latestRank)
+        .slice(0, 8);
+    }
+    return players
+      .map((p) => {
+        const full = normalizeQuery(p.identity.officialName);
+        const short = normalizeQuery(p.identity.shortName);
+        const country = normalizeQuery(p.identity.nationality);
+        const matches = full.includes(q) || short.includes(q) || country === q;
+        if (!matches) return null;
+        const sameTourScore = p.identity.tour === tour ? 0 : 1000;
+        const startsScore =
+          full.startsWith(q) || short.startsWith(q) ? 0 : 100;
+        return {
+          player: p,
+          score: sameTourScore + startsScore + p.identity.latestRank * 0.1,
+        };
+      })
+      .filter((item): item is { player: PlayerRecord; score: number } => item !== null)
+      .sort((a, b) => a.score - b.score)
+      .slice(0, 8)
+      .map((item) => item.player);
+  }, [isPlayersMode, players, search, tour]);
+
+  useEffect(() => {
+    setHighlightedIdx(0);
+  }, [search, tour, mode]);
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
       if (bellRef.current && !bellRef.current.contains(e.target as Node)) setBellOpen(false);
       if (profileRef.current && !profileRef.current.contains(e.target as Node)) setProfileOpen(false);
+      if (searchRef.current && !searchRef.current.contains(e.target as Node)) setSearchOpen(false);
     };
     document.addEventListener('mousedown', onOutside);
     return () => document.removeEventListener('mousedown', onOutside);
   }, []);
+
+  const handlePickPlayer = (player: PlayerRecord) => {
+    onSelectPlayer?.(player);
+    setSearchOpen(false);
+  };
+
+  const showPlayersDropdown = isPlayersMode && searchOpen;
 
   const relevantAlerts = notifications
     .filter((n) => n.tour === tour || n.tour === 'BOTH')
@@ -86,10 +148,12 @@ export const Topbar: React.FC<TopbarProps> = ({
           </button>
         </div>
 
-        {/* Center-Right: Global Search */}
-        <div className="flex-1 max-w-sm ml-auto mr-1 sm:mr-2 hidden sm:block">
+        {/* Center-Right: Context-Aware Search (Top Index filter vs Players switcher) */}
+        <div ref={searchRef} className="flex-1 max-w-sm ml-auto mr-1 sm:mr-2 hidden sm:block relative">
           <label htmlFor="global-search-input" className="sr-only">
-            Buscar jugadores o torneos {tour}
+            {isPlayersMode
+              ? `Buscar jugador para abrir en Players`
+              : `Buscar jugadores o torneos ${tour}`}
           </label>
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -97,21 +161,136 @@ export const Topbar: React.FC<TopbarProps> = ({
               id="global-search-input"
               type="text"
               value={search}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder={`Buscar jugadores o torneos ${tour}...`}
+              autoComplete="off"
+              aria-expanded={isPlayersMode ? showPlayersDropdown : undefined}
+              aria-controls={isPlayersMode ? 'topbar-players-results' : undefined}
+              onFocus={() => {
+                if (isPlayersMode) setSearchOpen(true);
+              }}
+              onChange={(e) => {
+                onSearchChange(e.target.value);
+                if (isPlayersMode) setSearchOpen(true);
+              }}
+              onKeyDown={(e) => {
+                if (!isPlayersMode) return;
+                if (e.key === 'Escape') {
+                  setSearchOpen(false);
+                  return;
+                }
+                if (e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  setSearchOpen(true);
+                  setHighlightedIdx((prev) =>
+                    playerResults.length === 0 ? 0 : (prev + 1) % playerResults.length
+                  );
+                  return;
+                }
+                if (e.key === 'ArrowUp') {
+                  e.preventDefault();
+                  setSearchOpen(true);
+                  setHighlightedIdx((prev) =>
+                    playerResults.length === 0
+                      ? 0
+                      : (prev - 1 + playerResults.length) % playerResults.length
+                  );
+                  return;
+                }
+                if (e.key === 'Enter' && playerResults.length > 0) {
+                  e.preventDefault();
+                  const picked = playerResults[highlightedIdx] ?? playerResults[0];
+                  handlePickPlayer(picked);
+                }
+              }}
+              placeholder={
+                isPlayersMode
+                  ? `Buscar jugador para Players...`
+                  : `Buscar jugadores o torneos ${tour}...`
+              }
               className="w-full h-8 pl-9 pr-7 rounded-lg bg-[#0B1120] border border-white/[0.08] text-xs text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#008BFF]/70 focus:ring-1 focus:ring-[#008BFF]/40 transition-colors"
             />
             {search && (
               <button
                 type="button"
-                onClick={() => onSearchChange('')}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-white"
+                onClick={() => {
+                  onSearchChange('');
+                  if (isPlayersMode) setSearchOpen(true);
+                }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-white cursor-pointer"
                 aria-label="Limpiar búsqueda"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
           </div>
+
+          {showPlayersDropdown && (
+            <div
+              id="topbar-players-results"
+              role="listbox"
+              aria-label="Resultados de jugadores para Players"
+              className="absolute left-0 right-0 top-full mt-1.5 rounded-xl bg-[#0B1220]/98 border border-slate-700/90 shadow-[0_18px_44px_rgba(2,6,23,0.92)] backdrop-blur-md p-1.5 z-50"
+            >
+              <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-slate-400 flex items-center justify-between">
+                <span>{search.trim() ? 'Jugadores encontrados' : `Top ${tour} · acceso rápido`}</span>
+                <span className="font-mono text-[10px] text-slate-500">Players</span>
+              </div>
+
+              {playerResults.length === 0 ? (
+                <div className="px-3 py-4 text-center text-xs text-slate-400">
+                  Sin jugadores para «{search}».
+                </div>
+              ) : (
+                <div className="space-y-0.5 max-h-[300px] overflow-y-auto">
+                  {playerResults.map((p, idx) => {
+                    const isHighlighted = idx === highlightedIdx;
+                    return (
+                      <button
+                        key={p.identity.playerId}
+                        type="button"
+                        role="option"
+                        aria-selected={isHighlighted}
+                        onMouseEnter={() => setHighlightedIdx(idx)}
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          handlePickPlayer(p);
+                        }}
+                        className={`w-full px-2.5 py-2 rounded-lg flex items-center justify-between gap-2 text-left transition-colors cursor-pointer ${
+                          isHighlighted
+                            ? 'bg-sky-500/20 text-white border border-sky-400/50'
+                            : 'text-slate-200 hover:bg-white/5 border border-transparent'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-mono text-[11px] font-bold text-slate-400 tabular-nums w-7 shrink-0">
+                            #{p.identity.latestRank}
+                          </span>
+                          <CountryFlag
+                            code={p.identity.nationality}
+                            className="w-4 h-3 rounded-[2px] shrink-0 overflow-hidden inline-block"
+                          />
+                          <span className="text-[12.5px] font-semibold truncate">
+                            {p.identity.officialName}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded border ${
+                              p.identity.tour === 'ATP'
+                                ? 'bg-sky-500/15 border-sky-400/35 text-sky-300'
+                                : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
+                            }`}
+                          >
+                            {p.identity.tour}
+                          </span>
+                          <ChevronRight className="w-3.5 h-3.5 text-slate-400" aria-hidden="true" />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right: ATP|WTA connected toggle, Bell, User Avatar */}

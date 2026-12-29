@@ -21,6 +21,46 @@ function getBandSubLabel(text: string): { title: string; range: string } {
   return { title: match[1], range: `(${match[2]})` };
 }
 
+function getHoverZoneMeta(crest: CrestAnnotation): {
+  label: string;
+  textClass: string;
+  barColor: string;
+  borderClass: string;
+} {
+  if (crest.isCriticalWeight) {
+    return {
+      label: 'Peso Crítico',
+      textClass: 'text-[#FCA5A5]',
+      barColor: 'linear-gradient(90deg, #EF4444 0%, #B91C1C 100%)',
+      borderClass: 'border-[#EF4444]/65',
+    };
+  }
+  if (crest.isHighWeight) {
+    return {
+      label: 'Peso Alto',
+      textClass: 'text-[#FDBA74]',
+      barColor: 'linear-gradient(90deg, #F97316 0%, #EA580C 100%)',
+      borderClass: 'border-[#F97316]/60',
+    };
+  }
+  const isBo5 = Boolean(crest.isBo5);
+  const midMin = isBo5 ? 2.0 : 1.3;
+  if (crest.effectiveHours >= midMin) {
+    return {
+      label: 'Peso Medio',
+      textClass: 'text-[#7DD3FC]',
+      barColor: 'linear-gradient(90deg, #0EA5E9 0%, #0284C7 100%)',
+      borderClass: 'border-[#0EA5E9]/55',
+    };
+  }
+  return {
+    label: 'Liviano',
+    textClass: 'text-[#6EE7B7]',
+    barColor: 'linear-gradient(90deg, #10B981 0%, #059669 100%)',
+    borderClass: 'border-[#10B981]/55',
+  };
+}
+
 function getCrestPillTransform(align: CrestAnnotation['align']): string {
   if (align === 'left') return 'translateX(-8px)';
   if (align === 'right') return 'translateX(calc(-100% + 8px))';
@@ -174,7 +214,7 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
 
             <div className="flex items-center justify-between gap-3 flex-wrap">
               <p className="text-[11.5px] text-slate-400 leading-snug">
-                Peso horario equivalente (Pᵢ) y recuperación real (0.045h eq./h) entre encuentros
+                Esfuerzo estimado por partido y recuperación entre encuentros
               </p>
 
               <div className="text-[11px] text-slate-400 flex flex-wrap items-center gap-3 whitespace-nowrap shrink-0">
@@ -221,7 +261,7 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
             }
             className={`w-full relative flex ${embedded ? 'h-[312px] lg:h-full lg:min-h-[300px]' : ''}`}
           >
-            {/* Full-width 4 Translucent Calibrated ICC v2 Intensity Zones */}
+            {/* Full-width 4 Translucent Calibrated ICC Intensity Zones */}
             <div
               className="absolute inset-0 rounded-xl overflow-hidden border border-[#1E293B] bg-[#060C18] pointer-events-none flex flex-col"
               aria-hidden="true"
@@ -266,20 +306,20 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
               />
             </div>
 
-            {/* Left Band Label Column — Compact & ultra-legible 4-weight scale */}
+            {/* Left Band Label Column — Crisp, high-contrast 4-weight scale */}
             <div
-              className="w-[108px] sm:w-[122px] shrink-0 h-full relative z-10 flex flex-col pointer-events-none select-none pl-2.5 pr-2 border-r border-slate-700/45"
+              className="w-[116px] sm:w-[130px] shrink-0 h-full relative z-10 flex flex-col pointer-events-none select-none pl-2.5 pr-2 border-r border-slate-700/45"
               aria-hidden="true"
             >
               <div
                 style={{ height: `${model.scale.bandHeightsPct.critical}%` }}
                 className="flex flex-col justify-center leading-tight"
               >
-                <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-[11.5px] font-extrabold text-[#FCA5A5] tracking-tight whitespace-nowrap">
+                <span className="inline-flex items-center gap-1.5 text-[11.5px] sm:text-[12px] font-extrabold text-[#FCA5A5] tracking-tight whitespace-nowrap">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] shadow-[0_0_6px_rgba(239,68,68,0.9)] shrink-0" />
                   <span>{criticalBand.title}</span>
                 </span>
-                <span className="text-[10.5px] font-semibold text-[#FECACA]/85 tabular-nums whitespace-nowrap pl-3">
+                <span className="font-mono text-[10.5px] sm:text-[11px] font-semibold text-[#FECACA]/90 tabular-nums whitespace-nowrap pl-3">
                   {criticalBand.range}
                 </span>
               </div>
@@ -287,11 +327,11 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                 style={{ height: `${model.scale.bandHeightsPct.high}%` }}
                 className="flex flex-col justify-center leading-tight"
               >
-                <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-[11.5px] font-extrabold text-[#FDBA74] tracking-tight whitespace-nowrap">
+                <span className="inline-flex items-center gap-1.5 text-[11.5px] sm:text-[12px] font-extrabold text-[#FDBA74] tracking-tight whitespace-nowrap">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#F97316] shrink-0" />
                   <span>{highBand.title}</span>
                 </span>
-                <span className="text-[10.5px] font-semibold text-[#FED7AA]/85 tabular-nums whitespace-nowrap pl-3">
+                <span className="font-mono text-[10.5px] sm:text-[11px] font-semibold text-[#FED7AA]/90 tabular-nums whitespace-nowrap pl-3">
                   {highBand.range}
                 </span>
               </div>
@@ -299,11 +339,11 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                 style={{ height: `${model.scale.bandHeightsPct.mid}%` }}
                 className="flex flex-col justify-center leading-tight"
               >
-                <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-[11.5px] font-extrabold text-[#7DD3FC] tracking-tight whitespace-nowrap">
+                <span className="inline-flex items-center gap-1.5 text-[11.5px] sm:text-[12px] font-extrabold text-[#7DD3FC] tracking-tight whitespace-nowrap">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#0EA5E9] shrink-0" />
                   <span>{midBand.title}</span>
                 </span>
-                <span className="text-[10.5px] font-semibold text-[#BAE6FD]/85 tabular-nums whitespace-nowrap pl-3">
+                <span className="font-mono text-[10.5px] sm:text-[11px] font-semibold text-[#BAE6FD]/90 tabular-nums whitespace-nowrap pl-3">
                   {midBand.range}
                 </span>
               </div>
@@ -311,11 +351,11 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                 style={{ height: `${model.scale.bandHeightsPct.low}%` }}
                 className="flex flex-col justify-center leading-tight"
               >
-                <span className="inline-flex items-center gap-1.5 text-[11px] sm:text-[11.5px] font-extrabold text-[#6EE7B7] tracking-tight whitespace-nowrap">
+                <span className="inline-flex items-center gap-1.5 text-[11.5px] sm:text-[12px] font-extrabold text-[#6EE7B7] tracking-tight whitespace-nowrap">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />
                   <span>{lowBand.title}</span>
                 </span>
-                <span className="text-[10.5px] font-semibold text-[#A7F3D0]/85 tabular-nums whitespace-nowrap pl-3">
+                <span className="font-mono text-[10.5px] sm:text-[11px] font-semibold text-[#A7F3D0]/90 tabular-nums whitespace-nowrap pl-3">
                   {lowBand.range}
                 </span>
               </div>
@@ -492,7 +532,7 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                       bottom: `${bottomPx}px`,
                       transform: translateX,
                     }}
-                    className={`absolute z-10 pointer-events-none px-2 py-0.5 rounded border text-[10px] font-bold whitespace-nowrap tabular-nums leading-tight ${
+                    className={`absolute z-10 pointer-events-none px-2 py-0.5 rounded border text-[10.5px] font-bold whitespace-nowrap tabular-nums leading-tight ${
                       valley.isLowRest
                         ? 'bg-[#2E1409]/95 border-[#F97316]/65 text-[#FDBA74] shadow-[0_4px_14px_rgba(249,115,22,0.28)]'
                         : 'bg-[#052E24]/95 border-[#10B981]/50 text-[#6EE7B7] shadow-[0_4px_12px_rgba(16,185,129,0.2)]'
@@ -628,7 +668,7 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                       onMouseLeave={() => setHoveredMatchId((prev) => (prev === crest.match.matchId ? null : prev))}
                       onFocus={() => setHoveredMatchId(crest.match.matchId)}
                       onBlur={() => setHoveredMatchId((prev) => (prev === crest.match.matchId ? null : prev))}
-                      className={`absolute z-20 px-2.5 py-0.5 rounded-md border text-[11px] font-bold leading-tight whitespace-nowrap tabular-nums cursor-pointer transition-all duration-150 ${
+                      className={`absolute z-20 px-2.5 py-[3px] rounded-md border text-[11.5px] font-bold font-mono leading-tight whitespace-nowrap tabular-nums cursor-pointer transition-all duration-150 ${
                         crest.isCriticalWeight
                           ? 'bg-[#360E14]/95 border-[#EF4444]/85 text-[#FECACA] shadow-[0_6px_18px_rgba(239,68,68,0.38)]'
                           : crest.isHighWeight
@@ -648,11 +688,13 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                 );
               })}
 
-              {/* Rich Hover Tooltip */}
+              {/* High-Impact Readable Hover Match Card */}
               {hoveredCrest && (() => {
                 const m = hoveredCrest.match;
-                const openLeft = hoveredCrest.xPct > 55;
-                const openBelow = hoveredCrest.yPct < 45;
+                const zoneMeta = getHoverZoneMeta(hoveredCrest);
+                const openLeft = hoveredCrest.xPct > 50;
+                const openBelow = hoveredCrest.yPct < 52;
+                const restIsLow = m.restHoursBefore !== null && m.restHoursBefore < 36;
                 return (
                   <div
                     role="tooltip"
@@ -660,73 +702,126 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                     style={{
                       left: `${hoveredCrest.xPct}%`,
                       top: `${hoveredCrest.yPct}%`,
-                      transform: `translate(${openLeft ? 'calc(-100% - 16px)' : '16px'}, ${
-                        openBelow ? '14px' : 'calc(-100% - 14px)'
+                      transform: `translate(${openLeft ? 'calc(-100% - 18px)' : '18px'}, ${
+                        openBelow ? '16px' : 'calc(-100% - 16px)'
                       })`,
                     }}
-                    className="absolute z-50 w-[252px] rounded-xl bg-[#050A14]/98 border border-sky-400/45 text-white shadow-[0_24px_56px_rgba(2,6,23,0.94)] backdrop-blur-md p-3 text-[11px] pointer-events-none"
+                    className={`absolute z-50 w-[312px] rounded-xl bg-[#070D1A]/98 border ${zoneMeta.borderClass} text-white shadow-[0_24px_60px_rgba(2,6,23,0.96)] backdrop-blur-md overflow-hidden pointer-events-none`}
                   >
-                    <div className="flex items-start justify-between gap-2 mb-1">
-                      <div className="min-w-0">
-                        <div className="font-bold text-white leading-tight truncate">
-                          {m.tournamentName}
-                        </div>
-                        <div className="text-[10px] text-slate-400 leading-tight mt-0.5 tabular-nums">
-                          {hoveredCrest.dayLabel} ({m.date}) · {m.surface} · {m.round}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0 font-mono text-[10px] font-bold">
-                        <span className={m.bestOf === 5 ? 'text-amber-300' : 'text-sky-300'}>
-                          {m.bestOf === 5 ? 'BO5' : 'BO3'}
-                        </span>
-                        {m.isExhibition && <span className="text-purple-300">EXH</span>}
-                        <span className={m.won ? 'text-emerald-300' : 'text-rose-300'}>
-                          {m.won ? 'G' : 'P'}
-                        </span>
-                      </div>
-                    </div>
+                    {/* Top semantic weight accent strip */}
+                    <div
+                      className="h-[3px] w-full"
+                      style={{ background: zoneMeta.barColor }}
+                      aria-hidden="true"
+                    />
 
-                    <div className="border-t border-slate-800 pt-1.5 mt-1.5 space-y-1.5 tabular-nums">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-300 truncate">vs {m.opponentName}</span>
-                        <span className="font-mono text-[10.5px] font-semibold text-white whitespace-nowrap">
+                    <div className="p-3.5 space-y-3">
+                      {/* Header: Tournament + Format/Result */}
+                      <div className="flex items-start justify-between gap-2.5">
+                        <div className="min-w-0">
+                          <div className="text-[13.5px] font-extrabold tracking-tight text-white leading-snug truncate">
+                            {m.tournamentName}
+                          </div>
+                          <div className="text-[11.5px] font-medium text-slate-300 leading-tight mt-0.5 tabular-nums">
+                            {hoveredCrest.dayLabel} · {m.date} · {m.surface} · {m.round}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0 font-mono text-[11px] font-extrabold leading-none pt-0.5">
+                          <span className={m.bestOf === 5 ? 'text-amber-300' : 'text-[#38BDF8]'}>
+                            {m.bestOf === 5 ? 'BO5' : 'BO3'}
+                          </span>
+                          {m.isExhibition && (
+                            <span className="text-purple-300">· EXH</span>
+                          )}
+                          <span
+                            className={`px-1.5 py-0.5 rounded ${
+                              m.won
+                                ? 'bg-emerald-500/20 text-[#6EE7B7]'
+                                : 'bg-rose-500/20 text-[#FCA5A5]'
+                            }`}
+                          >
+                            {m.won ? 'G' : 'P'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Matchup & Score line */}
+                      <div className="flex items-center justify-between gap-2.5 border-t border-[#1E293B] pt-2.5">
+                        <div className="min-w-0">
+                          <span className="text-[11px] font-medium text-slate-400 mr-1">vs</span>
+                          <span className="text-[13.5px] font-bold text-white truncate">
+                            {m.opponentName}
+                          </span>
+                        </div>
+                        <span className="font-mono text-[13px] font-extrabold text-[#BAE6FD] whitespace-nowrap tabular-nums">
                           {m.score}
                         </span>
                       </div>
-                      <div className="grid grid-cols-3 divide-x divide-slate-800 bg-[#0B1220] border border-slate-800 rounded-lg py-1.5 text-[10px] text-center">
+
+                      {/* Crisp 4-Column Stat Grid */}
+                      <div className="grid grid-cols-4 divide-x divide-[#1E293B] rounded-lg bg-[#0D1628] border border-[#1E293B] py-2 text-center tabular-nums">
                         <div>
-                          <div className="text-slate-500 leading-none">Sets</div>
-                          <div className="font-bold text-white mt-1">{m.setsPlayed}</div>
+                          <div className="text-[10.5px] font-semibold text-slate-400 leading-none">
+                            Sets
+                          </div>
+                          <div className="font-mono text-[16px] font-extrabold text-white mt-1 leading-none">
+                            {m.setsPlayed}
+                          </div>
                         </div>
                         <div>
-                          <div className="text-slate-500 leading-none">Games</div>
-                          <div className="font-bold text-white mt-1">{m.gamesPlayed}</div>
+                          <div className="text-[10.5px] font-semibold text-slate-400 leading-none">
+                            Games
+                          </div>
+                          <div className="font-mono text-[16px] font-extrabold text-white mt-1 leading-none">
+                            {m.gamesPlayed}
+                          </div>
                         </div>
                         <div>
-                          <div className="text-slate-500 leading-none">TB</div>
-                          <div className={`font-bold mt-1 ${m.tiebreaksPlayed > 0 ? 'text-[#FB923C]' : 'text-slate-400'}`}>
+                          <div className="text-[10.5px] font-semibold text-slate-400 leading-none">
+                            TB
+                          </div>
+                          <div
+                            className={`font-mono text-[16px] font-extrabold mt-1 leading-none ${
+                              m.tiebreaksPlayed > 0 ? 'text-[#FB923C]' : 'text-slate-400'
+                            }`}
+                          >
                             {m.tiebreaksPlayed}
                           </div>
                         </div>
+                        <div>
+                          <div className="text-[10.5px] font-semibold text-slate-400 leading-none">
+                            Dur.
+                          </div>
+                          <div className="font-mono text-[16px] font-extrabold text-white mt-1 leading-none">
+                            {hoveredCrest.durationHours.toFixed(1)}h
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                        <span className="text-slate-400">
-                          Pᵢ eq.:{' '}
-                          <strong className="text-sky-300">
-                            {hoveredCrest.effectiveHours.toFixed(2)}h
-                          </strong>{' '}
-                          <span className="text-slate-500">
-                            (F_sup {m.surfaceFactor ?? 1}×)
+
+                      {/* Bottom ICC Telemetry Row */}
+                      <div className="flex items-center justify-between gap-2 text-[12px] pt-0.5 tabular-nums">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className={`font-extrabold whitespace-nowrap ${zoneMeta.textClass}`}>
+                            {zoneMeta.label}
                           </span>
-                        </span>
-                        <span className="text-slate-400 whitespace-nowrap">
-                          Desc.:{' '}
+                          <span className="text-slate-600" aria-hidden="true">·</span>
+                          <span className="text-slate-300 font-medium whitespace-nowrap">
+                            Carga{' '}
+                            <strong className="font-mono font-extrabold text-[#38BDF8]">
+                              {hoveredCrest.effectiveHours.toFixed(2)}h
+                            </strong>
+                          </span>
+                        </div>
+                        <span className="text-slate-300 font-medium whitespace-nowrap shrink-0">
+                          Desc.{' '}
                           <strong
-                            className={
-                              m.restHoursBefore !== null && m.restHoursBefore < 36
+                            className={`font-mono font-extrabold ${
+                              m.restHoursBefore === null
+                                ? 'text-slate-300'
+                                : restIsLow
                                 ? 'text-[#FB923C]'
                                 : 'text-[#34D399]'
-                            }
+                            }`}
                           >
                             {m.restHoursBefore !== null ? `${m.restHoursBefore}h` : 'Inicio'}
                           </strong>
@@ -740,14 +835,14 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
 
             {/* Right-side P_i Equivalent Hours Numeric Scale */}
             <div
-              className="hidden sm:block w-[36px] shrink-0 h-full relative z-10 pointer-events-none select-none border-l border-slate-700/40"
+              className="hidden sm:block w-[42px] shrink-0 h-full relative z-10 pointer-events-none select-none border-l border-slate-700/40"
               aria-hidden="true"
             >
               {rightTicks.map((tick) => (
                 <span
                   key={tick.value}
                   style={{ top: `${tick.topPct}%` }}
-                  className={`absolute left-1.5 font-mono text-[9.5px] font-bold tabular-nums whitespace-nowrap leading-none ${
+                  className={`absolute left-1.5 font-mono text-[10.5px] font-bold tabular-nums whitespace-nowrap leading-none ${
                     tick.topPct === 0
                       ? 'translate-y-1.5'
                       : tick.topPct === 100
@@ -763,7 +858,7 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
 
           {/* Chronological X Axis (D1..D14 / D30) */}
           <div className={`flex ${embedded ? 'mt-1.5' : 'mt-2.5'}`}>
-            <div className="w-[108px] sm:w-[122px] shrink-0" aria-hidden="true" />
+            <div className="w-[116px] sm:w-[130px] shrink-0" aria-hidden="true" />
             <div className="flex-1 relative h-5">
               {model.axisDays.map((day) => {
                 const isAnySelected =
@@ -814,7 +909,7 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                 );
               })}
             </div>
-            <div className="hidden sm:block w-[36px] shrink-0" aria-hidden="true" />
+            <div className="hidden sm:block w-[42px] shrink-0" aria-hidden="true" />
           </div>
         </div>
       )}

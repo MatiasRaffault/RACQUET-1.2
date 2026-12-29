@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { AppRoute, FilterState, PlayerRecord } from './types/rapid';
+import type { AppRoute, FilterState } from './types/rapid';
 import {
   ALL_PLAYERS,
   CONTEXT_NEWS,
@@ -10,14 +10,12 @@ import {
   computeRankingTop3Podium,
   sortAndFilterRankingPlayers,
 } from './engine/analyticsEngine';
-import { formatRankingMetricValue } from './engine/metricsCatalog';
-import { getMetricDef, getTierMaxRankLabel } from './utils/tierLabel';
+import { getMetricDef } from './utils/tierLabel';
 import { Topbar } from './components/Topbar';
 import { Sidebar } from './components/Sidebar';
 import { FilterToolbar } from './components/FilterToolbar';
 import { PodiumTop3 } from './components/PodiumTop3';
 import { PlayersTable } from './components/PlayersTable';
-import { TopIndexPlayerSearch } from './components/TopIndexPlayerSearch';
 import {
   CalendarView,
   HomeView,
@@ -44,6 +42,7 @@ export default function App() {
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [expandedPlayerId, setExpandedPlayerId] = useState<string | null>(null);
   const [propsSelectedPlayerId, setPropsSelectedPlayerId] = useState<string | null>(null);
+  const [playersSearch, setPlayersSearch] = useState<string>('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const handleFilterChange = (patch: Partial<FilterState>) => {
@@ -100,40 +99,6 @@ export default function App() {
     }
   };
 
-  const handleSelectSearchedPlayer = (player: PlayerRecord) => {
-    const rank = player.identity.latestRank;
-    const tierMax =
-      filters.tier === 'TOP_10'
-        ? 10
-        : filters.tier === 'TOP_20'
-        ? 20
-        : filters.tier === 'TOP_50'
-        ? 50
-        : filters.tier === 'TOP_100'
-        ? 100
-        : Number.POSITIVE_INFINITY;
-    const targetTier =
-      rank > 100
-        ? 'ALL'
-        : rank > tierMax
-        ? 'TOP_100'
-        : filters.tier;
-    setFilters((prev) => ({
-      ...prev,
-      tour: player.identity.tour,
-      tier: rank > tierMax ? targetTier : prev.tier,
-      tournament: player.identity.tour !== prev.tour ? 'ALL' : prev.tournament,
-      search: player.identity.officialName,
-    }));
-    setExpandedPlayerId(player.identity.playerId);
-    setActiveRoute('topIndex');
-    requestAnimationFrame(() => {
-      document
-        .getElementById('top-index-table-anchor')
-        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  };
-
   const handleOpenPropsForPlayer = (playerId?: string) => {
     if (playerId) setPropsSelectedPlayerId(playerId);
     setActiveRoute('playerProps');
@@ -159,12 +124,30 @@ export default function App() {
       <Topbar
         tour={filters.tour}
         onTourChange={handleTourChange}
-        search={filters.search}
-        onSearchChange={(search) => {
-          handleFilterChange({ search });
-          if (search.trim().length > 0 && activeRoute !== 'topIndex') {
+        mode={activeRoute === 'playerProps' ? 'players' : 'topIndex'}
+        players={ALL_PLAYERS}
+        search={activeRoute === 'playerProps' ? playersSearch : filters.search}
+        onSearchChange={(val) => {
+          if (activeRoute === 'playerProps') {
+            setPlayersSearch(val);
+            return;
+          }
+          handleFilterChange({ search: val });
+          if (val.trim().length > 0 && activeRoute !== 'topIndex') {
             setActiveRoute('topIndex');
           }
+        }}
+        onSelectPlayer={(player) => {
+          if (player.identity.tour !== filters.tour) {
+            setFilters((prev) => ({
+              ...prev,
+              tour: player.identity.tour,
+              tournament: 'ALL',
+            }));
+          }
+          setPropsSelectedPlayerId(player.identity.playerId);
+          setPlayersSearch('');
+          setActiveRoute('playerProps');
         }}
         notifications={CONTEXT_NEWS}
         onOpenNews={() => setActiveRoute('news')}
@@ -182,45 +165,9 @@ export default function App() {
           onCloseMobile={() => setMobileMenuOpen(false)}
         />
 
-        <main className={`flex-1 min-w-0 overflow-x-hidden ${activeRoute === 'topIndex' ? 'py-4 lg:py-5' : activeRoute === 'playerProps' ? 'px-4 py-2.5 lg:px-5 lg:py-3' : 'p-4 lg:p-6'}`}>
+        <main className={`flex-1 min-w-0 overflow-x-hidden ${activeRoute === 'topIndex' ? 'py-2.5 lg:py-3' : activeRoute === 'playerProps' ? 'px-4 py-2.5 lg:px-5 lg:py-3' : 'p-4 lg:p-6'}`}>
           {activeRoute === 'topIndex' && (
-            <div className="max-w-[1380px] w-full mx-auto px-5 space-y-3.5">
-              {/* Top Index Header + Dedicated Player Search */}
-              <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <div className="flex flex-col gap-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <h1 className="text-2xl font-bold tracking-tight text-white leading-none">
-                      Top Index
-                    </h1>
-                    <span className="inline-flex items-center px-3 py-1 rounded-full bg-[#00F5B8]/15 border border-[#00F5B8]/35 text-[13px] font-bold text-[#00F5B8] font-mono tabular-nums whitespace-nowrap">
-                      {filters.tour} · {getTierMaxRankLabel(filters.tier)}
-                    </span>
-                    {filters.sortOrder === 'WORST' && (
-                      <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FF4D4D]/15 border border-[#FF4D4D]/40 text-xs font-semibold text-[#FF6B6B] whitespace-nowrap">
-                        Peores primero
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-[13px] text-[#94A3B8]">
-                    Rankings, estadísticas clave y métricas avanzadas de todos los jugadores{' '}
-                    {filters.tour}, con análisis por superficie, torneo y período.
-                  </p>
-                </div>
-
-                <TopIndexPlayerSearch
-                  value={filters.search}
-                  tour={filters.tour}
-                  allPlayers={ALL_PLAYERS}
-                  activeRows={unfilteredSearchRows}
-                  activeMetricShortLabel={activeMetricDef.shortLabel}
-                  formatMetric={(val) =>
-                    formatRankingMetricValue(val, activeMetricDef.format, filters.mode)
-                  }
-                  onChange={(search) => handleFilterChange({ search })}
-                  onSelectPlayer={handleSelectSearchedPlayer}
-                />
-              </header>
-
+            <div className="max-w-[1380px] w-full mx-auto px-5 space-y-3">
               {/* Module 3: Unified Horizontal Toolbar */}
               <FilterToolbar
                 filters={filters}

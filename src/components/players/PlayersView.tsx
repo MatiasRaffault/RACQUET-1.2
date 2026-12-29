@@ -7,7 +7,6 @@ import {
   Gauge,
   GitCompareArrows,
   Home,
-  X,
 } from 'lucide-react';
 import type {
   LiveSurfaceKey,
@@ -54,7 +53,6 @@ import {
   NEON_PRIMARY_INACTIVE,
   NEON_SECONDARY_ACTIVE,
   NEON_SECONDARY_INACTIVE,
-  NEON_SELECT_CONTROL,
 } from './neonStyles';
 
 export interface PlayersViewProps {
@@ -439,88 +437,6 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
 
   return (
     <div className="max-w-[1440px] w-full mx-auto">
-      {/* Compact Header Row: Title + Tour badge + Player & Rival Selectors */}
-      <header className="relative z-30 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-2">
-        <div className="flex items-center gap-2.5 min-w-0 flex-1">
-          <h1 className="text-2xl font-bold text-white tracking-tight leading-none shrink-0">
-            Players
-          </h1>
-          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#00C8FF]/15 border border-[#00C8FF]/40 text-[13px] font-bold font-mono tabular-nums text-[#29D3FF] shrink-0 whitespace-nowrap">
-            {tour}
-          </span>
-          <span className="hidden md:inline text-[13px] text-[#94A3B8] truncate">
-            Métricas individuales, líneas proyectadas y análisis comparativo por superficie.
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <div>
-            <label htmlFor="players-select-main" className="sr-only">
-              Seleccionar jugador
-            </label>
-            <select
-              id="players-select-main"
-              value={selectedPlayer.identity.playerId}
-              onChange={(e) => {
-                setSelectedId(e.target.value);
-                if (rivalId === e.target.value) {
-                  setRivalId('');
-                  setH2hOnly(false);
-                }
-                setRivalTierFilter(null);
-                setCustomLine(null);
-                setLoadFormat('MIXTO');
-              }}
-              className={NEON_SELECT_CONTROL}
-            >
-              {tourPlayers.map((p) => (
-                <option key={p.identity.playerId} value={p.identity.playerId}>
-                  #{p.identity.latestRank} {p.identity.officialName}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <label htmlFor="players-select-rival" className="sr-only">
-              Seleccionar rival opcional
-            </label>
-            <select
-              ref={rivalSelectRef}
-              id="players-select-rival"
-              value={rivalId}
-              onChange={(e) => {
-                setRivalId(e.target.value);
-                if (!e.target.value) setH2hOnly(false);
-              }}
-              className={NEON_SELECT_CONTROL}
-            >
-              <option value="">vs Rival (opcional)</option>
-              {tourPlayers
-                .filter((p) => p.identity.playerId !== selectedPlayer.identity.playerId)
-                .map((p) => (
-                  <option key={p.identity.playerId} value={p.identity.playerId}>
-                    vs #{p.identity.latestRank} {p.identity.officialName}
-                  </option>
-                ))}
-            </select>
-            {selectedRival && (
-              <button
-                type="button"
-                onClick={() => {
-                  setRivalId('');
-                  setH2hOnly(false);
-                }}
-                aria-label="Quitar rival seleccionado"
-                className={`h-8 w-8 rounded-lg flex items-center justify-center transition-all duration-200 cursor-pointer ${NEON_SECONDARY_INACTIVE}`}
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
-
       {/* 1. Full-Bleed Diagonal Split Hero Banner */}
       <PlayersHeroBanner
         player={selectedPlayer.identity}
@@ -760,7 +676,18 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                 activeMetricDef={activeMetricDef}
                 projection={projection}
                 selectedRival={selectedRival}
-                onOpenRivalPicker={focusRivalPicker}
+                rivalOptions={tourPlayers.filter(
+                  (p) => p.identity.playerId !== selectedPlayer.identity.playerId
+                )}
+                onSelectRival={(nextRivalId) => {
+                  setRivalId(nextRivalId);
+                  if (!nextRivalId) setH2hOnly(false);
+                }}
+                onClearRival={() => {
+                  setRivalId('');
+                  setH2hOnly(false);
+                }}
+                rivalSelectRef={rivalSelectRef}
               />
 
               <PlayersChartPanel

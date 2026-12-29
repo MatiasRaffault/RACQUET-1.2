@@ -122,7 +122,7 @@ export function buildRiskBreakdownData(profile: PlayerMedicalProfile): RiskBreak
     {
       key: 'load',
       factorId: 'carga',
-      label: 'Carga ICC v2:',
+      label: 'Carga ICC:',
       valueText: `${formatPoints(breakdown.carga)} (25%)`,
       percent: clampPct((breakdown.carga / 25) * 100),
       points: breakdown.carga,

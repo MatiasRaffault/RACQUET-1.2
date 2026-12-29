@@ -301,7 +301,7 @@ export function calculateRMAI_v2(
       : breakdown.recencia >= breakdown.cargaIcc && breakdown.recencia >= 15
       ? 'Historial reciente'
       : breakdown.cargaIcc >= 15
-      ? `Carga ICC v2 elevada (${Math.round(sCarga)})`
+      ? `Carga ICC elevada (${Math.round(sCarga)})`
       : breakdown.recurrencia >= 9
       ? 'Recurrencia en zona anatómica'
       : breakdown.regreso >= 7.5
