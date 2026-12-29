@@ -1976,7 +1976,7 @@ export const CONTEXT_NEWS: ContextNewsItem[] = [
     title: 'Alexander Zverev acumula 70 victorias en 89 partidos durante 2026',
     summary:
       'El alemán fue el jugador con mayor volumen de partidos en el circuito (70–19) conquistando Roland Garros y US Open con ~9.8 aces por encuentro.',
-    source: 'RAPID Sequence Engine',
+    source: 'ATENAS v2 Sequence Engine',
     date: '2026-11-14',
     evidenceLevel: 'CONFIRMED',
     affectedMarkets: ['TIEBREAKS', 'ACES', 'FIRST_SET_GAMES'],

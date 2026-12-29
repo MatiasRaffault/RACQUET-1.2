@@ -245,8 +245,8 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
                 : `, ${daysWithoutAbsence} días sin baja`
             }`}
             title={`Índice de Riesgo: ${riskScore}/100 (${riskTheme.label}) · Tocá para abrir Historial Médico`}
-            className={`min-w-0 h-full rounded-xl bg-[#0B1220]/92 border px-3 py-2.5 flex flex-col justify-between text-left transition-all duration-200 cursor-pointer group hover:border-slate-600/80 hover:bg-[#0F172A]/95 ${riskTheme.hoverGlow} focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 ${
-              isMedicalTabActive ? riskTheme.activeBorder : 'border-[#1E293B]'
+            className={`min-w-0 h-full rounded-xl bg-[#0A111F] border px-3 py-2.5 flex flex-col justify-between text-left transition-all duration-200 cursor-pointer group shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] hover:border-white/[0.20] hover:bg-[#0C1426] ${riskTheme.hoverGlow} focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 ${
+              isMedicalTabActive ? riskTheme.activeBorder : 'border-white/[0.09]'
             }`}
           >
             {/* Row 1: Header */}

@@ -416,11 +416,11 @@ export const PlayerPropsView: React.FC<{
         <div className="flex items-center gap-2.5">
           <h1 className="text-2xl font-bold text-white tracking-tight">PlayerProps</h1>
           <span className="px-2.5 py-0.5 rounded-full bg-[#00F5B8]/15 border border-[#00F5B8]/40 text-xs font-semibold text-[#00F5B8]">
-            {tour} · Motor Dinámico RAPID
+            {tour} · Motor Dinámico ATENAS v2
           </span>
         </div>
         <p className="text-sm text-[#94A3B8] mt-1">
-          Screener interactivo Over / Under / Push con calibración Poisson/Normal y ajuste por superficie, rival y fatiga.
+          Screener interactivo Over / Under / Push con DP exacta, Binomial Negativa, intervalos de Wilson y ajuste ADN Dinámico.
         </p>
       </div>
 

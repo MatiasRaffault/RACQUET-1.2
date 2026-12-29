@@ -7,6 +7,10 @@ import type {
   RankingStatsWindowKey,
   RapidTour,
 } from '../types/rapid';
+import { ADN_DYNAMIC_INDICATORS, ATENAS_CONSTANTS } from './atenas/constants';
+
+export { ADN_DYNAMIC_INDICATORS };
+export const ATENAS_TOTAL_CATALOG_COUNT = 61; // 19 Data Bet + 28 Data Analytics + 6 legacy + 8 ADN Dinámico
 
 export const WINDOW_ELIGIBILITY: Record<
   RankingStatsWindowKey,
@@ -108,11 +112,12 @@ export const DATA_BET_METRICS: MetricDefinition[] = [
     unitLabel: '% 1º quiebre',
     format: 'pct',
     sortDir: 'desc',
-    formulaHint: 'Tasa quiebre propia / (propia + cedida)',
-    description: 'Probabilidad de lograr el primer quiebre del partido.',
+    formulaHint: 'h_A(1−h_B) / (1−h_A·h_B) con orden de saque',
+    description: 'Probabilidad exacta de lograr el primer quiebre considerando el orden de servicio.',
     atpBenchmark: 50,
     wtaBenchmark: 50,
     ringMax: 100,
+    atenasStatus: 'FIX',
   },
   {
     key: 'firstPointPct',
@@ -124,11 +129,12 @@ export const DATA_BET_METRICS: MetricDefinition[] = [
     unitLabel: '% 1º punto',
     format: 'pct',
     sortDir: 'desc',
-    formulaHint: '0.5 · SPW + 0.5 · RPW',
-    description: 'Índice combinado de efectividad al inicio de cada juego.',
+    formulaHint: 'a si saca primero · 1−b si resta primero (prom. 50/50)',
+    description: 'Probabilidad del primer punto del partido según quién inicia al servicio.',
     atpBenchmark: 50,
     wtaBenchmark: 50,
     ringMax: 100,
+    atenasStatus: 'FIX',
   },
   {
     key: 'totalGamesPerMatch',
@@ -382,11 +388,12 @@ export const DATA_ANALYTICS_METRICS: MetricDefinition[] = [
     format: 'int',
     sortDir: 'desc',
     defaultVisible: true,
-    formulaHint: 'Elo_new = Elo_old + K · (Res - E_rival)',
-    description: 'Rating Elo ajustado a la superficie filtrada.',
+    formulaHint: 'E_self = 1/(1+10^((R_opp−R_self)/400)); K(n)=24+16·e^(−n/20)',
+    description: 'Rating Elo unificado ajustado a la superficie filtrada (escala K continua).',
     atpBenchmark: 1800,
     wtaBenchmark: 1750,
     ringMax: 2300,
+    atenasStatus: 'FIX',
   },
   {
     key: 'dominanceRatio',
@@ -596,11 +603,12 @@ export const DATA_ANALYTICS_METRICS: MetricDefinition[] = [
     unitLabel: 'Ratio Ace/DF',
     format: 'num2',
     sortDir: 'desc',
-    formulaHint: 'ace / df (si df > 0)',
-    description: 'Relación entre aces generados y dobles faltas cometidas.',
+    formulaHint: '(ace + k) / (df + k) con k = 3',
+    description: 'Relación encogida entre aces generados y dobles faltas cometidas (estable con pocas DF).',
     atpBenchmark: 2,
     wtaBenchmark: 1,
     ringMax: 9,
+    atenasStatus: 'FIX',
   },
   {
     key: 'netServeIndexPct',
@@ -693,11 +701,13 @@ export const DATA_ANALYTICS_METRICS: MetricDefinition[] = [
     unitLabel: '% efic. break',
     format: 'pct1',
     sortDir: 'desc',
-    formulaHint: 'breaks / oppBpFaced × 100',
-    description: 'Tasa de conversión efectiva de break points.',
+    formulaHint: 'Alias de BP Conv.% (deprecada en modelos)',
+    description: 'Alias exacto de BP Conv.% conservado solo para compatibilidad visual.',
     atpBenchmark: 40,
     wtaBenchmark: 45,
     ringMax: 65,
+    atenasStatus: 'DEPRECATE',
+    deprecatedBy: 'bpConvertedPct1',
   },
   {
     key: 'bpPressureDeltaPct',
@@ -726,11 +736,12 @@ export const DATA_ANALYTICS_METRICS: MetricDefinition[] = [
     unitLabel: '% SPW ajust.',
     format: 'pct1',
     sortDir: 'desc',
-    formulaHint: 'SPW ajustado por calidad de resto rival',
-    description: 'Puntos ganados al saque ponderados por la fuerza de resto de los rivales.',
-    atpBenchmark: 65,
-    wtaBenchmark: 58,
+    formulaHint: 'SPW + (RPW_rival − g_t) · aditiva (inversa Barnett-Clarke)',
+    description: 'Puntos ganados al saque corregidos de forma aditiva por la fuerza de resto rival.',
+    atpBenchmark: 64,
+    wtaBenchmark: 56,
     ringMax: 85,
+    atenasStatus: 'FIX',
   },
   {
     key: 'rpwAdjPct',
@@ -742,11 +753,12 @@ export const DATA_ANALYTICS_METRICS: MetricDefinition[] = [
     unitLabel: '% RPW ajust.',
     format: 'pct1',
     sortDir: 'desc',
-    formulaHint: 'RPW ajustado por calidad de saque rival',
-    description: 'Puntos ganados al resto ponderados por la fuerza de saque rival.',
-    atpBenchmark: 38,
+    formulaHint: 'RPW + (SPW_rival − f_t) · aditiva (inversa Barnett-Clarke)',
+    description: 'Puntos ganados al resto corregidos de forma aditiva por la fuerza de saque rival.',
+    atpBenchmark: 36,
     wtaBenchmark: 44,
     ringMax: 58,
+    atenasStatus: 'FIX',
   },
   {
     key: 'holdDeltaPct',
@@ -758,11 +770,12 @@ export const DATA_ANALYTICS_METRICS: MetricDefinition[] = [
     unitLabel: 'Δ vs Markov',
     format: 'signedPct1',
     sortDir: 'desc',
-    formulaHint: '(holdRate - computeExpectedHoldProb(spwRate)) × 100',
-    description: 'Sostenimiento de saque real menos la probabilidad esperada por cadena de Markov.',
+    formulaHint: '(holdRate − gameHoldClosed(spw)) × 100',
+    description: 'Sostenimiento de saque real menos la probabilidad exacta de hold.',
     atpBenchmark: 0,
     wtaBenchmark: 0,
     ringMax: 12,
+    atenasStatus: 'KEEP',
   },
   {
     key: 'aceAdjMultiplier',
@@ -774,11 +787,12 @@ export const DATA_ANALYTICS_METRICS: MetricDefinition[] = [
     unitLabel: 'Multiplicador',
     format: 'mult2',
     sortDir: 'desc',
-    formulaHint: 'aceRate / expectedOppAceRate',
-    description: 'Multiplicador de generación de aces frente a la tasa cedida por sus rivales.',
+    formulaHint: '(O_j + κ) / (E_j + κ) · κ = 6.25·μ_circuito',
+    description: 'Multiplicador encogido de generación de aces frente a la tasa cedida por rivales.',
     atpBenchmark: 1,
     wtaBenchmark: 1,
     ringMax: 3,
+    atenasStatus: 'FIX',
   },
   {
     key: 'clutchIndexPct',
@@ -787,14 +801,15 @@ export const DATA_ANALYTICS_METRICS: MetricDefinition[] = [
     subTab: 'MODEL',
     label: 'Índ. Clutch',
     shortLabel: 'Clutch',
-    unitLabel: 'Índice clutch',
+    unitLabel: 'Δ obs−esp (pp)',
     format: 'signedPct1',
     sortDir: 'desc',
-    formulaHint: '((bps+oppBpc+tbW·3)/(bpF+oppBpF+tbP·3) - tpw) × 100',
-    description: 'Rendimiento en puntos de alta presión (BP y tie-breaks) vs promedio base.',
+    formulaHint: '(observado − esperado[SPW,RPW]) × 100 con z-score',
+    description: 'Contraste estadístico en puntos de quiebre frente al rendimiento esperado al saque y resto.',
     atpBenchmark: 0,
     wtaBenchmark: 0,
     ringMax: 20,
+    atenasStatus: 'FIX',
   },
   {
     key: 'setFatiguePct',
@@ -806,10 +821,11 @@ export const DATA_ANALYTICS_METRICS: MetricDefinition[] = [
     unitLabel: 'Δ set decisivo',
     format: 'signedPct1',
     sortDir: 'asc',
-    formulaHint: 'SPW Set 1 - SPW Set decisivo',
+    formulaHint: 'SPW Set 1 − SPW Set decisivo (null honesto)',
     description: 'No disponible sin parciales por set oficiales.',
     atpBenchmark: 0,
     wtaBenchmark: 0,
+    atenasStatus: 'NULL',
     unavailableReason: 'Requiere estadísticas de servicio desglosadas por set (ATP/Infosys), no presentes en los boxscores oficiales por partido.',
   },
   {
@@ -822,10 +838,11 @@ export const DATA_ANALYTICS_METRICS: MetricDefinition[] = [
     unitLabel: '% rally 0-4',
     format: 'pct1',
     sortDir: 'desc',
-    formulaHint: 'Pts rallies 0–4 golpes / Total rallies 0–4',
+    formulaHint: 'Pts rallies 0–4 golpes / Total rallies 0–4 (null honesto)',
     description: 'No disponible sin longitud de rally oficial.',
     atpBenchmark: 60,
     wtaBenchmark: 55,
+    atenasStatus: 'NULL',
     unavailableReason: 'Requiere datos de longitud de rally 0–4 golpes (Match Charting Project), no disponibles en el feed oficial actual.',
   },
 ];
@@ -971,6 +988,20 @@ export function getRankingCellSemanticTone(
     default:
       return 'neutral';
   }
+}
+
+/**
+ * ATENAS V2 population-percentile semantic tone helper (K-36, Vol. 4 §4.6).
+ * Elite/pos >= P85, neg/warn <= P15 relative to the active qualified circuit x surface x window pool.
+ */
+export function getPercentileSemanticTone(
+  percentile: number | null | undefined,
+  useEliteForHigh = false
+): MetricSemanticTone {
+  if (percentile === null || percentile === undefined || !Number.isFinite(percentile)) return 'neutral';
+  if (percentile >= ATENAS_CONSTANTS.K_36_SEMANTIC_HIGH_PCT) return useEliteForHigh ? 'elite' : 'pos';
+  if (percentile <= ATENAS_CONSTANTS.K_36_SEMANTIC_LOW_PCT) return useEliteForHigh ? 'neg' : 'warn';
+  return 'neutral';
 }
 
 export function getSemanticToneColorClass(tone: MetricSemanticTone): string {

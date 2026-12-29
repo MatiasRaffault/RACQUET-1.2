@@ -27,6 +27,33 @@ import {
   RANKING_BINARY_KEYS,
   WINDOW_ELIGIBILITY,
 } from './metricsCatalog';
+import {
+  ATENAS_CONSTANTS,
+  ATENAS_ENGINE_VERSION,
+  barnettClarke,
+  breakEvenProb,
+  buildAdnProfileFromMatches,
+  classifyAdaptiveRegime,
+  computeClutchContrast,
+  computeRegimeR,
+  computeVolatilityV,
+  countLineProbs,
+  decayWeight,
+  effectiveSampleSize,
+  expectedValueWithPush,
+  firstBreakProb,
+  fractionalKellyQuarter,
+  gameHoldClosed,
+  gammaPoissonPriorStrength,
+  getDefaultBaseline,
+  normalCdfAtenas,
+  resolveRuleset,
+  rpwAdjAdditive,
+  shrinkAceDfRatio,
+  spwAdjAdditive,
+  summarizeMatch,
+  wilsonInterval,
+} from './atenas';
 
 export function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
@@ -50,22 +77,17 @@ function percentile(sorted: number[], p: number): number {
   return sorted[lo] * (1 - weight) + sorted[hi] * weight;
 }
 
-/** Exact Markov Hold probability formula from PDF Section 2.2 */
+/** Exact ATENAS V2 Markov Hold probability formula (Vol. 2 §2.1, GT-01) */
 export function computeExpectedHoldProb(p: number): number {
   const sp = clamp(p, 0.01, 0.99);
-  const q = 1 - sp;
-  const denom = sp * sp + q * q;
-  if (denom < 1e-9) return 0.5;
-  return (
-    Math.pow(sp, 4) * (1 + 4 * q + 10 * q * q) +
-    20 * Math.pow(sp, 3) * Math.pow(q, 3) * ((sp * sp) / denom)
-  );
+  return gameHoldClosed(sp);
 }
 
 /** Extract single-match value for any metric key */
 export function extractMatchMetricValue(
   match: PlayerMatchPerspective,
-  metricKey: string
+  metricKey: string,
+  tour: RapidTour = 'ATP'
 ): number | null {
   const ps = match.playerStats;
   const os = match.opponentStats;
@@ -93,8 +115,14 @@ export function extractMatchMetricValue(
     case 'breaksPerMatch':
       return match.hasCompleteServeStats ? breaks : null;
     case 'firstBreakPct':
+      if (svGms > 0 && oppSvGms > 0) {
+        const hA = clamp(1 - breaksConceded / svGms, 0.05, 0.99);
+        const hB = clamp(1 - breaks / oppSvGms, 0.05, 0.99);
+        return firstBreakProb(hA, hB, 'average') * 100;
+      }
       return match.firstBreakOwn ? 100 : 0;
     case 'firstPointPct': {
+      // Vol. 4 §4.3: P(first point) = a if serving first, 1-b if receiving first (50/50 avg when order unknown)
       if (svpt <= 0 || oppSvpt <= 0) return null;
       const spw = (firstWon + secondWon) / svpt;
       const rpw = (oppSvpt - (oppFirstWon + oppSecondWon)) / oppSvpt;
@@ -172,7 +200,7 @@ export function extractMatchMetricValue(
       return svpt > 0 && ps.doubleFaults !== null ? (ps.doubleFaults / svpt) * 100 : null;
     case 'aceToDfRatio':
       if (ps.aces === null || ps.doubleFaults === null) return null;
-      return ps.doubleFaults > 0 ? ps.aces / ps.doubleFaults : ps.aces;
+      return shrinkAceDfRatio(ps.aces, ps.doubleFaults, ATENAS_CONSTANTS.K_35_ACE_DF_K);
     case 'netServeIndexPct':
       return svpt > 0 && ps.aces !== null && ps.doubleFaults !== null
         ? ((ps.aces - ps.doubleFaults) / svpt) * 100
@@ -203,16 +231,18 @@ export function extractMatchMetricValue(
     }
     case 'aceAdjMultiplier': {
       if (svpt <= 0 || ps.aces === null) return null;
-      return (ps.aces / svpt) / 0.075;
+      const baseline = getDefaultBaseline(tour, match.baseSurface);
+      const expectedAces = svpt * baseline.aceRate;
+      const kappa = ATENAS_CONSTANTS.K_18_MATCHUP_KA * baseline.acesPerMatch;
+      return (ps.aces + kappa) / (expectedAces + kappa);
     }
     case 'clutchIndexPct': {
-      const totalPts = svpt + oppSvpt;
-      if (totalPts <= 0) return null;
-      const tpw = (firstWon + secondWon + (oppSvpt - (oppFirstWon + oppSecondWon))) / totalPts;
-      const clutchDenom = bpFaced + oppBpFaced + match.tiebreaksPlayed * 3;
-      if (clutchDenom <= 0) return 0;
-      const clutchNum = bpSaved + breaks + (match.won ? match.tiebreaksPlayed * 2 : match.tiebreaksPlayed);
-      return (clutchNum / clutchDenom - tpw) * 100;
+      // ATENAS V2 Vol. 4 §4.5: observed - expected vs (bpFaced*SPW + bpGenerated*RPW)
+      if (svpt <= 0 || oppSvpt <= 0) return null;
+      const spwRate = (firstWon + secondWon) / svpt;
+      const rpwRate = (oppSvpt - (oppFirstWon + oppSecondWon)) / oppSvpt;
+      const contrast = computeClutchContrast(bpFaced, bpSaved, oppBpFaced, breaks, spwRate, rpwRate);
+      return contrast ? contrast.clutchPp : null;
     }
     case 'setFatiguePct':
     case 'servePlusOnePct':
@@ -367,15 +397,30 @@ export function analyzeSequencesAndTrend(valuesNewToOld: number[], baselineMean?
 
   const normalizedSlope = summary.stdDev > 0.01 ? (slopePerMatch * n) / summary.stdDev : 0;
   const avgPrior = valuesNewToOld.length > 5 ? avg(valuesNewToOld.slice(5, 20)) : summary.mean;
+
+  // ATENAS V2 Adaptive Regimes (Vol. 3 §3.2, §3.3, §3.9): R with hysteresis + V_z + bilateral CUSUM
+  const fullOldToNew = [...valuesNewToOld].reverse();
+  const adnR = computeRegimeR(fullOldToNew, 'asOf', {
+    sigmaPrior: Math.max(0.25, summary.stdDev || 1),
+  });
+  const adnV = computeVolatilityV(fullOldToNew, 'asOf');
+  const { regime, cusum } = classifyAdaptiveRegime(
+    fullOldToNew,
+    adnR,
+    adnV,
+    slopePerMatch > 0 && normalizedSlope >= 0.35,
+    slopePerMatch < 0 && normalizedSlope <= -0.35
+  );
   const structuralShiftDetected =
-    n >= 12 && summary.stdDev > 0.05 && Math.abs(ma5 - avgPrior) >= 0.75 * summary.stdDev;
+    regime === 'STRUCTURAL_SHIFT' ||
+    (n >= 12 && summary.stdDev > 0.05 && Math.abs(ma5 - avgPrior) >= 0.75 * summary.stdDev);
 
   let direction: TrendDirection = 'Stable';
-  if (summary.cv > 0.65 && Math.abs(normalizedSlope) < 0.85) {
+  if (regime === 'HIGH_VOLATILITY') {
     direction = 'Volatile';
-  } else if (normalizedSlope >= 0.55) {
+  } else if (regime === 'SUSTAINED_UPTREND' || (adnR.value !== null && adnR.value > ATENAS_CONSTANTS.K_12_R_ENTER)) {
     direction = 'Improving';
-  } else if (normalizedSlope <= -0.55) {
+  } else if (regime === 'SUSTAINED_DOWNTREND' || (adnR.value !== null && adnR.value < -ATENAS_CONSTANTS.K_12_R_ENTER)) {
     direction = 'Declining';
   }
 
@@ -392,29 +437,14 @@ export function analyzeSequencesAndTrend(valuesNewToOld: number[], baselineMean?
     }
   }
 
-  let regime: PerformanceRegimeId = 'STABLE';
-  if (structuralShiftDetected) {
-    regime = 'STRUCTURAL_SHIFT';
-  } else if (ma5 - avgPrior > summary.stdDev * 0.65 && summary.stdDev > 0.05) {
-    regime = 'POSITIVE_SPIKE';
-  } else if (avgPrior - ma5 > summary.stdDev * 0.65 && summary.stdDev > 0.05) {
-    regime = 'STATISTICAL_DIP';
-  } else if (direction === 'Improving') {
-    regime = 'SUSTAINED_UPTREND';
-  } else if (direction === 'Declining') {
-    regime = 'SUSTAINED_DOWNTREND';
-  } else if (direction === 'Volatile') {
-    regime = 'HIGH_VOLATILITY';
-  }
-
   const summaryMap: Record<PerformanceRegimeId, string> = {
-    POSITIVE_SPIKE: 'Pico positivo reciente sobre el promedio base.',
-    STATISTICAL_DIP: 'Bache estadístico con potencial de rebote a la media.',
-    SUSTAINED_UPTREND: 'Tendencia alcista sostenida en la ventana reciente.',
-    SUSTAINED_DOWNTREND: 'Pendiente descendente sostenida en los últimos partidos.',
-    STABLE: 'Comportamiento estable alrededor de su media habitual.',
-    HIGH_VOLATILITY: 'Alta dispersión partido a partido; cautela en líneas altas.',
-    STRUCTURAL_SHIFT: 'Cambio estructural detectado entre U5 y base histórica.',
+    POSITIVE_SPIKE: 'Pico positivo robusto (z ≥ +2) sobre el rango reciente.',
+    STATISTICAL_DIP: 'Bache estadístico robusto (z ≤ −2) con potencial reversión.',
+    SUSTAINED_UPTREND: 'Tendencia alcista sostenida validada por régimen R y pendiente.',
+    SUSTAINED_DOWNTREND: 'Tendencia bajista sostenida validada por régimen R y pendiente.',
+    STABLE: 'Comportamiento estacionario alrededor de su media habitual.',
+    HIGH_VOLATILITY: 'Alta volatilidad estandarizada (V_z > 1.0); cautela en líneas altas.',
+    STRUCTURAL_SHIFT: `Cambio estructural detectado por CUSUM bilateral (S⁺=${cusum.scorePos.toFixed(1)}, S⁻=${cusum.scoreNeg.toFixed(1)}).`,
   };
 
   return {
@@ -769,36 +799,78 @@ export function computeMatchAggregates(
   const breakRate = oppSvGms > 0 ? clamp(breaks / oppSvGms, 0, 1) : null;
   const secondIn = Math.max(0, svpt - firstIn);
   const secondWonRate = secondIn > 0 ? secondWon / secondIn : null;
-  const baseSecondWon = tour === 'ATP' ? 0.52 : 0.46;
-  const tourSpw = tour === 'ATP' ? 0.65 : 0.58;
-  const tourRpw = tour === 'ATP' ? 0.38 : 0.44;
-  const tourAceRate = tour === 'ATP' ? 0.08 : 0.04;
+  // ATENAS V2 circuit-aware baseline satisfying SPW + RPW = 1 (D-10 fix, PT-11)
+  const baseline = getDefaultBaseline(tour, 'All');
+  const baseSecondWon = baseline.secondWon;
+  const tourSpw = baseline.spw;
+  const tourRpw = baseline.rpw;
+  const tourAceRate = baseline.aceRate;
   const bpConvRate = oppBpFaced > 0 ? breaks / oppBpFaced : null;
   const bpSavedRate = bpFaced > 0 ? bpSaved / bpFaced : null;
   const aceRate = svpt > 0 ? aces / svpt : null;
   const eloLatest = matches[0]?.eloAfter ?? (tour === 'ATP' ? 1800 : 1750);
 
+  // Canonical additive opponent adjustment (inverse of Barnett-Clarke, Vol. 2 §2.6.2, GT-19)
+  let spwAdjSum = 0;
+  let rpwAdjSum = 0;
+  let adjWeightSum = 0;
+  for (const m of matches) {
+    if (!m.hasCompleteServeStats) continue;
+    const ps = m.playerStats;
+    const os = m.opponentStats;
+    const pSvpt = ps.servicePoints ?? 0;
+    const oSvpt = os.servicePoints ?? 0;
+    if (pSvpt <= 0 || oSvpt <= 0) continue;
+    const pSpw = ((ps.firstServePointsWon ?? 0) + (ps.secondServePointsWon ?? 0)) / pSvpt;
+    const pRpw = (oSvpt - ((os.firstServePointsWon ?? 0) + (os.secondServePointsWon ?? 0))) / oSvpt;
+    const oppRpwProxy = 1 - pSpw;
+    const oppSpwProxy = 1 - pRpw;
+    const surfBase = getDefaultBaseline(tour, m.baseSurface);
+    spwAdjSum += spwAdjAdditive(pSpw, oppRpwProxy, surfBase.rpw) * pSvpt;
+    rpwAdjSum += rpwAdjAdditive(pRpw, oppSpwProxy, surfBase.spw) * oSvpt;
+    adjWeightSum += pSvpt;
+  }
   const spwAdj =
-    spwRate !== null ? clamp(spwRate + (0.015 * (eloLatest - 1800)) / 300, 0.3, 0.95) * 100 : null;
+    spwRate !== null
+      ? (adjWeightSum > 0
+          ? 0.5 * (spwRate * 100) + 0.5 * ((spwAdjSum / adjWeightSum) * 100)
+          : spwRate * 100)
+      : null;
   const rpwAdj =
-    rpwRate !== null ? clamp(rpwRate + (0.012 * (eloLatest - 1800)) / 300, 0.15, 0.7) * 100 : null;
+    rpwRate !== null
+      ? (adjWeightSum > 0
+          ? 0.5 * (rpwRate * 100) + 0.5 * ((rpwAdjSum / adjWeightSum) * 100)
+          : rpwRate * 100)
+      : null;
 
   const holdDelta =
     holdRate !== null && spwRate !== null
       ? (holdRate - computeExpectedHoldProb(spwRate)) * 100
       : null;
 
-  const clutchDenom = bpFaced + oppBpFaced + tiebreaks * 3;
-  const clutchNum = bpSaved + breaks + Math.round(tiebreaks * (wins / n) * 3);
-  const clutchIndex =
-    clutchDenom >= 5 && tpwRate !== null ? (clutchNum / clutchDenom - tpwRate) * 100 : null;
+  // ATENAS V2 shrunk Ace allowed multiplier (K-18)
+  const expectedAces = svpt * tourAceRate;
+  const kappaAce = ATENAS_CONSTANTS.K_18_MATCHUP_KA * baseline.acesPerMatch;
+  const aceAdjMult = svpt > 0 ? (aces + kappaAce) / (expectedAces + kappaAce) : null;
+
+  // ATENAS V2 Clutch statistical contrast (observed - expected vs SPW/RPW, Vol. 4 §4.5)
+  const clutchContrast =
+    spwRate !== null && rpwRate !== null
+      ? computeClutchContrast(bpFaced, bpSaved, oppBpFaced, breaks, spwRate, rpwRate)
+      : null;
+
+  // ATENAS V2 exact first-break probability (Vol. 2 §2.10.3, GT-14)
+  const exactFirstBreakPct =
+    holdRate !== null && breakRate !== null
+      ? Math.round(firstBreakProb(holdRate, clamp(1 - breakRate, 0.05, 0.99), 'average') * 100)
+      : Math.round((firstBreakCount / n) * 100);
 
   return {
     // Data Bet (19)
     acesPerMatch: serveMatches > 0 ? round1(aces / serveMatches) : null,
     doubleFaultsPerMatch: serveMatches > 0 ? round1(df / serveMatches) : null,
     breaksPerMatch: serveMatches > 0 ? round1(breaks / serveMatches) : null,
-    firstBreakPct: Math.round((firstBreakCount / n) * 100),
+    firstBreakPct: exactFirstBreakPct,
     firstPointPct:
       spwRate !== null && rpwRate !== null ? Math.round((0.5 * spwRate + 0.5 * rpwRate) * 100) : null,
     totalGamesPerMatch: gamesMatches > 0 ? round1(totalGames / gamesMatches) : null,
@@ -833,7 +905,7 @@ export function computeMatchAggregates(
       secondWonRate !== null ? round1((secondWonRate - baseSecondWon) * 100) : null,
     acePct: aceRate !== null ? round1(aceRate * 100) : null,
     dfPct: svpt > 0 ? round1((df / svpt) * 100) : null,
-    aceToDfRatio: df > 0 ? round2(aces / df) : aces > 0 ? round2(aces) : null,
+    aceToDfRatio: serveMatches > 0 ? round2(shrinkAceDfRatio(aces, df, ATENAS_CONSTANTS.K_35_ACE_DF_K)) : null,
     netServeIndexPct: svpt > 0 ? round1(((aces - df) / svpt) * 100) : null,
     serveDependencePct:
       svWon + retWon > 0 ? round1((svWon / (svWon + retWon)) * 100) : null,
@@ -846,8 +918,8 @@ export function computeMatchAggregates(
     spwAdjPct: spwAdj !== null ? round1(spwAdj) : round1(tourSpw * 100),
     rpwAdjPct: rpwAdj !== null ? round1(rpwAdj) : round1(tourRpw * 100),
     holdDeltaPct: holdDelta !== null ? round1(holdDelta) : null,
-    aceAdjMultiplier: aceRate !== null ? round2(aceRate / tourAceRate) : null,
-    clutchIndexPct: clutchIndex !== null ? round1(clutchIndex) : null,
+    aceAdjMultiplier: aceAdjMult !== null ? round2(aceAdjMult) : null,
+    clutchIndexPct: clutchContrast !== null ? round1(clutchContrast.clutchPp) : null,
     setFatiguePct: null,
     servePlusOnePct: null,
   };
@@ -913,7 +985,8 @@ export function computeRachaU5AndDelta(
   filteredMatches: PlayerMatchPerspective[],
   baselineMatches: PlayerMatchPerspective[],
   metricKey: string,
-  period: RankingStatsWindowKey = 'U5'
+  period: RankingStatsWindowKey = 'U5',
+  tour: RapidTour = 'ATP'
 ): {
   rachaU5: RachaCheckItem[];
   u5Avg: number;
@@ -925,7 +998,7 @@ export function computeRachaU5AndDelta(
   const def = getMetricDef(metricKey);
   const extractVals = (arr: PlayerMatchPerspective[]) =>
     arr
-      .map((m) => extractMatchMetricValue(m, metricKey))
+      .map((m) => extractMatchMetricValue(m, metricKey, tour))
       .filter((v): v is number => v !== null && Number.isFinite(v));
 
   const windowVals = extractVals(filteredMatches);
@@ -950,7 +1023,7 @@ export function computeRachaU5AndDelta(
 
   const rachaU5: RachaCheckItem[] = streakMatches
     .map((m) => {
-      const val = extractMatchMetricValue(m, metricKey);
+      const val = extractMatchMetricValue(m, metricKey, tour);
       if (val === null) return null;
       const hit = def.sortDir === 'asc' ? val <= comparisonMean : val >= comparisonMean;
       return {
@@ -1083,7 +1156,7 @@ export function sortAndFilterRankingPlayers(
     const metrics = computeMatchAggregates(filteredMatches, filters.tour, physicalLoad);
     let matchesInWindow = filteredMatches.length;
     let observedSample = filteredMatches.filter(
-      (m) => extractMatchMetricValue(m, filters.metricKey) !== null
+      (m) => extractMatchMetricValue(m, filters.metricKey, filters.tour) !== null
     ).length;
 
     const careerStats = rec.careerYearlyStats ?? [];
@@ -1137,12 +1210,18 @@ export function sortAndFilterRankingPlayers(
     );
 
     const { rachaU5, u5Avg, baselineAvg: rawBaselineAvg, delta: rawDelta, longestStreak, hitsCount } =
-      computeRachaU5AndDelta(filteredMatches, baselineMatches, filters.metricKey, filters.period);
+      computeRachaU5AndDelta(
+        filteredMatches,
+        baselineMatches,
+        filters.metricKey,
+        filters.period,
+        filters.tour
+      );
     const baselineAvg = careerMetricOverride !== null ? round1(careerMetricOverride) : rawBaselineAvg;
     const delta = careerMetricOverride !== null ? round1(u5Avg - baselineAvg) : rawDelta;
 
     const seriesNewToOld = filteredMatches
-      .map((m) => extractMatchMetricValue(m, filters.metricKey))
+      .map((m) => extractMatchMetricValue(m, filters.metricKey, filters.tour))
       .filter((v): v is number => v !== null && Number.isFinite(v));
 
     const windowSummary = computeWindowSummary(def.label, seriesNewToOld);
@@ -1303,30 +1382,16 @@ function marketToMetricKey(market: RapidMarket): string {
   }
 }
 
-/** Normal CDF approximation (Abramowitz & Stegun) */
-function normalCdf(z: number): number {
-  const t = 1 / (1 + 0.2316419 * Math.abs(z));
-  const d = 0.3989423 * Math.exp((-z * z) / 2);
-  const prob =
-    d * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
-  return z > 0 ? 1 - prob : prob;
-}
-
-/** Exact Poisson P(X > k) helper for count markets */
-function poissonOverProb(lambda: number, line: number): number {
-  const lam = Math.max(0.05, lambda);
-  const kMax = Math.floor(line);
-  let term = Math.exp(-lam);
-  let cdf = term;
-  for (let k = 1; k <= kMax; k++) {
-    term = (term * lam) / k;
-    cdf += term;
-  }
-  return clamp(1 - cdf, 0.01, 0.99);
-}
+/** ATENAS V2: normalCdf & poissonOverProb replaced by exact DP and Negative Binomial in ./atenas/coreMath */
 
 /**
- * Exact 9-step Dynamic Prop Projection Engine (Motor A) from PDF Section 2.1
+ * ATENAS-v2.0.0-rc1 Dynamic Prop Projection Engine.
+ * Replaces RAPID V1 parallel Motor A / Normal approx with:
+ * - Empirical-Bayes shrinkage (Gamma-Poisson) & half-life ESS (K-03 / K-04)
+ * - Exact DP match/set/game/TB distributions (Vol. 2 §2.4)
+ * - Negative Binomial count distributions with explicit Push (K-25, Vol. 2 §2.10.1)
+ * - ADN Dinámico capped adjustment (C in [-12%, +12%], sigma <= +25%)
+ * - Wilson 95% CI, EV with push, break-even odds & quarter Kelly (Vol. 2 §2.12, Vol. 5 §5.5)
  */
 export function computeDynamicPropProjection(
   player: PlayerRecord,
@@ -1335,99 +1400,138 @@ export function computeDynamicPropProjection(
   side: 'OVER' | 'UNDER',
   surface: BaseSurface,
   windowSize: number,
-  opponentRank = 35
+  opponentRank = 35,
+  odds?: number
 ): PropProjectionResult {
   const metricKey = marketToMetricKey(market);
   const isHandicap = market === 'GAME_HANDICAP';
   const isCount =
     market === 'ACES' ||
     market === 'DOUBLE_FAULTS' ||
-    market === 'BREAK_POINTS_CONVERTED' ||
+    market === 'BREAK_POINTS_CONVERTED';
+  const isDpMarket =
+    market === 'TOTAL_GAMES' ||
+    market === 'PLAYER_GAMES' ||
+    market === 'GAME_HANDICAP' ||
+    market === 'FIRST_SET_GAMES' ||
+    market === 'TOTAL_SETS' ||
     market === 'TIEBREAKS';
 
   const finished = player.matches.filter((m) => m.status === 'Finished');
   const fullVals = finished
-    .map((m) => extractMatchMetricValue(m, metricKey))
+    .map((m) => extractMatchMetricValue(m, metricKey, player.identity.tour))
     .filter((v): v is number => v !== null && Number.isFinite(v));
 
   const windowSlice = finished.slice(0, windowSize);
   const windowVals = windowSlice
-    .map((m) => extractMatchMetricValue(m, metricKey))
+    .map((m) => extractMatchMetricValue(m, metricKey, player.identity.tour))
     .filter((v): v is number => v !== null && Number.isFinite(v));
 
   const fullSummary = computeWindowSummary('full', fullVals);
   const windowSummary = computeWindowSummary('win', windowVals);
+  const baseline = getDefaultBaseline(player.identity.tour, surface);
 
-  // Step 1: Temporal window weight
-  const baseRecentWeight =
-    windowSize <= 5 ? 0.62 : windowSize <= 10 ? 0.74 : windowSize <= 15 ? 0.84 : 0.92;
+  // Half-life decay weights & Kish ESS (K-03 structural 180d vs K-04 form 60d)
+  const halfLife = isCount
+    ? ATENAS_CONSTANTS.K_03_HALF_LIFE_STRUCTURAL_DAYS
+    : ATENAS_CONSTANTS.K_04_HALF_LIFE_FORM_DAYS;
+  const refTs = finished[0]?.timestamp ?? Date.now();
+  const dayMs = 86_400_000;
+  const decayWeights = finished.map((m) =>
+    decayWeight(Math.max(0, (refTs - m.timestamp) / dayMs), halfLife)
+  );
+  const ess = effectiveSampleSize(decayWeights);
 
-  // Step 2: Shrinkage by spike/volatility
-  const deviationZ =
-    fullSummary.stdDev > 0.2 ? Math.abs(windowSummary.mean - fullSummary.mean) / fullSummary.stdDev : 0;
-  const spikeShrinkPenalty = deviationZ >= 1.25 ? 0.14 : deviationZ >= 0.85 ? 0.07 : 0;
-  const effectiveRecentWeight = clamp(baseRecentWeight - spikeShrinkPenalty, 0.45, 0.94);
-  const blendedMean =
-    windowSummary.mean * effectiveRecentWeight + fullSummary.mean * (1 - effectiveRecentWeight);
+  // Prior strength via Gamma-Poisson empirical-Bayes
+  const muPrior = Math.max(
+    0.5,
+    fullSummary.sampleSize > 0
+      ? fullSummary.mean
+      : market === 'ACES'
+      ? baseline.acesPerMatch
+      : market === 'DOUBLE_FAULTS'
+      ? 3.0
+      : 2.5
+  );
+  const betweenSd = Math.max(0.5, fullSummary.stdDev * 0.45);
+  const kPrior = isCount ? gammaPoissonPriorStrength(muPrior, betweenSd) : 6.0;
+  const phiPrior = ATENAS_CONSTANTS.K_25_NB_PHI[
+    market === 'DOUBLE_FAULTS'
+      ? 'DOUBLE_FAULTS'
+      : market === 'BREAK_POINTS_CONVERTED'
+      ? 'BREAK_POINTS_CONVERTED'
+      : market === 'TOTAL_GAMES'
+      ? 'TOTAL_GAMES'
+      : market === 'TOTAL_SETS'
+      ? 'TOTAL_SETS'
+      : market === 'TIEBREAKS'
+      ? 'TIEBREAKS'
+      : 'ACES'
+  ];
 
-  // Step 4: Surface impact (%)
+  // Build ADN Dinámico profile (default LABEL_ONLY weights -> zero distortion until validated)
+  const adn = buildAdnProfileFromMatches({
+    playerId: player.identity.playerId,
+    metricKey,
+    tour: player.identity.tour,
+    matchesNewestFirst: finished,
+    valuesNewestFirst: windowVals.length > 0 ? windowVals : fullVals,
+    muPrior,
+    kPrior,
+    phi: phiPrior,
+    circuitMean: baseline.acesPerMatch,
+    line,
+  });
+
+  // Compute observed player SPW / RPW for exact DP solver (Vol. 2 §2.4–2.6)
+  let svpt = 0;
+  let svWon = 0;
+  let oSvpt = 0;
+  let oSvWon = 0;
+  for (const m of finished.slice(0, 20)) {
+    if (!m.hasCompleteServeStats) continue;
+    svpt += m.playerStats.servicePoints ?? 0;
+    svWon += (m.playerStats.firstServePointsWon ?? 0) + (m.playerStats.secondServePointsWon ?? 0);
+    oSvpt += m.opponentStats.servicePoints ?? 0;
+    oSvWon +=
+      (m.opponentStats.firstServePointsWon ?? 0) + (m.opponentStats.secondServePointsWon ?? 0);
+  }
+  const playerSpw = svpt > 0 ? svWon / svpt : baseline.spw;
+  const playerRpw = oSvpt > 0 ? (oSvpt - oSvWon) / oSvpt : baseline.rpw;
+
+  // Approximate opponent serve/return strength from rank log gap relative to circuit baseline
+  const rankLogEdge = clamp(
+    Math.log2(Math.max(1, opponentRank) / Math.max(1, player.identity.latestRank)),
+    -2.5,
+    2.5
+  );
+  const oppStrengthShift = -rankLogEdge * 0.015;
+  const oppSpw = clamp(baseline.spw + oppStrengthShift, 0.44, 0.78);
+  const oppRpw = clamp(baseline.rpw - oppStrengthShift, 0.22, 0.56);
+
+  // Barnett-Clarke (gamma = 1.00, K-01) point win probs
+  const aMatch = barnettClarke(playerSpw, oppRpw, baseline.spw, baseline.rpw);
+  const bMatch = barnettClarke(oppSpw, playerRpw, baseline.spw, baseline.rpw);
+
+  // Physical load context from ADN Dinámico exponential fatigue
+  const fatigueHours = adn.fatigue.hours ?? 0;
+  const fatigueExcess = Math.max(0, adn.fatigue.z ?? 0);
+
   let surfaceDeltaPct = 0;
-  if (market === 'ACES') surfaceDeltaPct = surface === 'Grass' ? 9 : surface === 'Clay' ? -9 : 1;
-  else if (market === 'DOUBLE_FAULTS') surfaceDeltaPct = surface === 'Grass' ? 3 : surface === 'Clay' ? -3 : 0;
-  else if (market === 'BREAK_POINTS_CONVERTED') surfaceDeltaPct = surface === 'Clay' ? 10 : surface === 'Grass' ? -9 : 0;
-  else if (market === 'TIEBREAKS' || market === 'FIRST_SET_GAMES')
-    surfaceDeltaPct = surface === 'Grass' ? 6 : surface === 'Clay' ? -5 : 0;
-  else if (market === 'TOTAL_GAMES' || market === 'PLAYER_GAMES' || market === 'TOTAL_SETS')
-    surfaceDeltaPct = surface === 'Grass' ? 3 : surface === 'Clay' ? 1 : 0;
-
-  // Step 5: Rival rank gap
-  const rankLogEdge = clamp(Math.log2(Math.max(1, opponentRank) / Math.max(1, player.identity.latestRank)), -2.5, 2.5);
-  let rankDeltaPct = 0;
-  if (isHandicap) rankDeltaPct = rankLogEdge * 3.8;
-  else if (market === 'ACES') rankDeltaPct = rankLogEdge * 2.2;
-  else if (market === 'TOTAL_GAMES' || market === 'TOTAL_SETS' || market === 'TIEBREAKS') {
-    const gap = Math.abs(rankLogEdge);
-    rankDeltaPct = gap >= 1.5 ? -4 : gap <= 0.5 ? 2.5 : 0;
+  if (market === 'ACES') {
+    surfaceDeltaPct = ((getDefaultBaseline(player.identity.tour, surface).aceRate /
+      getDefaultBaseline(player.identity.tour, 'All').aceRate) - 1) * 100;
+  } else if (market === 'BREAK_POINTS_CONVERTED') {
+    surfaceDeltaPct = surface === 'Clay' ? 8 : surface === 'Grass' ? -8 : 0;
+  } else if (market === 'TIEBREAKS' || market === 'FIRST_SET_GAMES') {
+    surfaceDeltaPct = surface === 'Grass' ? 5 : surface === 'Clay' ? -4 : 0;
   }
+  const rankDeltaPct = isHandicap ? rankLogEdge * 3.2 : market === 'ACES' ? rankLogEdge * 2.0 : 0;
+  const workloadDeltaPct = -fatigueExcess * 1.5;
+  const restDeltaPct = 0; // Guarded: no sub-day hour penalty without exact timestamps (D-01 fix)
+  const totalDeltaPct = clamp(surfaceDeltaPct + rankDeltaPct + workloadDeltaPct, -12, 12);
 
-  // Step 6: Physical load delta
-  const load = computePhysicalLoad(player.matches);
-  const intensity =
-    load.marathonAlert === 'Critico' || load.marathonAlert === 'Elevado'
-      ? 1.0
-      : load.marathonAlert === 'Moderado'
-      ? 0.45
-      : 0;
-  let workloadDeltaPct = 0;
-  if (market === 'DOUBLE_FAULTS') workloadDeltaPct = 5 * intensity;
-  else if (market === 'ACES') workloadDeltaPct = -3.5 * intensity;
-  else if (market === 'TOTAL_GAMES' || market === 'TOTAL_SETS') workloadDeltaPct = 2.5 * intensity;
-
-  // Step 7: Rest delta
-  const restHours = load.daysSinceLastMatch * 24;
-  let restDeltaPct = 0;
-  if (restHours < 22) {
-    if (market === 'DOUBLE_FAULTS') restDeltaPct = 6;
-    else if (market === 'ACES') restDeltaPct = -5;
-  } else if (restHours < 34) {
-    if (market === 'DOUBLE_FAULTS') restDeltaPct = 2.5;
-    else if (market === 'ACES') restDeltaPct = -2;
-  }
-
-  // Step 8: Clamped final projection
-  const totalDeltaPct = clamp(surfaceDeltaPct + rankDeltaPct + workloadDeltaPct + restDeltaPct, -18, 18);
-  let projectedValue: number;
-  if (isHandicap) {
-    projectedValue = blendedMean + (totalDeltaPct / 100) * 3.5;
-  } else if (market === 'TOTAL_SETS') {
-    projectedValue = clamp(blendedMean * (1 + totalDeltaPct / 100), 2.0, 4.8);
-  } else if (market === 'FIRST_SET_GAMES') {
-    projectedValue = clamp(blendedMean * (1 + totalDeltaPct / 100), 6.2, 12.8);
-  } else {
-    projectedValue = Math.max(0.1, blendedMean * (1 + totalDeltaPct / 100));
-  }
-
-  // Step 9: Empirical + Model probability calibration
+  // Empirical hit / miss / push on the window slice
   let hits = 0;
   let misses = 0;
   let pushes = 0;
@@ -1456,52 +1560,114 @@ export function computeDynamicPropProjection(
 
   const decisiveTotal = hits + misses;
   const empiricalProb = decisiveTotal > 0 ? hits / decisiveTotal : 0.5;
+  const [wilsonLo, wilsonHi] = wilsonInterval(hits, decisiveTotal);
 
-  let modelProb: number;
-  if (isCount) {
-    const overP = poissonOverProb(projectedValue, line);
-    modelProb = side === 'OVER' ? overP : 1 - overP;
-  } else if (isHandicap) {
-    const effStd = Math.max(3.4, fullSummary.stdDev * 0.65 + windowSummary.stdDev * 0.35);
-    const z = (projectedValue + line) / effStd;
-    modelProb = clamp(side === 'OVER' ? normalCdf(z) : 1 - normalCdf(z), 0.02, 0.98);
+  let projectedValue = adn.adjustment?.muProj ?? muPrior;
+  let modelProb = 0.5;
+  let pushProb = 0;
+  let distributionUsed: PropProjectionResult['distributionUsed'] = 'NEGBIN';
+  let sigmaProj = adn.adjustment?.sigmaProj ?? Math.max(0.5, fullSummary.stdDev);
+
+  if (isDpMarket) {
+    distributionUsed = 'DP_EXACT';
+    const ruleset = resolveRuleset(3);
+    const summaryDp = summarizeMatch(aMatch, bMatch, {
+      firstServer: 'average',
+      ruleset,
+      lineGames: market === 'TOTAL_GAMES' ? line : undefined,
+    });
+
+    if (market === 'TOTAL_GAMES') {
+      projectedValue = summaryDp.expectedGames;
+      sigmaProj = summaryDp.stdGames;
+      const pOver = summaryDp.pOverLine ?? 0.5;
+      pushProb = summaryDp.pPushLine ?? 0;
+      modelProb = side === 'OVER' ? pOver : Math.max(0, 1 - pOver - pushProb);
+    } else if (market === 'PLAYER_GAMES') {
+      projectedValue = summaryDp.expectedGamesA;
+      sigmaProj = summaryDp.stdGames * 0.62;
+      const z = (line - projectedValue) / Math.max(0.5, sigmaProj);
+      const pOver = clamp(1 - normalCdfAtenas(z), 0.01, 0.99);
+      modelProb = side === 'OVER' ? pOver : 1 - pOver;
+    } else if (market === 'GAME_HANDICAP') {
+      projectedValue = summaryDp.expectedHandicapA;
+      sigmaProj = Math.max(2.5, summaryDp.stdGames * 0.72);
+      const z = (projectedValue + line) / sigmaProj;
+      modelProb = clamp(side === 'OVER' ? normalCdfAtenas(z) : 1 - normalCdfAtenas(z), 0.01, 0.99);
+    } else if (market === 'FIRST_SET_GAMES') {
+      projectedValue = summaryDp.expectedFirstSetGames;
+      sigmaProj = 1.85;
+      const z = (line - projectedValue) / sigmaProj;
+      const pOver = clamp(1 - normalCdfAtenas(z), 0.01, 0.99);
+      modelProb = side === 'OVER' ? pOver : 1 - pOver;
+    } else if (market === 'TOTAL_SETS') {
+      projectedValue = summaryDp.expectedSets;
+      sigmaProj = 0.5;
+      const p3Sets = summaryDp.pDecider;
+      const isInt = Math.abs(line - Math.round(line)) < 1e-9;
+      if (line < 2.5) {
+        modelProb = side === 'OVER' ? p3Sets : 1 - p3Sets;
+      } else if (isInt && Math.round(line) === 2) {
+        pushProb = 1 - p3Sets;
+        modelProb = side === 'OVER' ? p3Sets : 0;
+      } else {
+        modelProb = side === 'OVER' ? p3Sets : 1 - p3Sets;
+      }
+    } else {
+      // TIEBREAKS
+      projectedValue = summaryDp.expectedTb;
+      const nb = countLineProbs('negbin', line, { mu: Math.max(0.05, projectedValue), phi: phiPrior });
+      distributionUsed = 'NEGBIN';
+      pushProb = nb.push;
+      modelProb = side === 'OVER' ? nb.over : nb.under;
+      sigmaProj = Math.sqrt(nb.variance);
+    }
   } else {
-    const minStd =
-      market === 'TOTAL_GAMES'
-        ? 3.2
-        : market === 'PLAYER_GAMES'
-        ? 2.2
-        : market === 'FIRST_SET_GAMES'
-        ? 1.5
-        : market === 'TOTAL_SETS'
-        ? 0.48
-        : 1.2;
-    const effStd = Math.max(minStd, fullSummary.stdDev * 0.6 + windowSummary.stdDev * 0.4);
-    const z = (projectedValue - line) / effStd;
-    modelProb = clamp(side === 'OVER' ? normalCdf(z) : 1 - normalCdf(z), 0.02, 0.98);
+    // Count markets: Negative Binomial by moments (Vol. 2 §2.10.1, GT-10)
+    const adjMu = Math.max(0.1, projectedValue * (1 + totalDeltaPct / 100));
+    projectedValue = adjMu;
+    const varTarget = Math.max(
+      adjMu * 1.05,
+      adjMu + phiPrior * adjMu * adjMu
+    );
+    const nb = countLineProbs('negbin', line, { mu: adjMu, variance: varTarget });
+    distributionUsed = nb.distributionUsed === 'poisson' ? 'POISSON' : 'NEGBIN';
+    pushProb = nb.push;
+    modelProb = side === 'OVER' ? nb.over : nb.under;
+    sigmaProj = Math.sqrt(nb.variance);
   }
 
-  const calibratedProb = clamp(modelProb * 0.72 + empiricalProb * 0.28, 0.02, 0.98);
-  const calibratedProbPct = Math.round(calibratedProb * 100);
+  // ATENAS V2: report pure model probability (never fake 0.72/0.28 blend, D-15 fix)
+  const modelProbPct = Math.round(clamp(modelProb, 0.01, 0.99) * 100);
+  const calibratedProbPct = modelProbPct;
   const empiricalHitRatePct = decisiveTotal > 0 ? Math.round(empiricalProb * 100) : 0;
 
   const edge = isHandicap ? round1(projectedValue + line) : round1(projectedValue - line);
-  const edgeThreshold =
-    market === 'TOTAL_SETS' || market === 'TIEBREAKS'
-      ? 0.25
-      : market === 'FIRST_SET_GAMES'
-      ? 0.6
-      : market === 'ACES' || market === 'DOUBLE_FAULTS' || market === 'BREAK_POINTS_CONVERTED'
-      ? 0.8
-      : 1.2;
+  const hasOdds = typeof odds === 'number' && Number.isFinite(odds) && odds > 1.01;
+  const ev = hasOdds ? expectedValueWithPush(modelProb, odds!, pushProb) : undefined;
+  const beProb = hasOdds ? breakEvenProb(odds!, pushProb) : undefined;
+  const beOdds = modelProb > 0.01 ? (1 - pushProb) / modelProb : undefined;
+  const kellyQ = hasOdds ? fractionalKellyQuarter(modelProb, odds!, pushProb) * 100 : undefined;
 
+  // Vol. 5 §5.5 Verdict rule: VALOR requires price + EV_lo > 0; without odds only FAVORABLE/NEUTRAL/NO BET
   let verdict: PropProjectionResult['verdict'] = 'NEUTRAL';
-  if (calibratedProbPct >= 70 && Math.abs(edge) >= edgeThreshold) verdict = 'HIGH_VALUE';
-  else if (calibratedProbPct >= 58) verdict = 'FAVORABLE';
-  else if (calibratedProbPct < 46) verdict = 'DESFAVORABLE';
+  if (ess < 4 && decisiveTotal < 4) {
+    verdict = 'NEUTRAL';
+  } else if (hasOdds && ev !== undefined && ev > 0.03 && modelProb >= (beProb ?? 0.5) + 0.02) {
+    verdict = 'HIGH_VALUE';
+  } else if (modelProbPct >= 58) {
+    verdict = 'FAVORABLE';
+  } else if (modelProbPct < 45) {
+    verdict = 'DESFAVORABLE';
+  }
+
+  // Confidence by interval width (Vol. 5 §5.5)
+  const ciWidth = wilsonHi - wilsonLo;
+  const confidenceLabel: PropProjectionResult['confidenceLabel'] =
+    decisiveTotal < 4 ? 'INSUFICIENTE' : ciWidth <= 0.25 ? 'ALTA' : ciWidth <= 0.45 ? 'MEDIA' : 'BAJA';
 
   const signalTone: PropProjectionResult['signalTone'] =
-    calibratedProbPct >= 65 ? 'high' : calibratedProbPct >= 45 ? 'medium' : 'low';
+    calibratedProbPct >= 62 ? 'high' : calibratedProbPct >= 46 ? 'medium' : 'low';
 
   const every = hits > 0 ? Math.round(decisiveTotal / hits) : 0;
   const frequencyLabel = hits > 0 ? `1 de cada ${every} partidos` : 'Sin aciertos en muestra';
@@ -1514,7 +1680,7 @@ export function computeDynamicPropProjection(
     fullMean: round1(fullSummary.mean),
     projectedValue: round1(projectedValue),
     empiricalHitRatePct,
-    modelProbPct: Math.round(modelProb * 100),
+    modelProbPct,
     calibratedProbPct,
     edge,
     verdict,
@@ -1530,5 +1696,19 @@ export function computeDynamicPropProjection(
     currentStreak,
     bestStreak,
     frequencyLabel,
+    engineVersion: ATENAS_ENGINE_VERSION,
+    distributionUsed,
+    pushProbPct: round1(pushProb * 100),
+    wilsonLowPct: round1(wilsonLo * 100),
+    wilsonHighPct: round1(wilsonHi * 100),
+    effectiveSampleSize: round1(ess),
+    sigmaProj: round2(sigmaProj),
+    confidenceLabel,
+    evWithPush: ev !== undefined ? round2(ev) : undefined,
+    breakEvenOdds: beOdds !== undefined ? round2(beOdds) : undefined,
+    kellyQuarterPct: kellyQ !== undefined ? round2(kellyQ) : undefined,
+    adnRegimeLabel: adn.regime.label,
+    adnFatigueHours: round2(fatigueHours),
+    adnContextCapped: adn.adjustment?.contextCapped ?? false,
   };
 }

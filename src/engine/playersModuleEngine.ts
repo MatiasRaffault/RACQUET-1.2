@@ -21,6 +21,22 @@ import {
   getMetricDef,
   getMetricsForMode,
 } from './metricsCatalog';
+import {
+  ATENAS_CONSTANTS,
+  ATENAS_ENGINE_VERSION,
+  barnettClarke,
+  computeClutchContrast,
+  computeExponentialFatigueF,
+  computeRegimeR,
+  countLineProbs,
+  exactBinomialUpperTail,
+  getDefaultBaseline,
+  resolveRuleset,
+  shrinkCount,
+  shrinkRate,
+  summarizeMatch,
+  wilsonInterval,
+} from './atenas';
 
 export interface PlayerChartPoint {
   matchId: string;
@@ -91,6 +107,11 @@ export interface LineOutcomeSummary {
   avg: number;
   frequencyLabel: string;
   overSideLabel: 'OVER' | 'SI';
+  /** ATENAS-v2.0.0-rc1 statistical uncertainty fields */
+  wilsonLowPct?: number;
+  wilsonHighPct?: number;
+  shrunkHitRatePct?: number;
+  pValue?: number;
 }
 
 export type RivalTierId = 'TOP_1_10' | 'TOP_11_30' | 'TOP_31_50' | 'TOP_51_PLUS';
@@ -123,6 +144,14 @@ export interface ProjectionSummary {
   rationale: string;
   rivalAdjusted: boolean;
   rivalRankUsed: number | null;
+  /** ATENAS-v2.0.0-rc1 engine metadata */
+  engineVersion?: string;
+  distributionUsed?: 'DP_EXACT' | 'NEGBIN' | 'EMPIRICAL_EB';
+  modelOverProbPct?: number;
+  pushProbPct?: number;
+  adnRegimeLabel?: 'ASCENSO' | 'ESTACIONARIO' | 'DECLIVE' | null;
+  adnFatigueHours?: number;
+  clutchZScore?: number | null;
 }
 
 export interface HeroKpiData {
@@ -524,6 +553,10 @@ export function computeLineStats(
   const hitRatePct = decisive > 0 ? round1((hits / decisive) * 100) : 0;
   const avg = round1(sum / sample);
   const perTen = round1((hitRatePct / 100) * 10);
+  // ATENAS V2 Vol. 5 §5.3: Wilson 95% CI + Beta-Binomial shrinkage (k=10 toward 50%) + exact binomial p-value
+  const [wLo, wHi] = wilsonInterval(hits, decisive);
+  const shrunkRate = shrinkRate(hits, decisive, 0.5, 10);
+  const pValue = decisive > 0 ? exactBinomialUpperTail(hits, decisive, 0.5) : 1;
 
   return {
     hits,
@@ -535,6 +568,10 @@ export function computeLineStats(
     avg,
     frequencyLabel: `${perTen.toFixed(1)} / 10`,
     overSideLabel: metricDef.isBinary ? 'SI' : 'OVER',
+    wilsonLowPct: round1(wLo * 100),
+    wilsonHighPct: round1(wHi * 100),
+    shrunkHitRatePct: round1(shrunkRate * 100),
+    pValue: Math.round(pValue * 10000) / 10000,
   };
 }
 
@@ -589,7 +626,11 @@ export function computeRivalTierBreakdown(
   });
 }
 
-/** Computes real projected value for the PROY. bar & bottom-left engine card. */
+/**
+ * Computes ATENAS-v2.0.0-rc1 projected value for the PROY. bar & bottom-left engine card.
+ * Uses Empirical-Bayes shrinkage, Barnett-Clarke (gamma=1.00) + exact DP for match/set/game/TB markets,
+ * Negative Binomial for count markets, and ADN Dinámico regime & fatigue context.
+ */
 export function computeMetricProjection(
   player: PlayerRecord,
   rival: PlayerRecord | null,
@@ -600,68 +641,194 @@ export function computeMetricProjection(
   baselineAvg: number | null,
   lineValue: number
 ): ProjectionSummary {
-  const base = windowAvg ?? baselineAvg ?? (player.identity.tour === 'ATP' ? metricDef.atpBenchmark : metricDef.wtaBenchmark);
+  const baseline = getDefaultBaseline(player.identity.tour, surface);
+  const base =
+    windowAvg ??
+    baselineAvg ??
+    (player.identity.tour === 'ATP' ? metricDef.atpBenchmark : metricDef.wtaBenchmark);
   const full = baselineAvg ?? base;
 
-  const recentWeight = period === 'U5' ? 0.55 : period === 'U10' ? 0.65 : period === 'U15' ? 0.72 : 0.78;
-  const blended = base * recentWeight + full * (1 - recentWeight);
+  const nWin = period === 'U5' ? 5 : period === 'U10' ? 10 : period === 'U15' ? 15 : 20;
+  const kPrior = metricDef.key === 'acesPerMatch' || metricDef.key === 'doubleFaultsPerMatch' ? 7 : 8;
+  // Empirical-Bayes shrinkage mu_adj (Vol. 2 §2.7, Vol. 3 §3.4)
+  const shrunkBase = shrinkCount(base * nWin, nWin, full, kPrior);
 
-  let surfaceFactor = 1;
-  if (metricDef.key === 'acesPerMatch' || metricDef.key === 'acePct') {
-    surfaceFactor = surface === 'Grass' ? 1.09 : surface === 'Clay' ? 0.92 : 1.01;
-  } else if (metricDef.key === 'breaksPerMatch' || metricDef.key === 'breakPct') {
-    surfaceFactor = surface === 'Clay' ? 1.08 : surface === 'Grass' ? 0.91 : 1.0;
-  } else if (metricDef.key === 'doubleFaultsPerMatch') {
-    surfaceFactor = surface === 'Grass' ? 1.03 : surface === 'Clay' ? 0.97 : 1.0;
+  // Compute ADN regime R & exponential fatigue F (Vol. 3 §3.2, §3.6)
+  const finished = player.matches.filter((m) => m.status === 'Finished');
+  const recentValsOldToNew = finished
+    .slice(0, 20)
+    .map((m) => extractMatchMetricValue(m, metricDef.key))
+    .filter((v): v is number => v !== null && Number.isFinite(v))
+    .reverse();
+  const adnR = computeRegimeR(recentValsOldToNew, finished[0]?.date ?? 'asOf');
+  const refTs = finished[0]?.timestamp ?? Date.now();
+  const fEvents = finished
+    .filter((m) => m.durationMinutes !== null && m.durationMinutes > 0 && m.durationMinutes < 720)
+    .map((m) => ({
+      hours: (m.durationMinutes ?? 0) / 60,
+      ageDays: Math.max(0, (refTs - m.timestamp) / 86_400_000),
+    }));
+  const adnF = computeExponentialFatigueF(fEvents, finished[0]?.date ?? 'asOf');
+
+  // Helper to get observed SPW/RPW & clutch z-score for a player
+  const extractServeReturn = (rec: PlayerRecord) => {
+    let svpt = 0;
+    let svWon = 0;
+    let oSvpt = 0;
+    let oSvWon = 0;
+    let bpF = 0;
+    let bpS = 0;
+    let oBpF = 0;
+    let oBpS = 0;
+    for (const m of rec.matches.filter((x) => x.status === 'Finished').slice(0, 20)) {
+      if (!m.hasCompleteServeStats) continue;
+      svpt += m.playerStats.servicePoints ?? 0;
+      svWon += (m.playerStats.firstServePointsWon ?? 0) + (m.playerStats.secondServePointsWon ?? 0);
+      oSvpt += m.opponentStats.servicePoints ?? 0;
+      oSvWon += (m.opponentStats.firstServePointsWon ?? 0) + (m.opponentStats.secondServePointsWon ?? 0);
+      bpF += m.playerStats.breakPointsFaced ?? 0;
+      bpS += m.playerStats.breakPointsSaved ?? 0;
+      oBpF += m.opponentStats.breakPointsFaced ?? 0;
+      oBpS += m.opponentStats.breakPointsSaved ?? 0;
+    }
+    const spw = svpt > 0 ? svWon / svpt : baseline.spw;
+    const rpw = oSvpt > 0 ? (oSvpt - oSvWon) / oSvpt : baseline.rpw;
+    const clutch = computeClutchContrast(bpF, bpS, oBpF, Math.max(0, oBpF - oBpS), spw, rpw);
+    return { spw, rpw, clutchZ: clutch ? round2(clutch.zScore) : null };
+  };
+
+  const pSR = extractServeReturn(player);
+  const rSR = rival ? extractServeReturn(rival) : null;
+  const rivalRankUsed = rival ? rival.identity.latestRank : null;
+
+  // Exact DP match projection when rival is selected on structural match/set/game markets
+  const isDpMarket =
+    metricDef.key === 'totalGamesPerMatch' ||
+    metricDef.key === 'playerGamesPerMatch' ||
+    metricDef.key === 'gameHandicapAvg' ||
+    metricDef.key === 'firstSetGamesPerMatch' ||
+    metricDef.key === 'totalSetsPerMatch' ||
+    metricDef.key === 'tiebreaksPerMatch' ||
+    metricDef.key === 'winRatePct' ||
+    metricDef.key === 'lossRatePct' ||
+    metricDef.key === 'winASetPct' ||
+    metricDef.key === 'winFirstSetPct' ||
+    metricDef.key === 'winStraightSetsPct' ||
+    metricDef.key === 'winBagelSetPct' ||
+    metricDef.key === 'winFromBehindPct';
+
+  if (rival && rSR && isDpMarket) {
+    const aMatch = barnettClarke(pSR.spw, rSR.rpw, baseline.spw, baseline.rpw);
+    const bMatch = barnettClarke(rSR.spw, pSR.rpw, baseline.spw, baseline.rpw);
+    const dp = summarizeMatch(aMatch, bMatch, {
+      firstServer: 'average',
+      ruleset: resolveRuleset(3),
+      lineGames: metricDef.key === 'totalGamesPerMatch' ? lineValue : undefined,
+    });
+
+    let projVal = shrunkBase;
+    let modelOverProbPct: number | undefined;
+    let pushProbPct: number | undefined;
+
+    switch (metricDef.key) {
+      case 'totalGamesPerMatch':
+        projVal = dp.expectedGames;
+        modelOverProbPct = dp.pOverLine !== undefined ? round1(dp.pOverLine * 100) : undefined;
+        pushProbPct = dp.pPushLine !== undefined ? round1(dp.pPushLine * 100) : undefined;
+        break;
+      case 'playerGamesPerMatch':
+        projVal = dp.expectedGamesA;
+        break;
+      case 'gameHandicapAvg':
+        projVal = dp.expectedHandicapA;
+        break;
+      case 'firstSetGamesPerMatch':
+        projVal = dp.expectedFirstSetGames;
+        break;
+      case 'totalSetsPerMatch':
+        projVal = dp.expectedSets;
+        break;
+      case 'tiebreaksPerMatch':
+        projVal = dp.expectedTb;
+        break;
+      case 'winRatePct':
+        projVal = dp.pA * 100;
+        break;
+      case 'lossRatePct':
+        projVal = dp.pB * 100;
+        break;
+      case 'winASetPct':
+        projVal = dp.pWinASetA * 100;
+        break;
+      case 'winFirstSetPct':
+        projVal = dp.pWinFirstSetA * 100;
+        break;
+      case 'winStraightSetsPct':
+        projVal = dp.pStraightSetsA * 100;
+        break;
+      case 'winBagelSetPct':
+        projVal = dp.pWinBagelA * 100;
+        break;
+      case 'winFromBehindPct':
+        projVal = dp.pWinFromBehindA * 100;
+        break;
+    }
+
+    const finalProj =
+      metricDef.format === 'mult2' || metricDef.format === 'num2'
+        ? round2(projVal)
+        : round1(projVal);
+    const dPct = computeDeltaPct(finalProj, full, metricDef);
+    const edgeVsLine = metricDef.isHandicap ? round1(finalProj + lineValue) : round1(finalProj - lineValue);
+    const threshold = metricDef.isBinary || metricDef.format === 'pct' ? 10 : 1.5;
+
+    return {
+      projectedValue: finalProj,
+      baselineAvg: round1(full),
+      windowAvg: round1(base),
+      deltaPct: dPct,
+      edgeVsLine,
+      confidenceLabel:
+        Math.abs(edgeVsLine) >= threshold ? 'Alta' : Math.abs(edgeVsLine) >= threshold * 0.45 ? 'Media' : 'Baja',
+      rationale: `ATENAS v2 (DP exacta · Barnett-Clarke) vs ${rival.identity.shortName} (#${rival.identity.latestRank}) · ${surface === 'All' ? 'Global' : surface}.`,
+      rivalAdjusted: true,
+      rivalRankUsed,
+      engineVersion: ATENAS_ENGINE_VERSION,
+      distributionUsed: 'DP_EXACT',
+      modelOverProbPct,
+      pushProbPct,
+      adnRegimeLabel: adnR.label,
+      adnFatigueHours: round2(adnF.hours ?? 0),
+      clutchZScore: pSR.clutchZ,
+    };
   }
 
+  // Surface ratio grounded in circuit baseline (aces/break) rather than magic constants
+  let surfaceFactor = 1;
+  if (metricDef.key === 'acesPerMatch' || metricDef.key === 'acePct') {
+    const allBase = getDefaultBaseline(player.identity.tour, 'All');
+    surfaceFactor = baseline.aceRate / Math.max(0.01, allBase.aceRate);
+  } else if (metricDef.key === 'breaksPerMatch' || metricDef.key === 'breakPct') {
+    const allBase = getDefaultBaseline(player.identity.tour, 'All');
+    surfaceFactor = baseline.rpw / Math.max(0.1, allBase.rpw);
+  }
+
+  // Multiplicative rival matchup factor capped to [0.85, 1.15] (Vol. 3 §3.5, K-17)
   let rivalFactor = 1;
-  let rivalRankUsed: number | null = null;
   if (rival) {
-    rivalRankUsed = rival.identity.latestRank;
     const rankLogEdge = clamp(
       Math.log2(Math.max(1, rival.identity.latestRank) / Math.max(1, player.identity.latestRank)),
       -2.2,
       2.2
     );
     if (metricDef.key === 'acesPerMatch' || metricDef.key === 'acePct') {
-      rivalFactor = 1 + rankLogEdge * 0.035;
-    } else if (metricDef.isHandicap) {
-      // Shift games margin rather than multiplying zero/negative
-      const proj = round1(blended + rankLogEdge * 1.1 + (surface === 'Grass' ? 0.2 : 0));
-      const dPct = computeDeltaPct(proj, full, metricDef);
-      return {
-        projectedValue: proj,
-        baselineAvg: round1(full),
-        windowAvg: round1(base),
-        deltaPct: dPct,
-        edgeVsLine: round1(proj - lineValue),
-        confidenceLabel: Math.abs(proj - lineValue) >= 1.5 ? 'Alta' : Math.abs(proj - lineValue) >= 0.7 ? 'Media' : 'Baja',
-        rationale: `Ajustado frente a ${rival.identity.officialName} (#${rival.identity.latestRank}) en ${surface === 'All' ? 'todas las superficies' : surface}.`,
-        rivalAdjusted: true,
-        rivalRankUsed,
-      };
-    } else if (metricDef.isBinary || metricDef.format === 'pct') {
-      const shift = rankLogEdge * 4.5;
-      const proj = round1(clamp(blended + shift, 5, 98));
-      const dPct = computeDeltaPct(proj, full, metricDef);
-      return {
-        projectedValue: proj,
-        baselineAvg: round1(full),
-        windowAvg: round1(base),
-        deltaPct: dPct,
-        edgeVsLine: round1(proj - lineValue),
-        confidenceLabel: Math.abs(proj - lineValue) >= 10 ? 'Alta' : Math.abs(proj - lineValue) >= 4 ? 'Media' : 'Baja',
-        rationale: `Proyección calibrada contra ${rival.identity.officialName} (#${rival.identity.latestRank}).`,
-        rivalAdjusted: true,
-        rivalRankUsed,
-      };
-    } else {
-      rivalFactor = 1 + rankLogEdge * 0.025;
+      rivalFactor = clamp(Math.pow(1 + rankLogEdge * 0.06, ATENAS_CONSTANTS.K_17_MATCHUP_ALPHA), 0.85, 1.15);
+    } else if (!metricDef.isHandicap && !metricDef.isBinary && metricDef.format !== 'pct') {
+      rivalFactor = clamp(Math.pow(1 + rankLogEdge * 0.04, ATENAS_CONSTANTS.K_17_MATCHUP_ALPHA), 0.85, 1.15);
     }
   }
 
-  let projectedValue = blended * surfaceFactor * rivalFactor;
+  let projectedValue = shrunkBase * surfaceFactor * rivalFactor;
   if (metricDef.isBinary || metricDef.format === 'pct' || metricDef.format === 'pct1') {
     projectedValue = clamp(projectedValue, 0, 100);
   } else if (!metricDef.isHandicap && metricDef.format !== 'signed' && metricDef.format !== 'signedPct1') {
@@ -674,6 +841,27 @@ export function computeMetricProjection(
       : metricDef.key === 'eloSurface'
       ? Math.round(projectedValue)
       : round1(projectedValue);
+
+  // Negative Binomial exact over/push probability for count markets
+  let modelOverProbPct: number | undefined;
+  let pushProbPct: number | undefined;
+  let distUsed: ProjectionSummary['distributionUsed'] = 'EMPIRICAL_EB';
+  if (
+    metricDef.key === 'acesPerMatch' ||
+    metricDef.key === 'doubleFaultsPerMatch' ||
+    metricDef.key === 'breaksPerMatch'
+  ) {
+    const phi =
+      metricDef.key === 'doubleFaultsPerMatch'
+        ? ATENAS_CONSTANTS.K_25_NB_PHI.DOUBLE_FAULTS
+        : metricDef.key === 'breaksPerMatch'
+        ? ATENAS_CONSTANTS.K_25_NB_PHI.BREAK_POINTS_CONVERTED
+        : ATENAS_CONSTANTS.K_25_NB_PHI.ACES;
+    const nb = countLineProbs('negbin', lineValue, { mu: Math.max(0.1, finalProj), phi });
+    modelOverProbPct = round1(nb.over * 100);
+    pushProbPct = round1(nb.push * 100);
+    distUsed = 'NEGBIN';
+  }
 
   const deltaPct = computeDeltaPct(finalProj, full, metricDef);
   const edgeVsLine = round1(finalProj - lineValue);
@@ -688,10 +876,17 @@ export function computeMetricProjection(
     edgeVsLine,
     confidenceLabel: absEdge >= threshold ? 'Alta' : absEdge >= threshold * 0.45 ? 'Media' : 'Baja',
     rationale: rival
-      ? `Proyección ajustada vs ${rival.identity.shortName} (#${rival.identity.latestRank}) · ${surface === 'All' ? 'Global' : surface}.`
-      : 'Seleccioná un rival para proyectar este mercado con datos reales del cruce.',
+      ? `ATENAS v2 (${distUsed === 'NEGBIN' ? 'Bin. Negativa' : 'Empírico-Bayes'}) vs ${rival.identity.shortName} (#${rival.identity.latestRank}) · ${surface === 'All' ? 'Global' : surface}.`
+      : 'Seleccioná un rival para proyectar este mercado con ATENAS v2.',
     rivalAdjusted: Boolean(rival),
     rivalRankUsed,
+    engineVersion: ATENAS_ENGINE_VERSION,
+    distributionUsed: distUsed,
+    modelOverProbPct,
+    pushProbPct,
+    adnRegimeLabel: adnR.label,
+    adnFatigueHours: round2(adnF.hours ?? 0),
+    clutchZScore: pSR.clutchZ,
   };
 }
 

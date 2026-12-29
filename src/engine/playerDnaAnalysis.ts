@@ -2016,7 +2016,7 @@ export function generateDetailedPlayerAnalysis(
       peerPoolSize: percentiles.poolSize,
       tourLabel: percentiles.tour,
       methodologyNote:
-        'Percentiles calculados sobre los jugadores visibles del mismo circuito y filtro activo (bandas: 90–100 Élite, 75–89 Muy destacado, 60–74 Superior, 40–59 Promedio, 25–39 Inferior, 0–24 Vulnerabilidad; invertido para métricas donde menor es mejor). No se asignan estilos tácticos de golpeo ni juegos sin break points porque no existen en el registro oficial.',
+        'Motor ATENAS-v2.0.0-rc1 · Percentiles calculados sobre los jugadores visibles del mismo circuito y filtro activo (bandas: 90–100 Élite, 75–89 Muy destacado, 60–74 Superior, 40–59 Promedio, 25–39 Inferior, 0–24 Vulnerabilidad; invertido para métricas donde menor es mejor). No se asignan estilos tácticos de golpeo ni juegos sin break points porque no existen en el registro oficial.',
     },
   };
 }

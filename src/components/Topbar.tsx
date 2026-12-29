@@ -396,10 +396,10 @@ export const Topbar: React.FC<TopbarProps> = ({
                 </div>
                 <div className="flex items-center gap-2 text-[11px] text-[#00F5B8] px-1 py-1">
                   <UserCheck className="w-3.5 h-3.5 shrink-0" />
-                  <span>Motor RAPID-v1.0.0 activo</span>
+                  <span>Motor ATENAS-v2.0.0-rc1 activo</span>
                 </div>
                 <div className="text-[11px] text-[#94A3B8] px-1 pt-1">
-                  47 métricas · 19 Data Bet + 28 Analytics
+                  55 indicadores · 19 Bet + 28 Analytics + 8 ADN
                 </div>
               </div>
             )}

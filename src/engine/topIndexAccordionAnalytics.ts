@@ -1,5 +1,6 @@
 import type { ComputedPlayerRow, FilterState, MetricDefinition } from '../types/rapid';
 import { extractMatchMetricValue, getCurrentCalendarYear } from './analyticsEngine';
+import { shrinkCount } from './atenas';
 
 export type AccordionChartMode = 'match' | 'monthly' | 'yearly';
 
@@ -254,7 +255,7 @@ export function computeTopIndexAccordionAnalytics(
       const hitRatePct = bars.length > 0 ? Number(((hits / bars.length) * 100).toFixed(1)) : 0;
 
       const avg5 = row.u5AvgForMetric || weightedAvg;
-      const projectionValue = Number((avg5 * 0.6 + weightedAvg * 0.4).toFixed(1));
+      const projectionValue = Number(shrinkCount(avg5 * 5, 5, weightedAvg, 4).toFixed(1));
       const projBeats =
         metricDef.sortDir === 'asc' ? projectionValue <= threshold : projectionValue >= threshold;
       const prob = computeProbabilityTone(hitRatePct, projBeats);
@@ -388,7 +389,7 @@ export function computeTopIndexAccordionAnalytics(
 
     const avg5 = row.u5AvgForMetric || avgSeason;
     const avgAll = row.baselineAvgForMetric || avgSeason;
-    const projectionValue = Number((avg5 * 0.6 + avgAll * 0.4).toFixed(1));
+    const projectionValue = Number(shrinkCount(avg5 * 5, 5, avgAll, 4).toFixed(1));
     const projBeats =
       metricDef.sortDir === 'asc' ? projectionValue <= threshold : projectionValue >= threshold;
     const prob = computeProbabilityTone(hitRatePct, projBeats);
@@ -476,7 +477,7 @@ export function computeTopIndexAccordionAnalytics(
       ? rawPoints.reduce((acc, p) => acc + p.value, 0) / count
       : row.u5AvgForMetric;
   const avgAll = row.baselineAvgForMetric || avgWindow;
-  const projectionValue = Number((avg5 * 0.6 + avgAll * 0.4).toFixed(1));
+  const projectionValue = Number(shrinkCount(avg5 * Math.min(5, count), Math.min(5, count), avgAll, 4).toFixed(1));
 
   const projBeatsThreshold =
     metricDef.sortDir === 'asc' ? projectionValue <= threshold : projectionValue >= threshold;

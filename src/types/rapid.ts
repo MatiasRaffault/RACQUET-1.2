@@ -216,6 +216,10 @@ export interface MetricDefinition {
   unavailableReason?: string;
   /** Optional explicit max value for radial podium ring scaling */
   ringMax?: number;
+  /** ATENAS V2 dictionary state (Vol. 4 §4.1) */
+  atenasStatus?: 'KEEP' | 'FIX' | 'DEPRECATE' | 'NULL' | 'NEW';
+  /** Canonical metric key when deprecated as an exact alias */
+  deprecatedBy?: string;
 }
 
 export interface WindowStatsSummary {
@@ -412,4 +416,19 @@ export interface PropProjectionResult {
   currentStreak: number;
   bestStreak: number;
   frequencyLabel: string;
+  /** ATENAS-v2.0.0-rc1 metadata & uncertainty layer */
+  engineVersion?: string;
+  distributionUsed?: 'DP_EXACT' | 'NEGBIN' | 'POISSON' | 'TRUNC_NORMAL';
+  pushProbPct?: number;
+  wilsonLowPct?: number;
+  wilsonHighPct?: number;
+  effectiveSampleSize?: number;
+  sigmaProj?: number;
+  confidenceLabel?: 'ALTA' | 'MEDIA' | 'BAJA' | 'INSUFICIENTE';
+  evWithPush?: number;
+  breakEvenOdds?: number;
+  kellyQuarterPct?: number;
+  adnRegimeLabel?: 'ASCENSO' | 'ESTACIONARIO' | 'DECLIVE' | null;
+  adnFatigueHours?: number;
+  adnContextCapped?: boolean;
 }
