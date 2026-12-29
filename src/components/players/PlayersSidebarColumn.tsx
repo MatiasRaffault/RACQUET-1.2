@@ -166,7 +166,7 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Buscar métrica..."
           aria-label="Buscar métrica"
-          className="w-full h-[34px] pl-8 pr-7 rounded-[8px] bg-[#0D1526] border border-[#1E293B] text-[12px] text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#0EA5E9]/70 transition-colors"
+          className="w-full h-[36px] pl-8 pr-7 rounded-[8px] bg-[#0D1526] border border-[#1E293B] text-[13.5px] text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#0EA5E9]/70 transition-colors"
         />
         {searchQuery && (
           <button
@@ -183,7 +183,7 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
       {/* Scrollable Accordion body */}
       <div className="relative z-10 flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-1.5 scrollbar-thin-subtle">
         {filteredGroups.length === 0 ? (
-          <div className="py-6 text-center text-[12px] text-[#94A3B8]">
+          <div className="py-6 text-center text-[13px] text-[#94A3B8]">
             Sin métricas para «{searchQuery}».
           </div>
         ) : (
@@ -202,7 +202,7 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
                   type="button"
                   onClick={() => toggleMode(group.mode)}
                   aria-expanded={isModeOpen}
-                  className={`w-full px-2.5 py-2 flex items-center justify-between text-[12px] whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`w-full px-2.5 py-2 flex items-center justify-between text-[13.5px] whitespace-nowrap transition-colors cursor-pointer ${
                     isModeOpen
                       ? isBet
                         ? 'rounded-[9px] bg-gradient-to-r from-[#10B981]/15 to-[#111B2E]/90 border border-[#10B981]/35 font-bold text-[#F8FAFC]'
@@ -263,12 +263,12 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
                                 tabIndex={isModeOpen ? 0 : -1}
                                 onClick={() => toggleSubTab(group.mode, sub.def.id)}
                                 aria-expanded={isSubOpen}
-                                className="w-full px-1.5 py-0.5 flex items-center justify-between text-[10.5px] font-semibold text-[#64748B] hover:text-[#94A3B8] whitespace-nowrap transition-colors cursor-pointer"
+                                className="w-full px-1.5 py-0.5 flex items-center justify-between text-[12px] font-semibold text-[#64748B] hover:text-[#94A3B8] whitespace-nowrap transition-colors cursor-pointer"
                               >
                                 <span className="truncate tabular-nums">
                                   {sub.def.label} ({sub.items.length})
                                 </span>
-                                <ChevronDown className="w-3 h-3 shrink-0" />
+                                <ChevronDown className="w-3.5 h-3.5 shrink-0" />
                               </button>
                             ) : (
                               <button
@@ -276,7 +276,7 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
                                 tabIndex={isModeOpen ? 0 : -1}
                                 onClick={() => toggleSubTab(group.mode, sub.def.id)}
                                 aria-expanded={isSubOpen}
-                                className="w-full rounded-[8px] bg-[#0D1526]/80 border border-[#1E293B]/80 px-2.5 py-2 flex items-center justify-between text-[12px] font-medium text-[#94A3B8] hover:border-[#334155] hover:text-[#CBD5E1] whitespace-nowrap transition-colors cursor-pointer"
+                                className="w-full rounded-[8px] bg-[#0D1526]/80 border border-[#1E293B]/80 px-2.5 py-2 flex items-center justify-between text-[13px] font-medium text-[#94A3B8] hover:border-[#334155] hover:text-[#CBD5E1] whitespace-nowrap transition-colors cursor-pointer"
                               >
                                 <span className="flex items-center gap-1.5 truncate min-w-0">
                                   <ChevronRight className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
@@ -324,8 +324,8 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
                                         aria-pressed={isActive}
                                         className={`w-full flex items-center justify-between gap-1.5 transition-colors cursor-pointer ${
                                           isActive
-                                            ? 'relative overflow-hidden rounded-[10px] bg-gradient-to-r from-[#0EA5E9]/25 via-[#2563EB]/18 to-[#111B2E]/90 border border-[#0EA5E9]/65 px-2.5 py-2 text-[12px] shadow-[0_0_16px_rgba(14,165,233,0.18)]'
-                                            : 'rounded-[8px] px-2.5 py-1.5 border border-transparent hover:bg-[#111B2E]/80 text-[12px]'
+                                            ? 'relative overflow-hidden rounded-[10px] bg-gradient-to-r from-[#0EA5E9]/25 via-[#2563EB]/18 to-[#111B2E]/90 border border-[#0EA5E9]/65 px-2.5 py-2 text-[13px] shadow-[0_0_16px_rgba(14,165,233,0.18)]'
+                                            : 'rounded-[8px] px-2.5 py-1.5 border border-transparent hover:bg-[#111B2E]/80 text-[13px]'
                                         }`}
                                       >
                                         {isActive && (
@@ -346,7 +346,7 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
 
                                         <span className="flex items-center gap-1.5 shrink-0">
                                           <span
-                                            className={`inline-flex items-center gap-0.5 rounded-[5px] px-1.5 py-[1px] text-[10px] font-bold tabular-nums whitespace-nowrap border ${
+                                            className={`inline-flex items-center gap-0.5 rounded-[5px] px-1.5 py-[1px] text-[11.5px] font-bold tabular-nums whitespace-nowrap border ${
                                               isActive
                                                 ? isDeltaNeg
                                                   ? 'bg-[#F43F5E]/20 border-[#F43F5E]/55 text-[#FDA4AF]'
@@ -365,10 +365,10 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
                                           </span>
 
                                           <span
-                                            className={`tabular-nums whitespace-nowrap min-w-[34px] text-right ${
+                                            className={`tabular-nums whitespace-nowrap min-w-[36px] text-right ${
                                               isActive
-                                                ? 'text-[12.5px] font-black text-[#F8FAFC]'
-                                                : 'text-[12px] font-bold text-[#F8FAFC]'
+                                                ? 'text-[13.5px] font-black text-[#F8FAFC]'
+                                                : 'text-[13px] font-bold text-[#F8FAFC]'
                                             }`}
                                           >
                                             {item.valueFormatted}
@@ -395,11 +395,11 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
       {/* Bottom 3D Obsidian Card: Proyección vs Rival */}
       <div className="relative z-10 rounded-[10px] bg-gradient-to-b from-[#131E33] to-[#0D1526] border border-[#1E293B] p-2.5 mt-auto shrink-0 flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[12px] font-bold text-[#F8FAFC] truncate">
+          <span className="text-[13.5px] font-bold text-[#F8FAFC] truncate">
             Proyección vs Rival
           </span>
           {selectedRival && (
-            <span className="text-[11px] font-bold tabular-nums whitespace-nowrap text-[#34D399]">
+            <span className="text-[12.5px] font-bold tabular-nums whitespace-nowrap text-[#34D399]">
               {projFormatted}{' '}
               <span
                 className={
@@ -414,7 +414,7 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
         </div>
 
         {selectedRival && (
-          <p className="text-[11px] text-[#94A3B8] leading-snug truncate">
+          <p className="text-[12px] text-[#94A3B8] leading-snug truncate">
             {projection.rationale}
           </p>
         )}
@@ -429,7 +429,7 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
               id="players-select-rival"
               value={selectedRival?.identity.playerId ?? ''}
               onChange={(e) => onSelectRival(e.target.value)}
-              className={`w-full h-[30px] pl-2.5 pr-7 rounded-[8px] bg-[#0B1220] border text-[11.5px] font-medium appearance-none truncate transition-colors cursor-pointer focus:outline-none focus-visible:border-[#0EA5E9] ${
+              className={`w-full h-[32px] pl-2.5 pr-7 rounded-[8px] bg-[#0B1220] border text-[12.5px] font-medium appearance-none truncate transition-colors cursor-pointer focus:outline-none focus-visible:border-[#0EA5E9] ${
                 selectedRival
                   ? 'border-[#0EA5E9]/55 text-[#F8FAFC]'
                   : 'border-[#1E293B] text-[#94A3B8] hover:border-[#334155] hover:text-[#CBD5E1]'

@@ -140,11 +140,11 @@ const ObsidianCapsule: React.FC<ObsidianCapsuleProps> = ({
       >
         {/* Línea 1: Título izquierda | % relativo derecha */}
         <div className="flex items-center justify-between gap-1 leading-none w-full min-w-0">
-          <span className="text-[11px] min-[1360px]:text-[11.5px] font-semibold text-[#CBD5E1] whitespace-nowrap leading-none">
+          <span className="text-[11.5px] min-[1360px]:text-[12px] font-semibold text-[#CBD5E1] whitespace-nowrap leading-none">
             {title}
           </span>
           <span
-            className="text-[11px] font-bold tabular-nums whitespace-nowrap leading-none shrink-0"
+            className="text-[11.5px] min-[1360px]:text-[12px] font-bold tabular-nums whitespace-nowrap leading-none shrink-0"
             style={{ color: accent }}
           >
             {hasSample ? `${pctOfMed}%` : '—'}
@@ -153,10 +153,10 @@ const ObsidianCapsule: React.FC<ObsidianCapsuleProps> = ({
 
         {/* Línea 2: Valor principal izquierda | med derecha (0% recorte) */}
         <div className="flex items-baseline justify-between gap-0.5 min-[1360px]:gap-1 min-w-0 leading-none w-full">
-          <span className="text-[14px] min-[1360px]:text-[16px] font-black text-white tabular-nums whitespace-nowrap shrink-0 leading-none">
+          <span className="text-[15px] min-[1360px]:text-[16.5px] font-black text-white tabular-nums whitespace-nowrap shrink-0 leading-none">
             {valueText}
           </span>
-          <span className="text-[11px] font-semibold text-[#94A3B8] tabular-nums whitespace-nowrap shrink-0 leading-none">
+          <span className="text-[11.5px] font-semibold text-[#94A3B8] tabular-nums whitespace-nowrap shrink-0 leading-none">
             {baselineText}
           </span>
         </div>
@@ -416,13 +416,13 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
           <NeonTickRing value={data.icc} size={44} color={tier.color} glow={tier.glow} />
 
           <div className="flex flex-col min-w-0 gap-0.5">
-            <div className="text-[14px] leading-[17px] tracking-[-0.01em] whitespace-nowrap">
+            <div className="text-[15px] leading-[18px] tracking-[-0.01em] whitespace-nowrap">
               <span className="font-extrabold text-white">ICC · </span>
               <span className="font-extrabold" style={{ color: tier.color }}>
                 {data.iccLevel}
               </span>
             </div>
-            <div className="text-[12px] font-semibold text-[#CBD5E1] leading-[15px] truncate tabular-nums">
+            <div className="text-[13px] font-semibold text-[#CBD5E1] leading-[16px] truncate tabular-nums">
               Base {data.baseline.icc} · {data.stratum}
             </div>
           </div>
@@ -450,8 +450,8 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
                   }}
                   className={`h-full px-2.5 rounded-[6px] tabular-nums whitespace-nowrap cursor-pointer transition-all focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0EA5E9] ${
                     isActive
-                      ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-[11.5px] font-bold text-white shadow-[0_0_10px_rgba(14,165,233,0.35)]'
-                      : 'text-[11.5px] font-semibold text-[#CBD5E1] hover:text-white'
+                      ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-[12.5px] font-bold text-white shadow-[0_0_10px_rgba(14,165,233,0.35)]'
+                      : 'text-[12.5px] font-semibold text-[#CBD5E1] hover:text-white'
                   }`}
                 >
                   {w}
@@ -471,7 +471,7 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
                 e.stopPropagation();
                 toggleInfo('icc');
               }}
-              className={`h-[28px] px-2.5 rounded-full border flex items-center text-[11.5px] font-bold tabular-nums whitespace-nowrap cursor-pointer transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0EA5E9] ${
+              className={`h-[28px] px-2.5 rounded-full border flex items-center text-[12.5px] font-bold tabular-nums whitespace-nowrap cursor-pointer transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0EA5E9] ${
                 isHighOverload
                   ? 'border-[#F97316]/70 bg-[#F97316]/12 text-[#FB923C] hover:bg-[#F97316]/20'
                   : 'border-[#0EA5E9]/65 bg-[#0EA5E9]/10 text-[#38BDF8] hover:bg-[#0EA5E9]/20'
@@ -548,7 +548,7 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
       <div className="relative z-10 pointer-events-none h-[44px] flex flex-col justify-end w-full" aria-hidden="true">
         {/* Píldora flotante encima del marcador */}
         <div
-          className={`absolute top-0 h-[19px] px-2 rounded-full bg-[#0D1526] border flex items-center text-[11px] font-bold tabular-nums whitespace-nowrap shadow-md transition-all duration-300 ${
+          className={`absolute top-0 h-[20px] px-2.5 rounded-full bg-[#0D1526] border flex items-center text-[12px] font-bold tabular-nums whitespace-nowrap shadow-md transition-all duration-300 ${
             pillPos <= 8
               ? 'left-0'
               : pillPos >= 92
@@ -583,7 +583,7 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
         </div>
 
         {/* Escala inferior */}
-        <div className="relative h-[13px] mt-1 text-[11px] font-semibold text-[#94A3B8] tabular-nums leading-none">
+        <div className="relative h-[14px] mt-1 text-[12px] font-semibold text-[#94A3B8] tabular-nums leading-none">
           {RULER_MARKS.map((m) => (
             <span
               key={m.pos}

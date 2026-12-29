@@ -418,8 +418,8 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       : '#FF4D4D';
 
   const matchupFooter = (
-    <div className="h-[38px] rounded-[10px] bg-[#111B2E]/90 border border-[#1E293B] px-3 flex items-center justify-between gap-2">
-      <div className="flex items-center gap-2 text-[12px] text-[#CBD5E1] min-w-0">
+    <div className="h-[40px] rounded-[10px] bg-[#111B2E]/90 border border-[#1E293B] px-3 flex items-center justify-between gap-2">
+      <div className="flex items-center gap-2 text-[13px] text-[#CBD5E1] min-w-0">
         {selectedRival ? (
           <span className="truncate">
             Cruce activo:{' '}
@@ -443,7 +443,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               }
             : focusRivalPicker
         }
-        className="inline-flex items-center justify-center gap-1 h-[26px] px-3 rounded-[8px] bg-[#0B1220] border border-[#0EA5E9]/55 text-[11.5px] font-bold text-[#F8FAFC] whitespace-nowrap shrink-0 transition-colors hover:bg-[#0EA5E9]/15 hover:border-[#0EA5E9] cursor-pointer"
+        className="inline-flex items-center justify-center gap-1 h-[28px] px-3 rounded-[8px] bg-[#0B1220] border border-[#0EA5E9]/55 text-[12.5px] font-bold text-[#F8FAFC] whitespace-nowrap shrink-0 transition-colors hover:bg-[#0EA5E9]/15 hover:border-[#0EA5E9] cursor-pointer"
       >
         <span>{selectedRival ? 'Quitar rival' : 'Elegir rival'}</span>
         {!selectedRival && <span aria-hidden="true" className="text-[#38BDF8]">→</span>}
@@ -456,6 +456,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       {/* 1. Full-Bleed Diagonal Split Hero Banner */}
       <PlayersHeroBanner
         player={selectedPlayer.identity}
+        matches={selectedPlayer.matches}
         kpis={heroKpis}
         activeMetricDef={activeMetricDef}
         activeMetricRankPos={activeMetricRankPos}
@@ -511,13 +512,13 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               setActiveCardTab(lastChartTab);
               triggerChartAuraFlash();
             }}
-            className={`relative h-full px-3.5 flex items-center gap-1.5 text-[12.5px] whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
+            className={`relative h-full px-3.5 flex items-center gap-1.5 text-[13.5px] whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
               isChartTabActive
                 ? 'font-bold text-[#F8FAFC] bg-[#111B2E]/70'
                 : 'font-semibold text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
-            <Home className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <Home className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span className="sr-only sm:not-sr-only">Gráfico</span>
             {isChartTabActive && (
               <span
@@ -539,7 +540,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               aria-haspopup="menu"
               aria-expanded={isChartMenuOpen}
               onClick={() => setIsChartMenuOpen((prev) => !prev)}
-              className={`h-full px-3 rounded-[8px] flex items-center gap-1.5 text-[12.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+              className={`h-full px-3 rounded-[8px] flex items-center gap-1.5 text-[13.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                 activeCardTab === 'telemetry-curve' || activeCardTab === 'index-curve'
                   ? 'border border-[#0EA5E9]/55 bg-[#0EA5E9]/12 text-[#F8FAFC] shadow-[0_0_12px_rgba(14,165,233,0.18)]'
                   : isChartMenuOpen
@@ -555,7 +556,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                   : 'Tipo de gráfico'}
               </span>
               <ChevronDown
-                className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
                   isChartMenuOpen
                     ? 'rotate-180 text-[#38BDF8]'
                     : activeCardTab === 'telemetry-curve' || activeCardTab === 'index-curve'
@@ -570,7 +571,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               <div
                 role="menu"
                 aria-label="Opciones de tipo de gráfico"
-                className="absolute left-0 top-full mt-1.5 min-w-[270px] rounded-[12px] bg-[#0B1220]/98 border border-[#1E293B] shadow-[0_14px_34px_rgba(0,0,0,0.75)] backdrop-blur-md p-1.5 z-40"
+                className="absolute left-0 top-full mt-1.5 min-w-[290px] rounded-[12px] bg-[#0B1220]/98 border border-[#1E293B] shadow-[0_14px_34px_rgba(0,0,0,0.75)] backdrop-blur-md p-1.5 z-40"
               >
                 {(
                   [
@@ -613,7 +614,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                         setActiveCardTab(id);
                         setIsChartMenuOpen(false);
                       }}
-                      className={`w-full ${sublabel ? 'min-h-[46px] py-1.5' : 'h-9'} px-3 rounded-[8px] text-[12px] flex items-center justify-between gap-3 transition-colors cursor-pointer text-left ${
+                      className={`w-full ${sublabel ? 'min-h-[48px] py-1.5' : 'h-9'} px-3 rounded-[8px] text-[13px] flex items-center justify-between gap-3 transition-colors cursor-pointer text-left ${
                         isActiveChart
                           ? 'bg-gradient-to-r from-[#0EA5E9]/25 to-[#2563EB]/20 border border-[#0EA5E9]/60 text-[#F8FAFC] font-bold shadow-[0_0_12px_rgba(14,165,233,0.22)]'
                           : isSavedDefault
@@ -622,11 +623,11 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                       }`}
                     >
                       <span className="inline-flex items-center gap-2 min-w-0">
-                        <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span className="min-w-0">
                           <span className="block whitespace-nowrap">{label}</span>
                           {sublabel && (
-                            <span className="block text-[10px] font-medium text-[#94A3B8] leading-tight mt-0.5 whitespace-nowrap">
+                            <span className="block text-[11.5px] font-medium text-[#94A3B8] leading-tight mt-0.5 whitespace-nowrap">
                               {sublabel}
                             </span>
                           )}
@@ -650,7 +651,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               setIsChartMenuOpen(false);
               setActiveCardTab('medical');
             }}
-            className={`relative h-full px-3.5 flex items-center gap-1.5 text-[12.5px] whitespace-nowrap transition-colors cursor-pointer ${
+            className={`relative h-full px-3.5 flex items-center gap-1.5 text-[13.5px] whitespace-nowrap transition-colors cursor-pointer ${
               activeCardTab === 'medical'
                 ? 'font-bold text-[#F8FAFC] bg-[#111B2E]/70'
                 : 'font-semibold text-[#94A3B8] hover:text-[#F8FAFC]'
