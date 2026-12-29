@@ -2106,7 +2106,7 @@ function buildInjuryFreeTimeline(
 export function getPlayerMedicalProfile(
   player: PlayerRecord,
   hoursLast30d: number = 0,
-  referenceDate: Date = new Date('2026-12-27T12:00:00Z'),
+  referenceDate: Date = new Date(),
   iccV2Score?: number
 ): PlayerMedicalProfile {
   const documented = DOCUMENTED_HISTORY[player.identity.officialName] ?? [];

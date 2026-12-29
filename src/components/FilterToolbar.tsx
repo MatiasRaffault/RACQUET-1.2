@@ -24,8 +24,8 @@ const PERIOD_OPTIONS: Array<{ id: RankingStatsWindowKey; label: string }> = [
   { id: 'U10', label: 'U10' },
   { id: 'U15', label: 'U15' },
   { id: 'U20', label: 'U20' },
-  { id: 'SEASON', label: 'Temporada' },
-  { id: 'ALL', label: 'Histórico' },
+  { id: 'SEASON', label: 'Temp.' },
+  { id: 'ALL', label: 'Hist.' },
 ];
 
 const SURFACE_OPTIONS: Array<{ id: LiveSurfaceKey; label: string }> = [
@@ -68,13 +68,13 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
   return (
     <section
       aria-label="Centro de control de filtros"
-      className="w-full bg-[#0B1120] border border-white/10 rounded-xl p-1.5 flex flex-wrap items-center gap-2"
+      className="w-full bg-[#0B1220] border border-[#1E293B] rounded-xl px-2 py-1.5 flex flex-wrap xl:flex-nowrap items-center justify-between gap-1.5 shadow-[0_8px_24px_rgba(0,0,0,0.35)] overflow-x-auto scrollbar-none"
     >
       {/* 1. Period segmented pills */}
       <div
         role="group"
         aria-label="Período de muestra"
-        className="inline-flex flex-wrap items-center gap-0.5 bg-[#060912]/70 p-0.5 rounded-lg border border-white/[0.06]"
+        className="inline-flex flex-nowrap items-center gap-0.5 bg-[#070E1A] p-0.5 rounded-lg border border-[#1E293B] shrink-0"
       >
         {PERIOD_OPTIONS.map((opt) => {
           const active = filters.period === opt.id;
@@ -84,9 +84,9 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
               type="button"
               onClick={() => onChange({ period: opt.id })}
               aria-pressed={active}
-              className={`px-2 py-1 rounded-md text-[11px] font-medium transition-all duration-150 whitespace-nowrap shrink-0 ${
+              className={`px-2 py-1 rounded-md text-[11px] font-medium transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
                 active
-                  ? 'bg-[#00F5B8]/15 text-[#00F5B8] border border-[#00F5B8]/60 font-semibold shadow-[0_0_10px_rgba(0,245,184,0.22)]'
+                  ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-white font-bold shadow-[0_0_12px_rgba(14,165,233,0.38)]'
                   : 'text-[#94A3B8] border border-transparent hover:text-white hover:bg-white/5'
               }`}
             >
@@ -102,7 +102,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
       <div
         role="group"
         aria-label="Superficie"
-        className="inline-flex flex-wrap items-center gap-0.5 bg-[#060912]/70 p-0.5 rounded-lg border border-white/[0.06]"
+        className="inline-flex flex-nowrap items-center gap-0.5 bg-[#060912]/70 p-0.5 rounded-lg border border-white/[0.06] shrink-0"
       >
         {SURFACE_OPTIONS.map((opt) => {
           const active = filters.surface === opt.id;
@@ -112,7 +112,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
               type="button"
               onClick={() => onChange({ surface: opt.id })}
               aria-pressed={active}
-              className={`px-2 py-1 rounded-md text-[11px] font-medium transition-all duration-150 whitespace-nowrap shrink-0 ${
+              className={`px-2 py-1 rounded-md text-[11px] font-medium transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer ${
                 active
                   ? 'bg-[#008BFF]/15 text-[#38BDF8] border border-[#008BFF]/60 font-semibold'
                   : 'text-[#94A3B8] border border-transparent hover:text-white hover:bg-white/5'
@@ -127,7 +127,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
       <span className="h-5 w-px bg-white/10 hidden md:inline-block shrink-0" aria-hidden="true" />
 
       {/* 3. Compact dropdowns */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap xl:flex-nowrap items-center gap-1.5">
         <label className="inline-flex items-center gap-1 text-[11px] text-[#94A3B8] whitespace-nowrap shrink-0">
           <span>Rango:</span>
           <span className="relative inline-flex items-center">
@@ -154,7 +154,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
               value={filters.tournament}
               onChange={(e) => onChange({ tournament: e.target.value })}
               aria-label="Filtrar por torneo"
-              className="appearance-none h-7 pl-2 pr-5 rounded-md bg-[#060912]/80 border border-white/10 text-[11px] font-medium text-white focus:outline-none focus:border-[#008BFF] cursor-pointer max-w-[112px] truncate"
+              className="appearance-none h-7 pl-2 pr-5 rounded-md bg-[#060912]/80 border border-white/10 text-[11px] font-medium text-white focus:outline-none focus:border-[#008BFF] cursor-pointer max-w-[96px] truncate"
             >
               <option value="ALL" className="bg-[#0B1120] text-white">
                 Todos
@@ -197,7 +197,7 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
                 });
               }}
               aria-label="Seleccionar métrica activa"
-              className="appearance-none h-7 pl-2 pr-5 rounded-md bg-[#060912]/80 border border-white/10 text-[11px] font-semibold text-white focus:outline-none focus:border-[#00F5B8] cursor-pointer max-w-[116px] truncate"
+              className="appearance-none h-7 pl-2 pr-5 rounded-md bg-[#060912]/80 border border-white/10 text-[11px] font-semibold text-white focus:outline-none focus:border-[#00F5B8] cursor-pointer max-w-[96px] truncate"
             >
               <optgroup label="Data Bet (19)" className="bg-[#0B1120]">
                 {availableMetrics
@@ -261,13 +261,13 @@ export const FilterToolbar: React.FC<FilterToolbarProps> = ({
         type="button"
         onClick={onReset}
         disabled={isDefault}
-        className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-[11px] font-medium border transition-colors whitespace-nowrap shrink-0 ${
+        className={`inline-flex items-center gap-1 h-7 px-2 rounded-md text-[11px] font-medium border transition-colors whitespace-nowrap shrink-0 ${
           isDefault
             ? 'text-[#64748B] border-white/[0.08] bg-[#060912]/50 hover:text-[#94A3B8]'
             : 'text-white border-white/15 bg-white/[0.06] hover:bg-white/[0.12] hover:border-[#00F5B8]/50'
         }`}
       >
-        <span>Limpiar Filtros</span>
+        <span>Limpiar</span>
         <X className="w-3 h-3" />
       </button>
     </section>

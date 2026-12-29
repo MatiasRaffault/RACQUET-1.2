@@ -176,3 +176,11 @@ test('eventMatchesSurfaceKey matches single, indoor, and dual surfaces and rejec
   assert.equal(eventMatchesSurfaceKey('Césped', 'clay'), false);
   assert.equal(eventMatchesSurfaceKey('Fuera de gira', 'hard_indoor'), false);
 });
+
+test('getPlayerMedicalProfile daysSinceLastInjury advances dynamically day-by-day with referenceDate', () => {
+  const player = makeMockPlayer('Alexander Zverev', 'ATP');
+  const dec29 = getPlayerMedicalProfile(player, 18, new Date('2026-12-29T12:00:00Z'));
+  const dec30 = getPlayerMedicalProfile(player, 18, new Date('2026-12-30T12:00:00Z'));
+  assert.equal(dec29.daysSinceLastInjury, 228);
+  assert.equal(dec30.daysSinceLastInjury, 229);
+});

@@ -131,8 +131,8 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
   const minPillTopPx = model.crests.reduce((mn, c) => Math.min(mn, c.pillAnchorYPx - 24), 0);
   const topClearancePx = embedded
     ? minPillTopPx < 0
-      ? Math.min(34, Math.abs(minPillTopPx) + 4)
-      : 6
+      ? Math.min(56, Math.abs(minPillTopPx) + 12)
+      : 14
     : minPillTopPx < 0
     ? Math.min(62, Math.abs(minPillTopPx) + 10)
     : 16;
@@ -141,18 +141,6 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
   const gridDays = useMemo(
     () => model.axisDays.filter((d) => d.dayNumber === 1 || d.dayNumber === windowDays || d.dayNumber % (windowDays === 14 ? 2 : 5) === 0),
     [model.axisDays, windowDays]
-  );
-
-  // Right-side numeric P_i threshold ticks aligned exactly with the 4 bands
-  const rightTicks = useMemo(
-    () => [
-      { value: `${model.scale.yMax.toFixed(1)}h`, topPct: 0, color: 'text-[#FCA5A5]' },
-      { value: `${model.scale.highMax.toFixed(1)}h`, topPct: model.scale.dividersYPct.criticalHigh, color: 'text-[#F87171]' },
-      { value: `${model.scale.midMax.toFixed(1)}h`, topPct: model.scale.dividersYPct.highMid, color: 'text-[#FB923C]' },
-      { value: `${model.scale.lowMax.toFixed(1)}h`, topPct: model.scale.dividersYPct.midLow, color: 'text-[#38BDF8]' },
-      { value: '0h', topPct: 100, color: 'text-slate-500' },
-    ],
-    [model.scale]
   );
 
   return (
@@ -259,104 +247,94 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                 ? { marginTop: `${topClearancePx}px` }
                 : { marginTop: `${topClearancePx}px`, height: `${model.viewBoxHeight}px` }
             }
-            className={`w-full relative flex ${embedded ? 'h-[312px] lg:h-full lg:min-h-[300px]' : ''}`}
+            className={`w-full relative flex ${embedded ? 'flex-1 min-h-[210px]' : ''}`}
           >
             {/* Full-width 4 Translucent Calibrated ICC Intensity Zones */}
             <div
               className="absolute inset-0 rounded-xl overflow-hidden border border-[#1E293B] bg-[#060C18] pointer-events-none flex flex-col"
               aria-hidden="true"
             >
-              {/* 4. Peso Crítico */}
+              {/* 4. Crítico */}
               <div
                 style={{
                   height: `${model.scale.bandHeightsPct.critical}%`,
-                  background:
-                    'linear-gradient(90deg, rgba(239,68,68,0.28) 0%, rgba(239,68,68,0.12) 42%, rgba(239,68,68,0.20) 100%)',
+                  backgroundColor: 'rgba(249,115,22,0.06)',
                 }}
-                className="w-full relative border-b border-dashed border-[#EF4444]/60"
-              >
-                <div className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-[#EF4444]/95 via-[#EF4444]/50 to-[#EF4444]/85" />
-              </div>
+                className="w-full relative border-b border-dashed border-[#1E293B]"
+              />
               {/* 3. Peso Alto */}
               <div
                 style={{
                   height: `${model.scale.bandHeightsPct.high}%`,
-                  background:
-                    'linear-gradient(90deg, rgba(249,115,22,0.20) 0%, rgba(249,115,22,0.08) 45%, rgba(249,115,22,0.15) 100%)',
+                  backgroundColor: 'rgba(249,115,22,0.035)',
                 }}
-                className="w-full border-b border-dashed border-[#F97316]/48"
+                className="w-full border-b border-dashed border-[#1E293B]"
               />
               {/* 2. Peso Medio */}
               <div
                 style={{
                   height: `${model.scale.bandHeightsPct.mid}%`,
-                  background:
-                    'linear-gradient(90deg, rgba(14,165,233,0.16) 0%, rgba(14,165,233,0.06) 45%, rgba(14,165,233,0.12) 100%)',
+                  backgroundColor: 'rgba(14,165,233,0.035)',
                 }}
-                className="w-full border-b border-dashed border-[#0EA5E9]/38"
+                className="w-full border-b border-dashed border-[#1E293B]"
               />
               {/* 1. Liviano */}
               <div
                 style={{
                   height: `${model.scale.bandHeightsPct.low}%`,
-                  background:
-                    'linear-gradient(90deg, rgba(16,185,129,0.15) 0%, rgba(16,185,129,0.05) 45%, rgba(16,185,129,0.11) 100%)',
+                  backgroundColor: 'rgba(16,185,129,0.04)',
                 }}
                 className="w-full"
               />
             </div>
 
-            {/* Left Band Label Column — Crisp, high-contrast 4-weight scale */}
+            {/* Left Band Label Column — High-contrast 11.5px labels */}
             <div
-              className="w-[116px] sm:w-[130px] shrink-0 h-full relative z-10 flex flex-col pointer-events-none select-none pl-2.5 pr-2 border-r border-slate-700/45"
+              className="w-[104px] sm:w-[116px] shrink-0 h-full relative z-10 flex flex-col pointer-events-none select-none pl-2.5 pr-1.5"
               aria-hidden="true"
             >
               <div
                 style={{ height: `${model.scale.bandHeightsPct.critical}%` }}
                 className="flex flex-col justify-center leading-tight"
               >
-                <span className="inline-flex items-center gap-1.5 text-[11.5px] sm:text-[12px] font-extrabold text-[#FCA5A5] tracking-tight whitespace-nowrap">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#EF4444] shadow-[0_0_6px_rgba(239,68,68,0.9)] shrink-0" />
-                  <span>{criticalBand.title}</span>
+                <span className="text-[11.5px] font-bold text-[#F87171] whitespace-nowrap">
+                  Crítico
                 </span>
-                <span className="font-mono text-[10.5px] sm:text-[11px] font-semibold text-[#FECACA]/90 tabular-nums whitespace-nowrap pl-3">
-                  {criticalBand.range}
+                <span className="text-[11px] font-semibold text-[#FCA5A5] tabular-nums whitespace-nowrap">
+                  {criticalBand.range.replace(/[()]/g, '')}
                 </span>
               </div>
               <div
                 style={{ height: `${model.scale.bandHeightsPct.high}%` }}
                 className="flex flex-col justify-center leading-tight"
               >
-                <span className="inline-flex items-center gap-1.5 text-[11.5px] sm:text-[12px] font-extrabold text-[#FDBA74] tracking-tight whitespace-nowrap">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#F97316] shrink-0" />
-                  <span>{highBand.title}</span>
+                <span className="text-[11.5px] font-bold text-[#FB923C] whitespace-nowrap">
+                  {highBand.title}
                 </span>
-                <span className="font-mono text-[10.5px] sm:text-[11px] font-semibold text-[#FED7AA]/90 tabular-nums whitespace-nowrap pl-3">
-                  {highBand.range}
+                <span className="text-[11px] font-semibold text-[#FDBA74] tabular-nums whitespace-nowrap">
+                  {highBand.range.replace(/[()]/g, '')}
                 </span>
               </div>
               <div
                 style={{ height: `${model.scale.bandHeightsPct.mid}%` }}
                 className="flex flex-col justify-center leading-tight"
               >
-                <span className="inline-flex items-center gap-1.5 text-[11.5px] sm:text-[12px] font-extrabold text-[#7DD3FC] tracking-tight whitespace-nowrap">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#0EA5E9] shrink-0" />
-                  <span>{midBand.title}</span>
+                <span className="text-[11.5px] font-bold text-[#38BDF8] whitespace-nowrap">
+                  {midBand.title}
                 </span>
-                <span className="font-mono text-[10.5px] sm:text-[11px] font-semibold text-[#BAE6FD]/90 tabular-nums whitespace-nowrap pl-3">
-                  {midBand.range}
+                <span className="text-[11px] font-semibold text-[#7DD3FC] tabular-nums whitespace-nowrap">
+                  {midBand.range.replace(/[()]/g, '')}
                 </span>
               </div>
               <div
                 style={{ height: `${model.scale.bandHeightsPct.low}%` }}
                 className="flex flex-col justify-center leading-tight"
               >
-                <span className="inline-flex items-center gap-1.5 text-[11.5px] sm:text-[12px] font-extrabold text-[#6EE7B7] tracking-tight whitespace-nowrap">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#10B981] shrink-0" />
-                  <span>{lowBand.title}</span>
+                <span className="text-[11.5px] font-bold text-[#34D399] whitespace-nowrap">
+                  {lowBand.title}
                 </span>
-                <span className="font-mono text-[10.5px] sm:text-[11px] font-semibold text-[#A7F3D0]/90 tabular-nums whitespace-nowrap pl-3">
-                  {lowBand.range}
+                <span className="text-[11px] font-semibold text-[#6EE7B7] tabular-nums whitespace-nowrap">
+                  {lowBand.range.replace(/[()]/g, '')}
                 </span>
               </div>
             </div>
@@ -372,14 +350,12 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
               >
                 <defs>
                   <linearGradient id="icc-wave-up-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stopColor="#FB923C" stopOpacity="0.34" />
-                    <stop offset="70%" stopColor="#F97316" stopOpacity="0.08" />
-                    <stop offset="100%" stopColor="#F97316" stopOpacity="0.01" />
+                    <stop offset="0%" stopColor="#F97316" stopOpacity="0.18" />
+                    <stop offset="100%" stopColor="#F97316" stopOpacity="0" />
                   </linearGradient>
                   <linearGradient id="icc-wave-down-grad" x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stopColor="#34D399" stopOpacity="0.24" />
-                    <stop offset="75%" stopColor="#10B981" stopOpacity="0.06" />
-                    <stop offset="100%" stopColor="#10B981" stopOpacity="0.01" />
+                    <stop offset="0%" stopColor="#10B981" stopOpacity="0.18" />
+                    <stop offset="100%" stopColor="#10B981" stopOpacity="0" />
                   </linearGradient>
                 </defs>
 
@@ -428,7 +404,7 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                   />
                 ))}
 
-                {/* Vertical dashed guide lines from each crest down to its X-axis day */}
+                {/* Vertical dashed guide lines from each crest down to its exact X-axis day */}
                 {model.crests.map((crest) => {
                   const x = (crest.xPct / 100) * model.viewBoxWidth;
                   const y = (crest.yPct / 100) * model.viewBoxHeight;
@@ -442,49 +418,32 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                       y1={y}
                       x2={x}
                       y2={model.viewBoxHeight}
-                      stroke={
-                        isSelected
-                          ? '#38BDF8'
-                          : crest.isBo5
-                          ? '#F59E0B'
-                          : crest.hasTiebreak
-                          ? '#F97316'
-                          : '#475569'
-                      }
-                      strokeDasharray="3 4"
-                      strokeWidth={isSelected ? 1.8 : 1.1}
-                      opacity={isDimmed ? 0.22 : isSelected ? 0.95 : 0.6}
+                      stroke={isSelected ? '#38BDF8' : '#64748B'}
+                      strokeDasharray="3 3"
+                      strokeWidth={isSelected ? 1.5 : 1}
+                      opacity={isDimmed ? 0.25 : isSelected ? 0.95 : 0.85}
                       vectorEffect="non-scaling-stroke"
                     />
                   );
                 })}
 
-                {/* Wide soft neon glow halo under the main bicolor stroke */}
-                {model.segments.map((seg) => (
-                  <path
-                    key={`${seg.id}-glow`}
-                    d={seg.strokePath}
-                    fill="none"
-                    stroke={seg.color}
-                    strokeWidth={11}
-                    strokeOpacity={0.26}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    vectorEffect="non-scaling-stroke"
-                  />
-                ))}
-
-                {/* Crisp high-impact bicolor smooth wave stroke */}
+                {/* Crisp bicolor luminous wave stroke (strokeWidth 3) */}
                 {model.segments.map((seg) => (
                   <path
                     key={`${seg.id}-stroke`}
                     d={seg.strokePath}
                     fill="none"
                     stroke={seg.color}
-                    strokeWidth={3.5}
+                    strokeWidth={3}
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     vectorEffect="non-scaling-stroke"
+                    style={{
+                      filter:
+                        seg.direction === 'up'
+                          ? 'drop-shadow(0 0 8px rgba(249,115,22,0.75))'
+                          : 'drop-shadow(0 0 8px rgba(16,185,129,0.7))',
+                    }}
                   />
                 ))}
 
@@ -532,10 +491,10 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                       bottom: `${bottomPx}px`,
                       transform: translateX,
                     }}
-                    className={`absolute z-10 pointer-events-none px-2 py-0.5 rounded border text-[10.5px] font-bold whitespace-nowrap tabular-nums leading-tight ${
+                    className={`absolute z-10 pointer-events-none rounded-full px-2.5 py-1 border text-[11px] font-bold whitespace-nowrap tabular-nums leading-tight ${
                       valley.isLowRest
-                        ? 'bg-[#2E1409]/95 border-[#F97316]/65 text-[#FDBA74] shadow-[0_4px_14px_rgba(249,115,22,0.28)]'
-                        : 'bg-[#052E24]/95 border-[#10B981]/50 text-[#6EE7B7] shadow-[0_4px_12px_rgba(16,185,129,0.2)]'
+                        ? 'bg-[#F97316]/18 border-[#F97316]/60 text-[#FB923C]'
+                        : 'bg-[#10B981]/15 border-[#10B981]/50 text-[#34D399]'
                     }`}
                   >
                     {valley.label}
@@ -573,17 +532,12 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                       isDimmed ? 'opacity-30' : 'opacity-100'
                     }`}
                   >
-                    {crest.isCriticalWeight ? (
+                    {crest.hasTiebreak && (
                       <span
-                        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[32px] h-[32px] rounded-full bg-[#EF4444]/30 ring-2 ring-[#EF4444]/70 pointer-events-none"
+                        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[24px] h-[24px] rounded-full bg-[#F97316]/22 pointer-events-none"
                         aria-hidden="true"
                       />
-                    ) : crest.hasTiebreak ? (
-                      <span
-                        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[28px] h-[28px] rounded-full bg-[#F97316]/25 ring-1 ring-[#F97316]/55 pointer-events-none"
-                        aria-hidden="true"
-                      />
-                    ) : null}
+                    )}
 
                     <button
                       type="button"
@@ -595,30 +549,22 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                       onMouseLeave={() => setHoveredMatchId((prev) => (prev === crest.match.matchId ? null : prev))}
                       onFocus={() => setHoveredMatchId(crest.match.matchId)}
                       onBlur={() => setHoveredMatchId((prev) => (prev === crest.match.matchId ? null : prev))}
-                      className={`relative block border-2 cursor-pointer transition-transform duration-150 hover:scale-125 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] ${
-                        crest.isBo5 ? 'rounded-[3px] rotate-45' : 'rounded-full'
-                      } ${
-                        crest.isCriticalWeight
-                          ? 'w-[15px] h-[15px] bg-[#EF4444] border-white shadow-[0_0_16px_rgba(239,68,68,0.95)]'
-                          : crest.hasTiebreak
-                          ? 'w-[14px] h-[14px] bg-[#F97316] border-white shadow-[0_0_14px_rgba(249,115,22,0.9)]'
-                          : crest.isBo5
-                          ? 'w-[13px] h-[13px] bg-amber-300 border-[#080F1E] ring-2 ring-amber-400/80 shadow-[0_0_12px_rgba(245,158,11,0.75)]'
-                          : 'w-[13px] h-[13px] bg-[#F8FAFC] border-[#080F1E] ring-2 ring-[#38BDF8]/85 shadow-[0_0_10px_rgba(56,189,248,0.65)]'
+                      className={`relative block border-2 cursor-pointer transition-transform duration-150 hover:scale-125 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#38BDF8] rounded-full ${
+                        crest.hasTiebreak
+                          ? 'w-[12px] h-[12px] bg-[#F97316] border-[#F8FAFC] shadow-[0_0_12px_rgba(249,115,22,0.85)]'
+                          : 'w-[11px] h-[11px] bg-[#F8FAFC] border-[#0B1220] ring-2 ring-[#38BDF8]/80 shadow-[0_0_8px_rgba(56,189,248,0.55)]'
                       } ${
                         isSelected
-                          ? 'ring-2 ring-[#38BDF8] ring-offset-2 ring-offset-[#080F1E] scale-125'
+                          ? 'ring-2 ring-[#38BDF8] ring-offset-2 ring-offset-[#0B1220] scale-125'
                           : ''
                       }`}
                     />
 
                     {crest.hasTiebreak && (
                       <span
-                        className={`absolute top-1/2 -translate-y-1/2 text-white text-[10px] font-extrabold px-1.5 py-0.5 rounded leading-none whitespace-nowrap tabular-nums pointer-events-none ${
-                          crest.isCriticalWeight
-                            ? 'bg-gradient-to-r from-[#EF4444] to-[#B91C1C] shadow-[0_0_12px_rgba(239,68,68,0.65)]'
-                            : 'bg-gradient-to-r from-[#F97316] to-[#EA580C] shadow-[0_0_12px_rgba(249,115,22,0.55)]'
-                        } ${badgeOnLeft ? 'right-[20px]' : 'left-[20px]'}`}
+                        className={`absolute top-1/2 -translate-y-1/2 bg-[#F97316] text-white text-[11px] font-extrabold px-2 py-0.5 rounded-full leading-none whitespace-nowrap tabular-nums pointer-events-none ${
+                          badgeOnLeft ? 'right-[16px]' : 'left-[16px]'
+                        }`}
                       >
                         +{crest.match.tiebreaksPlayed} TB
                       </span>
@@ -632,7 +578,7 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                 const isSelected = selectedMatchId === crest.match.matchId;
                 const passesFilter = matchPassesLedgerFilter(crest.match, ledgerFilter);
                 const isDimmed = isFiltered && !passesFilter;
-                const showStem = crest.pillLiftPx > 26;
+                const showStem = crest.pillLiftPx > 8;
 
                 return (
                   <React.Fragment key={`pill-wrap-${crest.match.matchId}`}>
@@ -641,17 +587,13 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                         style={{
                           left: `${crest.xPct}%`,
                           top: `calc(${crest.yPct}% - ${crest.pillLiftPx}px)`,
-                          height: `${Math.max(0, crest.pillLiftPx - 8)}px`,
+                          height: `${Math.max(0, crest.pillLiftPx - 6)}px`,
                         }}
-                        className={`absolute -translate-x-1/2 w-px border-l border-dotted pointer-events-none z-10 ${
+                        className={`absolute -translate-x-1/2 w-px border-l border-dashed pointer-events-none z-10 ${
                           isSelected
                             ? 'border-[#38BDF8]'
-                            : crest.isBo5
-                            ? 'border-amber-400/75'
-                            : crest.hasTiebreak
-                            ? 'border-[#FB923C]/75'
-                            : 'border-slate-500/80'
-                        } ${isDimmed ? 'opacity-30' : 'opacity-100'}`}
+                            : 'border-[#64748B]'
+                        } ${isDimmed ? 'opacity-30' : 'opacity-90'}`}
                         aria-hidden="true"
                       />
                     )}
@@ -668,18 +610,10 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                       onMouseLeave={() => setHoveredMatchId((prev) => (prev === crest.match.matchId ? null : prev))}
                       onFocus={() => setHoveredMatchId(crest.match.matchId)}
                       onBlur={() => setHoveredMatchId((prev) => (prev === crest.match.matchId ? null : prev))}
-                      className={`absolute z-20 px-2.5 py-[3px] rounded-md border text-[11.5px] font-bold font-mono leading-tight whitespace-nowrap tabular-nums cursor-pointer transition-all duration-150 ${
-                        crest.isCriticalWeight
-                          ? 'bg-[#360E14]/95 border-[#EF4444]/85 text-[#FECACA] shadow-[0_6px_18px_rgba(239,68,68,0.38)]'
-                          : crest.isHighWeight
-                          ? 'bg-[#2A160B]/95 border-[#F97316]/75 text-[#FED7AA] shadow-[0_6px_18px_rgba(249,115,22,0.28)]'
-                          : crest.isBo5
-                          ? 'bg-[#241A08]/95 border-amber-400/60 text-amber-200 shadow-[0_6px_18px_rgba(245,158,11,0.2)]'
-                          : 'bg-[#111B2E]/95 border-slate-600/90 text-[#F8FAFC] shadow-[0_6px_18px_rgba(2,6,23,0.65)]'
-                      } ${
+                      className={`absolute z-20 bg-[#0F172A] border rounded-full px-3 py-1 text-[11.5px] font-bold text-white shadow-lg whitespace-nowrap tabular-nums cursor-pointer transition-all duration-150 ${
                         isSelected
-                          ? 'ring-2 ring-[#38BDF8] border-[#38BDF8] bg-[#0C2540] z-40'
-                          : 'hover:border-sky-400/80 hover:z-40'
+                          ? 'border-[#0EA5E9] ring-1 ring-[#0EA5E9]/60 z-40'
+                          : 'border-[#475569] hover:border-[#0EA5E9] hover:z-40'
                       } ${isDimmed ? 'opacity-30' : 'opacity-100'}`}
                     >
                       {crest.pillText}
@@ -832,34 +766,12 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                 );
               })()}
             </div>
-
-            {/* Right-side P_i Equivalent Hours Numeric Scale */}
-            <div
-              className="hidden sm:block w-[42px] shrink-0 h-full relative z-10 pointer-events-none select-none border-l border-slate-700/40"
-              aria-hidden="true"
-            >
-              {rightTicks.map((tick) => (
-                <span
-                  key={tick.value}
-                  style={{ top: `${tick.topPct}%` }}
-                  className={`absolute left-1.5 font-mono text-[10.5px] font-bold tabular-nums whitespace-nowrap leading-none ${
-                    tick.topPct === 0
-                      ? 'translate-y-1.5'
-                      : tick.topPct === 100
-                      ? '-translate-y-3'
-                      : '-translate-y-1/2'
-                  } ${tick.color}`}
-                >
-                  {tick.value}
-                </span>
-              ))}
-            </div>
           </div>
 
           {/* Chronological X Axis (D1..D14 / D30) */}
-          <div className={`flex ${embedded ? 'mt-1.5' : 'mt-2.5'}`}>
-            <div className="w-[116px] sm:w-[130px] shrink-0" aria-hidden="true" />
-            <div className="flex-1 relative h-5">
+          <div className={`flex ${embedded ? 'mt-1.5 shrink-0' : 'mt-2.5'}`}>
+            <div className="w-[104px] sm:w-[116px] shrink-0" aria-hidden="true" />
+            <div className="flex-1 relative h-6">
               {model.axisDays.map((day) => {
                 const isAnySelected =
                   selectedMatchId !== null && day.matchIds.includes(selectedMatchId);
@@ -881,16 +793,14 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                         transform: `translateX(calc(-50% + ${day.axisNudgeXPx}px))`,
                       }}
                       onClick={() => toggleSelect(primaryMatchId)}
-                      className={`absolute top-0 px-1.5 py-0.5 rounded-md text-[10px] font-bold tabular-nums whitespace-nowrap inline-flex items-center gap-0.5 cursor-pointer transition-all border ${
-                        isAnySelected
-                          ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] border-sky-300/75 text-white shadow-[0_0_12px_rgba(14,165,233,0.5)] z-20'
-                          : 'bg-[#16223A] border-slate-700 text-white hover:bg-[#1E293B] z-10'
+                      className={`absolute top-0 flex flex-col items-center gap-0.5 text-[11.5px] font-extrabold tabular-nums whitespace-nowrap cursor-pointer transition-colors ${
+                        isAnySelected ? 'text-[#38BDF8] z-20' : 'text-white hover:text-[#38BDF8] z-10'
                       } ${isFiltered && !passesSome ? 'opacity-30' : 'opacity-100'}`}
                     >
                       <span>{day.label}</span>
                       {day.hasTiebreak && (
                         <span
-                          className="inline-block w-1.5 h-1.5 rounded-full bg-[#F97316]"
+                          className="inline-block w-[4px] h-[4px] rounded-full bg-[#F97316]"
                           aria-hidden="true"
                         />
                       )}
@@ -902,14 +812,13 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                   <span
                     key={`axis-${day.dayNumber}`}
                     style={{ left: `${day.xPct}%` }}
-                    className="absolute top-0.5 -translate-x-1/2 text-[10px] font-medium text-slate-500 tabular-nums whitespace-nowrap select-none"
+                    className="absolute top-0 -translate-x-1/2 text-[11.5px] font-semibold text-[#94A3B8] tabular-nums whitespace-nowrap select-none"
                   >
                     {day.showLabel ? day.label : '·'}
                   </span>
                 );
               })}
             </div>
-            <div className="hidden sm:block w-[42px] shrink-0" aria-hidden="true" />
           </div>
         </div>
       )}

@@ -1245,3 +1245,297 @@ export function formatLineValue(lineValue: number, metricDef: MetricDefinition):
   }
   return lineValue.toFixed(1);
 }
+
+const TEMPORAL_MONTHS_SHORT = [
+  'Ene',
+  'Feb',
+  'Mar',
+  'Abr',
+  'May',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dic',
+] as const;
+
+const TEMPORAL_MONTHS_FULL = [
+  'Enero',
+  'Febrero',
+  'Marzo',
+  'Abril',
+  'Mayo',
+  'Junio',
+  'Julio',
+  'Agosto',
+  'Septiembre',
+  'Octubre',
+  'Noviembre',
+  'Diciembre',
+] as const;
+
+export interface PlayersTemporalBucketMatch {
+  matchId: string;
+  date: string;
+  opponentName: string;
+  score: string;
+  won: boolean;
+  tournamentName: string;
+  round?: string;
+  surface: string;
+  value: number;
+}
+
+export interface PlayersTemporalBucket {
+  matchId: string;
+  date: string;
+  opponentShort: string;
+  opponentName: string;
+  fullLabel: string;
+  surface: string;
+  value: number;
+  min?: number;
+  max?: number;
+  matchesCount: number;
+  wins?: number;
+  losses?: number;
+  matches?: PlayersTemporalBucketMatch[];
+  year?: number;
+  monthIndex?: number;
+  hasData: boolean;
+  isHit: boolean;
+}
+
+/**
+ * Groups a player's REAL matches strictly by calendar month (Temporada -> Ene..Dic)
+ * or strictly by year (Histórico -> debutYear..currentYear via careerYearlyStats).
+ * Zero simulated or interpolated values: empty months stay hasData: false.
+ */
+export function buildPlayersTemporalBuckets(
+  player: PlayerRecord,
+  metricDef: MetricDefinition,
+  period: 'SEASON' | 'ALL',
+  surface: LiveSurfaceKey,
+  threshold: number,
+  filteredMatches: PlayerMatchPerspective[],
+  rivalTier: RivalTierId | null = null
+): {
+  buckets: PlayersTemporalBucket[];
+  label: string;
+} {
+  const surfaceLabel = surface === 'All' ? 'Todas' : surface;
+  const activeYear = new Date().getFullYear();
+
+  if (period === 'ALL') {
+    const useCareerStats = !rivalTier && (player.careerYearlyStats?.length ?? 0) > 0;
+    if (useCareerStats) {
+      const sorted = [...(player.careerYearlyStats ?? [])].sort((a, b) => a.year - b.year);
+      const buckets: PlayersTemporalBucket[] = sorted
+        .map((yr): PlayersTemporalBucket | null => {
+          const surfStats = yr.surfaces[surface];
+          const dist = surfStats?.metrics[metricDef.key];
+          if (!surfStats || surfStats.matches <= 0 || !dist) return null;
+          const isHit = metricDef.isBinary
+            ? dist.avg >= threshold
+            : metricDef.sortDir === 'asc'
+            ? dist.avg <= threshold
+            : dist.avg >= threshold;
+          const yearMatches: PlayersTemporalBucketMatch[] = player.matches
+            .filter(
+              (m) =>
+                m.seasonYear === yr.year &&
+                (surface === 'All' || m.baseSurface === surface) &&
+                getSafeMatchMetricValue(m, metricDef.key) !== null
+            )
+            .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
+            .map((m) => ({
+              matchId: m.matchId,
+              date: m.date,
+              opponentName: m.opponentName,
+              score: m.score,
+              won: m.won,
+              tournamentName: m.tournamentName,
+              round: m.round,
+              surface: m.baseSurface,
+              value: round1(getSafeMatchMetricValue(m, metricDef.key) ?? 0),
+            }));
+          const wins = yearMatches.length > 0 ? yearMatches.filter((m) => m.won).length : undefined;
+          const losses =
+            yearMatches.length > 0 ? yearMatches.length - (wins ?? 0) : undefined;
+          return {
+            matchId: `year-${yr.year}`,
+            date: String(yr.year),
+            opponentShort: String(yr.year),
+            opponentName: `Año ${yr.year}`,
+            fullLabel: `Año ${yr.year}`,
+            surface: surfaceLabel,
+            value: round1(dist.avg),
+            min: round1(dist.min),
+            max: round1(dist.max),
+            matchesCount: surfStats.matches,
+            wins,
+            losses,
+            matches: yearMatches.length > 0 ? yearMatches : undefined,
+            year: yr.year,
+            hasData: true,
+            isHit,
+          };
+        })
+        .filter((b): b is PlayersTemporalBucket => b !== null);
+
+      if (buckets.length > 0) {
+        const firstY = buckets[0].year ?? activeYear;
+        const lastY = buckets[buckets.length - 1].year ?? activeYear;
+        return {
+          buckets,
+          label: `Histórico por años · ${firstY}–${lastY}`,
+        };
+      }
+    }
+
+    // Fallback (e.g. when rivalTier filter is active): group REAL filteredMatches by seasonYear
+    const byYear = new Map<number, PlayersTemporalBucketMatch[]>();
+    for (const m of filteredMatches) {
+      const val = getSafeMatchMetricValue(m, metricDef.key);
+      if (val === null || !Number.isFinite(val)) continue;
+      const yr = m.seasonYear || Number(m.date.slice(0, 4));
+      if (!Number.isFinite(yr) || yr <= 0) continue;
+      const list = byYear.get(yr) ?? [];
+      list.push({
+        matchId: m.matchId,
+        date: m.date,
+        opponentName: m.opponentName,
+        score: m.score,
+        won: m.won,
+        tournamentName: m.tournamentName,
+        round: m.round,
+        surface: m.baseSurface,
+        value: round1(val),
+      });
+      byYear.set(yr, list);
+    }
+    const years = Array.from(byYear.keys()).sort((a, b) => a - b);
+    const buckets: PlayersTemporalBucket[] = years.map((yr) => {
+      const ms = (byYear.get(yr) ?? []).sort((a, b) =>
+        a.date < b.date ? 1 : a.date > b.date ? -1 : 0
+      );
+      const vals = ms.map((x) => x.value);
+      const avg = round1(vals.reduce((s, v) => s + v, 0) / vals.length);
+      const min = round1(Math.min(...vals));
+      const max = round1(Math.max(...vals));
+      const wins = ms.filter((x) => x.won).length;
+      const isHit = metricDef.isBinary
+        ? avg >= threshold
+        : metricDef.sortDir === 'asc'
+        ? avg <= threshold
+        : avg >= threshold;
+      return {
+        matchId: `year-${yr}`,
+        date: String(yr),
+        opponentShort: String(yr),
+        opponentName: `Año ${yr}`,
+        fullLabel: `Año ${yr}`,
+        surface: surfaceLabel,
+        value: avg,
+        min,
+        max,
+        matchesCount: ms.length,
+        wins,
+        losses: ms.length - wins,
+        matches: ms,
+        year: yr,
+        hasData: true,
+        isHit,
+      };
+    });
+    return {
+      buckets,
+      label:
+        years.length > 0
+          ? `Histórico por años · ${years[0]}–${years[years.length - 1]}`
+          : 'Histórico por años',
+    };
+  }
+
+  // SEASON -> strict calendar year Ene..Dic using REAL filteredMatches
+  const seasonYear =
+    filteredMatches.length > 0
+      ? Math.max(...filteredMatches.map((m) => m.seasonYear || Number(m.date.slice(0, 4)) || activeYear))
+      : activeYear;
+  const monthBuckets: PlayersTemporalBucketMatch[][] = Array.from({ length: 12 }, () => []);
+  for (const m of filteredMatches) {
+    const mYear = m.seasonYear || Number(m.date.slice(0, 4));
+    if (mYear !== seasonYear) continue;
+    const mIdx = Number(m.date.slice(5, 7)) - 1;
+    if (mIdx < 0 || mIdx > 11) continue;
+    const val = getSafeMatchMetricValue(m, metricDef.key);
+    if (val === null || !Number.isFinite(val)) continue;
+    monthBuckets[mIdx].push({
+      matchId: m.matchId,
+      date: m.date,
+      opponentName: m.opponentName,
+      score: m.score,
+      won: m.won,
+      tournamentName: m.tournamentName,
+      round: m.round,
+      surface: m.baseSurface,
+      value: round1(val),
+    });
+  }
+
+  const buckets: PlayersTemporalBucket[] = TEMPORAL_MONTHS_SHORT.map((shortLabel, idx) => {
+    const ms = [...monthBuckets[idx]].sort((a, b) =>
+      a.date < b.date ? 1 : a.date > b.date ? -1 : 0
+    );
+    if (ms.length === 0) {
+      return {
+        matchId: `month-${seasonYear}-${idx + 1}`,
+        date: `${seasonYear}-${String(idx + 1).padStart(2, '0')}`,
+        opponentShort: shortLabel,
+        opponentName: `${TEMPORAL_MONTHS_FULL[idx]} ${seasonYear}`,
+        fullLabel: `${TEMPORAL_MONTHS_FULL[idx]} ${seasonYear}`,
+        surface: surfaceLabel,
+        value: 0,
+        matchesCount: 0,
+        monthIndex: idx,
+        hasData: false,
+        isHit: false,
+      };
+    }
+    const vals = ms.map((x) => x.value);
+    const avg = round1(vals.reduce((s, v) => s + v, 0) / vals.length);
+    const min = round1(Math.min(...vals));
+    const max = round1(Math.max(...vals));
+    const wins = ms.filter((x) => x.won).length;
+    const isHit = metricDef.isBinary
+      ? avg >= threshold
+      : metricDef.sortDir === 'asc'
+      ? avg <= threshold
+      : avg >= threshold;
+    return {
+      matchId: `month-${seasonYear}-${idx + 1}`,
+      date: `${seasonYear}-${String(idx + 1).padStart(2, '0')}`,
+      opponentShort: shortLabel,
+      opponentName: `${TEMPORAL_MONTHS_FULL[idx]} ${seasonYear}`,
+      fullLabel: `${TEMPORAL_MONTHS_FULL[idx]} ${seasonYear}`,
+      surface: surfaceLabel,
+      value: avg,
+      min,
+      max,
+      matchesCount: ms.length,
+      wins,
+      losses: ms.length - wins,
+      matches: ms,
+      monthIndex: idx,
+      hasData: true,
+      isHit,
+    };
+  });
+
+  return {
+    buckets,
+    label: `Temporada ${seasonYear} por meses (Ene–Dic)`,
+  };
+}

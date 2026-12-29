@@ -3,7 +3,6 @@ import {
   ChevronDown,
   ChevronRight,
   Search,
-  Sparkles,
   X,
 } from 'lucide-react';
 import type { MetricDefinition, PlayerPropsMode, PlayerRecord } from '../../types/rapid';
@@ -17,13 +16,6 @@ import {
   DATA_BET_METRICS,
   formatRankingMetricValue,
 } from '../../engine/metricsCatalog';
-import { PodiumDeltaChip } from '../PodiumFloatingBadges';
-import {
-  NEON_PRIMARY_ACTIVE,
-  NEON_PRIMARY_INACTIVE,
-  NEON_SECONDARY_ACTIVE,
-  NEON_SECONDARY_INACTIVE,
-} from './neonStyles';
 
 export interface AccordionModeGroup {
   mode: PlayerPropsMode;
@@ -48,6 +40,30 @@ interface PlayersSidebarColumnProps {
   onSelectRival: (rivalId: string) => void;
   onClearRival: () => void;
   rivalSelectRef?: React.RefObject<HTMLSelectElement | null>;
+}
+
+function getSubTabDotColor(subTabId: string): string {
+  if (subTabId === 'SAQUE_QUIEBRE' || subTabId === 'SAQUE') return '#0EA5E9';
+  if (subTabId === 'JUEGOS_HANDICAP') return '#F59E0B';
+  if (subTabId === 'SETS_RESULTADOS') return '#8B5CF6';
+  return '#10B981';
+}
+
+function formatCompactDelta(delta: number, metricDef: MetricDefinition): string {
+  if (!Number.isFinite(delta) || Math.abs(delta) < 0.005) {
+    return '0,0';
+  }
+  const absVal = Math.abs(delta);
+  const decimals =
+    metricDef.format === 'pct' || metricDef.isBinary
+      ? 1
+      : absVal >= 10
+      ? 1
+      : metricDef.key === 'tiebreaksPerMatch'
+      ? 2
+      : 1;
+  const formatted = absVal.toFixed(decimals).replace('.', ',');
+  return `${delta > 0 ? '+' : '-'}${formatted}`;
 }
 
 export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
@@ -134,205 +150,261 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
   );
 
   return (
-    <aside className="lg:col-span-3 flex flex-col gap-2 min-w-0 lg:h-[576px]">
-      {/* Search input + Exclusive Collapsible Metric Accordion (Data Bet 19 & Data Analytics 28) */}
-      <div className="bg-[#080F1E] border border-white/10 rounded-xl p-2 flex flex-col gap-1.5 flex-1 min-h-0">
-        {/* Search bar */}
-        <div className="relative shrink-0">
-          <Search className="w-3.5 h-3.5 text-slate-300 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar métrica..."
-            aria-label="Buscar métrica"
-            className="w-full h-9 pl-8 pr-7 rounded-lg bg-[#0B1324] border border-white/15 text-[13px] text-white placeholder:text-slate-300 focus:outline-none focus:border-[#00C8FF] transition-colors"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              aria-label="Limpiar búsqueda de métrica"
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
-        </div>
+    <aside className="relative overflow-hidden rounded-[16px] bg-[#0B1220] border border-[#1E293B] p-3 flex flex-col gap-2.5 shadow-[0_14px_34px_rgba(0,0,0,0.55)] min-w-0 lg:min-h-[580px] h-full">
+      {/* 1px centered top specular line */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#0EA5E9]/40 to-transparent"
+      />
 
-        {/* Scrollable Accordion body — fixed height container so Proyección vs Rival never shifts */}
-        <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-1 scrollbar-thin-subtle">
-          {filteredGroups.length === 0 ? (
-            <div className="py-6 text-center text-xs text-slate-300">
-              Sin métricas para «{searchQuery}».
-            </div>
-          ) : (
-            filteredGroups.map((group) => {
-              const modeKey = toAccordionMode(group.mode);
-              const isModeOpen = normalizedQuery ? true : expandedMode === modeKey;
-              const fallbackTotal =
-                group.mode === 'DATA_BET' ? DATA_BET_METRICS.length : DATA_ANALYTICS_METRICS.length;
+      {/* Search bar (h=34px) */}
+      <div className="relative shrink-0 z-10">
+        <Search className="w-3.5 h-3.5 text-[#64748B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          type="text"
+          value={searchQuery}
+          onChange={(e) => setSearchQuery(e.target.value)}
+          placeholder="Buscar métrica..."
+          aria-label="Buscar métrica"
+          className="w-full h-[34px] pl-8 pr-7 rounded-[8px] bg-[#0D1526] border border-[#1E293B] text-[12px] text-[#F8FAFC] placeholder:text-[#64748B] focus:outline-none focus:border-[#0EA5E9]/70 transition-colors"
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            onClick={() => setSearchQuery('')}
+            aria-label="Limpiar búsqueda de métrica"
+            className="absolute right-2 top-1/2 -translate-y-1/2 text-[#64748B] hover:text-[#F8FAFC] cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
 
-              return (
-                <div
-                  key={group.mode}
-                  className="rounded-lg bg-[#060C18]/75 border border-white/[0.06] overflow-hidden"
+      {/* Scrollable Accordion body */}
+      <div className="relative z-10 flex-1 min-h-0 overflow-y-auto pr-0.5 space-y-1.5 scrollbar-thin-subtle">
+        {filteredGroups.length === 0 ? (
+          <div className="py-6 text-center text-[12px] text-[#94A3B8]">
+            Sin métricas para «{searchQuery}».
+          </div>
+        ) : (
+          filteredGroups.map((group) => {
+            const modeKey = toAccordionMode(group.mode);
+            const isModeOpen = normalizedQuery ? true : expandedMode === modeKey;
+            const fallbackTotal =
+              group.mode === 'DATA_BET' ? DATA_BET_METRICS.length : DATA_ANALYTICS_METRICS.length;
+            const isBet = group.mode === 'DATA_BET';
+            const modeDotColor = isBet ? '#10B981' : '#8B5CF6';
+
+            return (
+              <div key={group.mode} className="space-y-1.5">
+                {/* Accordion mode header (Data Bet / Data Analytics) */}
+                <button
+                  type="button"
+                  onClick={() => toggleMode(group.mode)}
+                  aria-expanded={isModeOpen}
+                  className={`w-full px-2.5 py-2 flex items-center justify-between text-[12px] whitespace-nowrap transition-colors cursor-pointer ${
+                    isModeOpen
+                      ? isBet
+                        ? 'rounded-[9px] bg-gradient-to-r from-[#10B981]/15 to-[#111B2E]/90 border border-[#10B981]/35 font-bold text-[#F8FAFC]'
+                        : 'rounded-[9px] bg-gradient-to-r from-[#8B5CF6]/15 to-[#111B2E]/90 border border-[#8B5CF6]/35 font-bold text-[#F8FAFC]'
+                      : 'rounded-[8px] bg-[#0D1526]/80 border border-[#1E293B]/80 font-semibold text-[#94A3B8] hover:border-[#334155] hover:text-[#CBD5E1]'
+                  }`}
                 >
-                  <button
-                    type="button"
-                    onClick={() => toggleMode(group.mode)}
-                    aria-expanded={isModeOpen}
-                    className={`w-full h-8 px-3 rounded-full flex items-center justify-between text-xs whitespace-nowrap transition-all duration-200 cursor-pointer ${
-                      isModeOpen
-                        ? NEON_PRIMARY_ACTIVE
-                        : NEON_PRIMARY_INACTIVE
-                    }`}
-                  >
-                    <span className="flex items-center gap-1.5 truncate">
-                      {isModeOpen ? (
-                        <ChevronDown className="w-3.5 h-3.5 text-slate-950 shrink-0 transition-transform duration-200" />
-                      ) : (
-                        <ChevronRight className="w-3.5 h-3.5 text-emerald-400/80 shrink-0 transition-transform duration-200" />
-                      )}
-                      <span className="truncate">
-                        {group.label}{' '}
-                        <span
-                          className={`font-mono text-[11.5px] font-bold tabular-nums ${
-                            isModeOpen ? 'text-slate-900' : 'text-slate-200'
-                          }`}
-                        >
-                          ({group.totalCount || fallbackTotal})
-                        </span>
-                      </span>
+                  <span className="flex items-center gap-2 truncate min-w-0">
+                    {isModeOpen ? (
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{
+                          backgroundColor: modeDotColor,
+                          boxShadow: `0 0 8px ${modeDotColor}`,
+                        }}
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <ChevronRight className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                    )}
+                    {!isModeOpen && (
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: modeDotColor }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span className="truncate tabular-nums">
+                      {group.label} ({group.totalCount || fallbackTotal})
                     </span>
-                  </button>
+                  </span>
+                  {isModeOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-[#94A3B8] shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5 text-[#64748B] shrink-0 -rotate-90" />
+                  )}
+                </button>
 
-                  <div
-                    className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
-                      isModeOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
-                    }`}
-                    aria-hidden={!isModeOpen}
-                  >
-                    <div className="overflow-hidden">
-                      <div className="px-1.5 pb-1 pt-1 space-y-0.5">
-                        {group.subTabs.map((sub) => {
-                          const isSubOpen = normalizedQuery
-                            ? true
-                            : isModeOpen && expandedSubcategory === sub.def.id;
+                <div
+                  className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+                    isModeOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'
+                  }`}
+                  aria-hidden={!isModeOpen}
+                >
+                  <div className="overflow-hidden">
+                    <div className="space-y-1.5 pt-0.5">
+                      {group.subTabs.map((sub) => {
+                        const isSubOpen = normalizedQuery
+                          ? true
+                          : isModeOpen && expandedSubcategory === sub.def.id;
+                        const dotColor = getSubTabDotColor(sub.def.id);
 
-                          return (
-                            <div key={sub.def.id} className="space-y-0.5">
+                        return (
+                          <div key={sub.def.id} className="space-y-1">
+                            {isSubOpen ? (
                               <button
                                 type="button"
                                 tabIndex={isModeOpen ? 0 : -1}
                                 onClick={() => toggleSubTab(group.mode, sub.def.id)}
                                 aria-expanded={isSubOpen}
-                                className={`w-full h-8 px-3 rounded-lg flex items-center justify-between text-xs whitespace-nowrap transition-all duration-200 cursor-pointer ${
-                                  isSubOpen
-                                    ? NEON_SECONDARY_ACTIVE
-                                    : NEON_SECONDARY_INACTIVE
-                                }`}
+                                className="w-full px-1.5 py-0.5 flex items-center justify-between text-[10.5px] font-semibold text-[#64748B] hover:text-[#94A3B8] whitespace-nowrap transition-colors cursor-pointer"
                               >
-                                <span className="flex items-center gap-1 truncate">
-                                  {isSubOpen ? (
-                                    <ChevronDown className="w-3.5 h-3.5 text-white shrink-0 transition-transform duration-200" />
-                                  ) : (
-                                    <ChevronRight className="w-3.5 h-3.5 text-sky-400/70 shrink-0 transition-transform duration-200" />
-                                  )}
-                                  <span className="truncate">{sub.def.label}</span>
+                                <span className="truncate tabular-nums">
+                                  {sub.def.label} ({sub.items.length})
                                 </span>
-                                <span
-                                  className={`font-mono text-[11px] font-semibold tabular-nums shrink-0 ${
-                                    isSubOpen ? 'text-white' : 'text-slate-300'
-                                  }`}
-                                >
-                                  ({sub.items.length})
-                                </span>
+                                <ChevronDown className="w-3 h-3 shrink-0" />
                               </button>
-
-                              <div
-                                className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
-                                  isSubOpen
-                                    ? 'grid-rows-[1fr] opacity-100'
-                                    : 'grid-rows-[0fr] opacity-0'
-                                }`}
-                                aria-hidden={!isSubOpen}
+                            ) : (
+                              <button
+                                type="button"
+                                tabIndex={isModeOpen ? 0 : -1}
+                                onClick={() => toggleSubTab(group.mode, sub.def.id)}
+                                aria-expanded={isSubOpen}
+                                className="w-full rounded-[8px] bg-[#0D1526]/80 border border-[#1E293B]/80 px-2.5 py-2 flex items-center justify-between text-[12px] font-medium text-[#94A3B8] hover:border-[#334155] hover:text-[#CBD5E1] whitespace-nowrap transition-colors cursor-pointer"
                               >
-                                <div className="overflow-hidden">
-                                  <div className="space-y-0.5 pl-1 py-0.5">
-                                    {sub.items.map((item) => {
-                                      const isActive = item.def.key === activeMetricKey;
-                                      const rawDelta =
-                                        (item.windowAvg ?? 0) -
-                                        (item.baselineAvg ?? item.windowAvg ?? 0);
-                                      const positive = item.isPositive;
+                                <span className="flex items-center gap-1.5 truncate min-w-0">
+                                  <ChevronRight className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                                  <span
+                                    className="w-1.5 h-1.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: dotColor }}
+                                    aria-hidden="true"
+                                  />
+                                  <span className="truncate tabular-nums">
+                                    {sub.def.label} ({sub.items.length})
+                                  </span>
+                                </span>
+                                <ChevronDown className="w-3.5 h-3.5 text-[#64748B] shrink-0" />
+                              </button>
+                            )}
 
-                                      return (
-                                        <button
-                                          key={item.def.key}
-                                          type="button"
-                                          tabIndex={isSubOpen ? 0 : -1}
-                                          onClick={() =>
-                                            handleMetricClick(group.mode, sub.def.id, item.def.key)
-                                          }
-                                          aria-pressed={isActive}
-                                          className={`w-full h-9 px-2.5 rounded-lg flex items-center justify-between gap-1.5 text-[12.5px] transition-all duration-200 cursor-pointer ${
+                            <div
+                              className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out ${
+                                isSubOpen
+                                  ? 'grid-rows-[1fr] opacity-100'
+                                  : 'grid-rows-[0fr] opacity-0'
+                              }`}
+                              aria-hidden={!isSubOpen}
+                            >
+                              <div className="overflow-hidden">
+                                <div className="space-y-1 py-0.5">
+                                  {sub.items.map((item) => {
+                                    const isActive = item.def.key === activeMetricKey;
+                                    const rawDelta =
+                                      (item.windowAvg ?? 0) -
+                                      (item.baselineAvg ?? item.windowAvg ?? 0);
+                                    const isDeltaNeg = rawDelta < -0.005;
+                                    const isDeltaPos = rawDelta > 0.005;
+                                    const deltaLabel = formatCompactDelta(rawDelta, item.def);
+                                    const arrow = isDeltaNeg ? '▾' : isDeltaPos ? '▴' : '·';
+
+                                    return (
+                                      <button
+                                        key={item.def.key}
+                                        type="button"
+                                        tabIndex={isSubOpen ? 0 : -1}
+                                        onClick={() =>
+                                          handleMetricClick(group.mode, sub.def.id, item.def.key)
+                                        }
+                                        aria-pressed={isActive}
+                                        className={`w-full flex items-center justify-between gap-1.5 transition-colors cursor-pointer ${
+                                          isActive
+                                            ? 'relative overflow-hidden rounded-[10px] bg-gradient-to-r from-[#0EA5E9]/25 via-[#2563EB]/18 to-[#111B2E]/90 border border-[#0EA5E9]/65 px-2.5 py-2 text-[12px] shadow-[0_0_16px_rgba(14,165,233,0.18)]'
+                                            : 'rounded-[8px] px-2.5 py-1.5 border border-transparent hover:bg-[#111B2E]/80 text-[12px]'
+                                        }`}
+                                      >
+                                        {isActive && (
+                                          <span
+                                            aria-hidden="true"
+                                            className="absolute left-0 top-1.5 bottom-1.5 w-[3px] rounded-full bg-[#38BDF8] shadow-[0_0_10px_#0EA5E9]"
+                                          />
+                                        )}
+                                        <span
+                                          className={`truncate text-left flex-1 min-w-0 ${
                                             isActive
-                                              ? 'bg-sky-500/20 border border-sky-300/80 text-white font-semibold shadow-[0_0_9px_rgba(14,165,233,0.28),inset_0_1px_1px_rgba(255,255,255,0.18)]'
-                                              : 'bg-slate-900/75 border border-slate-700/75 text-slate-100 font-medium hover:border-sky-400/60 hover:text-white hover:shadow-[0_0_9px_rgba(14,165,233,0.24)]'
+                                              ? 'font-bold text-[#F8FAFC] pl-1'
+                                              : 'font-medium text-[#CBD5E1]'
                                           }`}
                                         >
-                                          <span className="truncate text-left flex-1 min-w-0">
-                                            {item.def.label}
-                                          </span>
-                                          <PodiumDeltaChip
-                                            delta={rawDelta}
-                                            metricDef={item.def}
-                                          />
+                                          {item.def.label}
+                                        </span>
+
+                                        <span className="flex items-center gap-1.5 shrink-0">
                                           <span
-                                            className={`font-mono text-[12.5px] font-bold tabular-nums shrink-0 min-w-[36px] text-right ${
+                                            className={`inline-flex items-center gap-0.5 rounded-[5px] px-1.5 py-[1px] text-[10px] font-bold tabular-nums whitespace-nowrap border ${
                                               isActive
-                                                ? 'text-sky-100'
-                                                : positive
-                                                ? 'text-[#34F5A4]'
-                                                : 'text-[#FF7D85]'
+                                                ? isDeltaNeg
+                                                  ? 'bg-[#F43F5E]/20 border-[#F43F5E]/55 text-[#FDA4AF]'
+                                                  : isDeltaPos
+                                                  ? 'bg-[#10B981]/20 border-[#10B981]/50 text-[#6EE7B7]'
+                                                  : 'bg-[#111B2E] border-[#334155] text-[#CBD5E1]'
+                                                : isDeltaNeg
+                                                ? 'border-transparent text-[#FB7185]'
+                                                : isDeltaPos
+                                                ? 'border-transparent text-[#34D399]'
+                                                : 'border-transparent text-[#64748B]'
+                                            }`}
+                                          >
+                                            <span>{arrow}</span>
+                                            <span>{deltaLabel}</span>
+                                          </span>
+
+                                          <span
+                                            className={`tabular-nums whitespace-nowrap min-w-[34px] text-right ${
+                                              isActive
+                                                ? 'text-[12.5px] font-black text-[#F8FAFC]'
+                                                : 'text-[12px] font-bold text-[#F8FAFC]'
                                             }`}
                                           >
                                             {item.valueFormatted}
                                           </span>
-                                        </button>
-                                      );
-                                    })}
-                                  </div>
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
                                 </div>
                               </div>
                             </div>
-                          );
-                        })}
-                      </div>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>
-              );
-            })
-          )}
-        </div>
+              </div>
+            );
+          })
+        )}
       </div>
 
-      {/* Bottom Card: Proyección vs Rival (anchored lower and compact so full accordion stays visible) */}
-      <div className="bg-[#080F1E] border border-white/10 rounded-xl p-2 flex flex-col gap-1 shrink-0">
+      {/* Bottom 3D Obsidian Card: Proyección vs Rival */}
+      <div className="relative z-10 rounded-[10px] bg-gradient-to-b from-[#131E33] to-[#0D1526] border border-[#1E293B] p-2.5 mt-auto shrink-0 flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-white">
-            <Sparkles className="w-3.5 h-3.5 text-[#00C8FF] shrink-0" />
+          <span className="text-[12px] font-bold text-[#F8FAFC] truncate">
             Proyección vs Rival
           </span>
           {selectedRival && (
-            <span className="font-mono font-bold text-[12px] tabular-nums text-[#00E676]">
+            <span className="text-[11px] font-bold tabular-nums whitespace-nowrap text-[#34D399]">
               {projFormatted}{' '}
               <span
-                className={`text-[11px] font-semibold ${
-                  projection.edgeVsLine >= 0 ? 'text-[#00E676]' : 'text-[#FF4D4D]'
-                }`}
+                className={
+                  projection.edgeVsLine >= 0 ? 'text-[#34D399]' : 'text-[#FB7185]'
+                }
               >
                 ({projection.edgeVsLine >= 0 ? '+' : ''}
                 {projection.edgeVsLine.toFixed(1)})
@@ -341,13 +413,13 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
           )}
         </div>
 
-        <p className="text-[12px] text-slate-200 leading-snug truncate">
-          {selectedRival
-            ? projection.rationale
-            : 'Seleccioná un rival para proyectar este mercado'}
-        </p>
+        {selectedRival && (
+          <p className="text-[11px] text-[#94A3B8] leading-snug truncate">
+            {projection.rationale}
+          </p>
+        )}
 
-        <div className="flex items-center gap-1.5 mt-0.5">
+        <div className="flex items-center gap-1.5">
           <div className="relative flex-1 min-w-0">
             <label htmlFor="players-select-rival" className="sr-only">
               Seleccionar rival para proyección
@@ -357,26 +429,28 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
               id="players-select-rival"
               value={selectedRival?.identity.playerId ?? ''}
               onChange={(e) => onSelectRival(e.target.value)}
-              className={`w-full h-8 pl-3 pr-7 rounded-full text-xs appearance-none truncate transition-all duration-200 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 ${
-                selectedRival ? NEON_SECONDARY_ACTIVE : NEON_SECONDARY_INACTIVE
+              className={`w-full h-[30px] pl-2.5 pr-7 rounded-[8px] bg-[#0B1220] border text-[11.5px] font-medium appearance-none truncate transition-colors cursor-pointer focus:outline-none focus-visible:border-[#0EA5E9] ${
+                selectedRival
+                  ? 'border-[#0EA5E9]/55 text-[#F8FAFC]'
+                  : 'border-[#1E293B] text-[#94A3B8] hover:border-[#334155] hover:text-[#CBD5E1]'
               }`}
             >
-              <option value="" className="bg-[#0B1324] text-slate-200">
+              <option value="" className="bg-[#0B1220] text-[#CBD5E1]">
                 Elegir rival...
               </option>
               {rivalOptions.map((p) => (
                 <option
                   key={p.identity.playerId}
                   value={p.identity.playerId}
-                  className="bg-[#0B1324] text-slate-100"
+                  className="bg-[#0B1220] text-[#F8FAFC]"
                 >
                   vs #{p.identity.latestRank} {p.identity.officialName}
                 </option>
               ))}
             </select>
             <ChevronDown
-              className={`w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none ${
-                selectedRival ? 'text-white' : 'text-sky-400'
+              className={`w-3.5 h-3.5 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none ${
+                selectedRival ? 'text-[#38BDF8]' : 'text-[#64748B]'
               }`}
               aria-hidden="true"
             />
@@ -386,7 +460,7 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
               type="button"
               onClick={onClearRival}
               aria-label="Quitar rival seleccionado"
-              className={`h-8 w-8 rounded-full flex items-center justify-center shrink-0 transition-all duration-200 cursor-pointer ${NEON_SECONDARY_INACTIVE}`}
+              className="h-[30px] w-[30px] rounded-[8px] bg-[#0B1220] border border-[#1E293B] text-[#94A3B8] hover:border-[#334155] hover:text-[#F8FAFC] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>

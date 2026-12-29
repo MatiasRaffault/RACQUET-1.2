@@ -7,6 +7,7 @@ import {
   Gauge,
   GitCompareArrows,
   Home,
+  TrendingUp,
 } from 'lucide-react';
 import type {
   LiveSurfaceKey,
@@ -104,20 +105,36 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
   const [period, setPeriod] = useState<RankingStatsWindowKey>('U15');
   const [surface, setSurface] = useState<LiveSurfaceKey>('All');
   const [h2hOnly, setH2hOnly] = useState<boolean>(false);
-  const [activeCardTab, setActiveCardTab] = useState<'gauge' | 'split' | 'medical' | 'load'>('gauge');
-  const [lastChartTab, setLastChartTab] = useState<'gauge' | 'split'>('gauge');
+  const [activeCardTab, setActiveCardTab] = useState<
+    'gauge' | 'split' | 'telemetry-curve' | 'index-curve' | 'medical' | 'load'
+  >('gauge');
+  const [lastChartTab, setLastChartTab] = useState<
+    'gauge' | 'split' | 'telemetry-curve' | 'index-curve'
+  >('gauge');
   const [loadWindow, setLoadWindow] = useState<LoadWindowKey>('14D');
   const [loadFormat, setLoadFormat] = useState<LoadFormatFilter>('MIXTO');
   const [isChartMenuOpen, setIsChartMenuOpen] = useState<boolean>(false);
   const [chartAuraFlash, setChartAuraFlash] = useState<boolean>(false);
   const [rivalTierFilter, setRivalTierFilter] = useState<RivalTierId | null>(null);
   const [customLine, setCustomLine] = useState<number | null>(null);
+  const [liveNow, setLiveNow] = useState<Date>(() => new Date());
 
   const rivalSelectRef = useRef<HTMLSelectElement | null>(null);
   const chartMenuRef = useRef<HTMLDivElement | null>(null);
   const auraTimerRef = useRef<number | null>(null);
 
-  const isChartTabActive = activeCardTab === 'gauge' || activeCardTab === 'split';
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setLiveNow(new Date());
+    }, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const isChartTabActive =
+    activeCardTab === 'gauge' ||
+    activeCardTab === 'split' ||
+    activeCardTab === 'telemetry-curve' ||
+    activeCardTab === 'index-curve';
 
   const triggerChartAuraFlash = () => {
     if (auraTimerRef.current !== null) {
@@ -358,20 +375,20 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
   const competitiveLoadByWindow = useMemo(() => {
     if (!selectedPlayer) return null;
     return {
-      '14D': computePlayerLoad(selectedPlayer, tourPlayers, '14D', loadFormat),
-      '30D': computePlayerLoad(selectedPlayer, tourPlayers, '30D', loadFormat),
+      '14D': computePlayerLoad(selectedPlayer, tourPlayers, '14D', loadFormat, liveNow),
+      '30D': computePlayerLoad(selectedPlayer, tourPlayers, '30D', loadFormat, liveNow),
     };
-  }, [selectedPlayer, tourPlayers, loadFormat]);
+  }, [selectedPlayer, tourPlayers, loadFormat, liveNow]);
 
   const medicalProfile = useMemo(() => {
     if (!selectedPlayer || !heroKpis || !competitiveLoadByWindow) return null;
     return getPlayerMedicalProfile(
       selectedPlayer,
       heroKpis.courtHours30d,
-      undefined,
+      liveNow,
       competitiveLoadByWindow['30D'].icc
     );
-  }, [selectedPlayer, heroKpis, competitiveLoadByWindow]);
+  }, [selectedPlayer, heroKpis, competitiveLoadByWindow, liveNow]);
 
   const activeMetricRankPos = useMemo(() => {
     if (!selectedPlayer) return 1;
@@ -401,14 +418,13 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       : '#FF4D4D';
 
   const matchupFooter = (
-    <div className="bg-[#080F1E] border border-white/10 rounded-xl px-3.5 py-2 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-      <div className="flex items-center gap-2 text-xs text-slate-200 min-w-0">
-        <Activity className="w-3.5 h-3.5 text-[#00C8FF] shrink-0" />
+    <div className="h-[38px] rounded-[10px] bg-[#111B2E]/90 border border-[#1E293B] px-3 flex items-center justify-between gap-2">
+      <div className="flex items-center gap-2 text-[12px] text-[#CBD5E1] min-w-0">
         {selectedRival ? (
           <span className="truncate">
             Cruce activo:{' '}
-            <strong className="text-white">{selectedPlayer.identity.officialName}</strong> vs{' '}
-            <strong className="text-[#29D3FF]">{selectedRival.identity.officialName}</strong> (#
+            <strong className="text-[#F8FAFC]">{selectedPlayer.identity.officialName}</strong> vs{' '}
+            <strong className="text-[#38BDF8]">{selectedRival.identity.officialName}</strong> (#
             {selectedRival.identity.latestRank}) · proyección ajustada al rival y superficie.
           </span>
         ) : (
@@ -427,10 +443,10 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               }
             : focusRivalPicker
         }
-        className={`self-start sm:self-auto inline-flex items-center justify-center gap-1 h-8 px-3.5 rounded-full text-xs whitespace-nowrap shrink-0 transition-all duration-200 cursor-pointer ${NEON_SECONDARY_INACTIVE}`}
+        className="inline-flex items-center justify-center gap-1 h-[26px] px-3 rounded-[8px] bg-[#0B1220] border border-[#0EA5E9]/55 text-[11.5px] font-bold text-[#F8FAFC] whitespace-nowrap shrink-0 transition-colors hover:bg-[#0EA5E9]/15 hover:border-[#0EA5E9] cursor-pointer"
       >
         <span>{selectedRival ? 'Quitar rival' : 'Elegir rival'}</span>
-        {!selectedRival && <ChevronRight className="w-3.5 h-3.5 text-sky-400" />}
+        {!selectedRival && <span aria-hidden="true" className="text-[#38BDF8]">→</span>}
       </button>
     </div>
   );
@@ -467,14 +483,14 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
         }
       />
 
-      {/* 2. Folder Tabs (Home return-to-chart tab, "Tipo de gráfico" selector, Historial Médico) */}
-      <div className="mt-2.5 relative">
+      {/* 2. DB6 Obsidian Neon Tabs + Main Panel */}
+      <div className="mt-3 relative flex flex-col gap-3 font-['Inter',system-ui,sans-serif] text-[#F8FAFC]">
         <div
-          className="flex items-end gap-1.5 relative z-30"
+          className="h-[40px] rounded-[12px] bg-[#0B1220] border border-[#1E293B] px-2.5 flex items-center gap-1.5 relative z-30 shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
           role="tablist"
           aria-label="Modo de visualización"
         >
-          {/* Compact Home Tab: instant 1-tap return to the active/default chart + active aura */}
+          {/* Active/Home Tab: Gráfico */}
           <button
             type="button"
             role="tab"
@@ -483,6 +499,10 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             title={
               lastChartTab === 'split'
                 ? 'Ir al gráfico (Split Delta)'
+                : lastChartTab === 'telemetry-curve'
+                ? 'Ir al gráfico (Curva Telemetría)'
+                : lastChartTab === 'index-curve'
+                ? 'Ir al gráfico (Curva Index)'
                 : 'Ir al gráfico (Margin Gauge)'
             }
             aria-selected={isChartTabActive}
@@ -491,43 +511,56 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               setActiveCardTab(lastChartTab);
               triggerChartAuraFlash();
             }}
-            className={`h-9 px-3.5 rounded-t-xl rounded-b-none border-b-0 text-xs flex items-center justify-center gap-1.5 whitespace-nowrap transition-all duration-200 cursor-pointer shrink-0 ${
+            className={`relative h-full px-3.5 flex items-center gap-1.5 text-[12.5px] whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
               isChartTabActive
-                ? `${NEON_PRIMARY_ACTIVE} -mb-[1px]`
-                : 'bg-slate-900/80 border border-emerald-400/55 text-emerald-200 font-semibold hover:border-emerald-300 hover:text-white hover:shadow-[0_0_12px_rgba(16,185,129,0.35)]'
+                ? 'font-bold text-[#F8FAFC] bg-[#111B2E]/70'
+                : 'font-semibold text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
             <Home className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span className="sr-only sm:not-sr-only font-semibold">Gráfico</span>
+            <span className="sr-only sm:not-sr-only">Gráfico</span>
+            {isChartTabActive && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#10B981] shadow-[0_0_10px_#0EA5E9]"
+              />
+            )}
           </button>
 
-          {/* Chart Type Selector Dropdown: always opens Margin Gauge / Split Delta */}
-          <div ref={chartMenuRef} className="relative">
+          {/* Chart Type Selector Dropdown: Margin Gauge / Split Delta / Curva Telemetría / Curva Index */}
+          <div ref={chartMenuRef} className="relative h-full flex items-center py-1">
             <button
               type="button"
               role="tab"
               data-testid="tab-chart-type"
-              aria-selected={false}
+              aria-selected={
+                activeCardTab === 'telemetry-curve' || activeCardTab === 'index-curve'
+              }
               aria-haspopup="menu"
               aria-expanded={isChartMenuOpen}
               onClick={() => setIsChartMenuOpen((prev) => !prev)}
-              className={`h-9 px-4 rounded-t-xl rounded-b-none border border-b-0 text-xs flex items-center gap-2 whitespace-nowrap transition-all duration-200 cursor-pointer ${
-                isChartMenuOpen
-                  ? 'bg-[#0F1E33] border-emerald-300/85 text-white font-semibold shadow-[0_0_12px_rgba(16,185,129,0.32)] -mb-[1px]'
-                  : isChartTabActive
-                  ? 'bg-[#0B1324] border-emerald-400/50 text-emerald-100 font-semibold hover:border-emerald-300 hover:text-white -mb-[1px]'
-                  : NEON_PRIMARY_INACTIVE
+              className={`h-full px-3 rounded-[8px] flex items-center gap-1.5 text-[12.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                activeCardTab === 'telemetry-curve' || activeCardTab === 'index-curve'
+                  ? 'border border-[#0EA5E9]/55 bg-[#0EA5E9]/12 text-[#F8FAFC] shadow-[0_0_12px_rgba(14,165,233,0.18)]'
+                  : isChartMenuOpen
+                  ? 'border border-transparent text-[#F8FAFC] bg-[#111B2E]/60'
+                  : 'border border-transparent text-[#94A3B8] hover:text-[#F8FAFC]'
               }`}
             >
-              {lastChartTab === 'split' ? (
-                <GitCompareArrows className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              ) : (
-                <Gauge className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              )}
-              <span>Tipo de gráfico</span>
+              <span>
+                {activeCardTab === 'telemetry-curve'
+                  ? 'Tipo de gráfico: Curva'
+                  : activeCardTab === 'index-curve'
+                  ? 'Tipo de gráfico: Curva Index'
+                  : 'Tipo de gráfico'}
+              </span>
               <ChevronDown
                 className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
-                  isChartMenuOpen ? 'rotate-180' : ''
+                  isChartMenuOpen
+                    ? 'rotate-180 text-[#38BDF8]'
+                    : activeCardTab === 'telemetry-curve' || activeCardTab === 'index-curve'
+                    ? 'text-[#38BDF8]'
+                    : ''
                 }`}
                 aria-hidden="true"
               />
@@ -537,22 +570,36 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               <div
                 role="menu"
                 aria-label="Opciones de tipo de gráfico"
-                className="absolute left-0 top-full mt-1.5 min-w-[208px] rounded-xl bg-[#0B1220]/98 border border-slate-700/80 shadow-[0_12px_32px_rgba(2,6,23,0.75)] backdrop-blur-md p-1.5 z-40"
+                className="absolute left-0 top-full mt-1.5 min-w-[270px] rounded-[12px] bg-[#0B1220]/98 border border-[#1E293B] shadow-[0_14px_34px_rgba(0,0,0,0.75)] backdrop-blur-md p-1.5 z-40"
               >
                 {(
                   [
                     {
                       id: 'gauge' as const,
                       label: 'Margin Gauge',
+                      sublabel: undefined,
                       Icon: Gauge,
                     },
                     {
                       id: 'split' as const,
                       label: 'Split Delta',
+                      sublabel: undefined,
                       Icon: GitCompareArrows,
                     },
+                    {
+                      id: 'telemetry-curve' as const,
+                      label: 'Curva Telemetría',
+                      sublabel: 'Spline bicolor OVER/UNDER + media móvil',
+                      Icon: TrendingUp,
+                    },
+                    {
+                      id: 'index-curve' as const,
+                      label: 'Curva Index',
+                      sublabel: 'Curva spline bicolor de Top Index',
+                      Icon: Activity,
+                    },
                   ] as const
-                ).map(({ id, label, Icon }) => {
+                ).map(({ id, label, sublabel, Icon }) => {
                   const isActiveChart = activeCardTab === id;
                   const isSavedDefault = lastChartTab === id;
                   return (
@@ -566,19 +613,26 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                         setActiveCardTab(id);
                         setIsChartMenuOpen(false);
                       }}
-                      className={`w-full h-9 px-3 rounded-lg text-xs flex items-center justify-between gap-3 whitespace-nowrap transition-all duration-150 cursor-pointer ${
+                      className={`w-full ${sublabel ? 'min-h-[46px] py-1.5' : 'h-9'} px-3 rounded-[8px] text-[12px] flex items-center justify-between gap-3 transition-colors cursor-pointer text-left ${
                         isActiveChart
-                          ? `${NEON_PRIMARY_ACTIVE}`
+                          ? 'bg-gradient-to-r from-[#0EA5E9]/25 to-[#2563EB]/20 border border-[#0EA5E9]/60 text-[#F8FAFC] font-bold shadow-[0_0_12px_rgba(14,165,233,0.22)]'
                           : isSavedDefault
-                          ? 'bg-sky-500/15 text-sky-100 border border-sky-400/40 font-semibold hover:bg-sky-500/25'
-                          : 'text-slate-200 hover:bg-slate-800/80 hover:text-white font-medium'
+                          ? 'bg-[#111B2E] text-[#38BDF8] border border-[#0EA5E9]/35 font-semibold hover:bg-[#131E33]'
+                          : 'text-[#CBD5E1] hover:bg-[#111B2E] hover:text-[#F8FAFC] font-medium border border-transparent'
                       }`}
                     >
-                      <span className="inline-flex items-center gap-2">
+                      <span className="inline-flex items-center gap-2 min-w-0">
                         <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                        <span>{label}</span>
+                        <span className="min-w-0">
+                          <span className="block whitespace-nowrap">{label}</span>
+                          {sublabel && (
+                            <span className="block text-[10px] font-medium text-[#94A3B8] leading-tight mt-0.5 whitespace-nowrap">
+                              {sublabel}
+                            </span>
+                          )}
+                        </span>
                       </span>
-                      {isSavedDefault && <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
+                      {isSavedDefault && <Check className="w-3.5 h-3.5 shrink-0 text-[#38BDF8]" aria-hidden="true" />}
                     </button>
                   );
                 })}
@@ -586,7 +640,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             )}
           </div>
 
-          {/* Adjacent Folder Tab: Historial Médico */}
+          {/* Adjacent Tab: Historial Médico */}
           <button
             type="button"
             role="tab"
@@ -596,134 +650,150 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               setIsChartMenuOpen(false);
               setActiveCardTab('medical');
             }}
-            className={`h-9 px-4 rounded-t-xl rounded-b-none border-b-0 text-xs flex items-center gap-2 whitespace-nowrap transition-all duration-200 cursor-pointer ${
+            className={`relative h-full px-3.5 flex items-center gap-1.5 text-[12.5px] whitespace-nowrap transition-colors cursor-pointer ${
               activeCardTab === 'medical'
-                ? `${NEON_SECONDARY_ACTIVE} -mb-[1px]`
-                : NEON_SECONDARY_INACTIVE
+                ? 'font-bold text-[#F8FAFC] bg-[#111B2E]/70'
+                : 'font-semibold text-[#94A3B8] hover:text-[#F8FAFC]'
             }`}
           >
-            <Activity className="w-3.5 h-3.5" />
             <span>Historial Médico</span>
             <span
-              className={`w-2 h-2 rounded-full shrink-0 ${
-                activeCardTab === 'medical' ? 'ring-1 ring-white/80' : ''
-              }`}
-              style={{ backgroundColor: medicalDotColor }}
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{
+                backgroundColor: medicalDotColor,
+                boxShadow: `0 0 8px ${medicalDotColor}`,
+              }}
               aria-hidden="true"
             />
+            {activeCardTab === 'medical' && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#10B981] shadow-[0_0_10px_#0EA5E9]"
+              />
+            )}
           </button>
         </div>
 
-        {/* Main Card Body */}
-        <div
-          data-testid="players-main-card"
-          data-aura-active={isChartTabActive ? 'true' : 'false'}
-          className={`relative grid grid-cols-1 lg:grid-cols-12 ${
-            activeCardTab === 'load'
-              ? 'gap-0 p-2 pt-[10px]'
-              : 'gap-4 px-3.5 pb-3.5 pt-[17px]'
-          } bg-[#0B1324] rounded-b-2xl rounded-tr-2xl border backdrop-blur-md transition-[border-color,box-shadow] duration-300 ${
-            isChartTabActive
-              ? chartAuraFlash
-                ? 'chart-frame-aura chart-frame-aura-flash'
-                : 'chart-frame-aura'
-              : 'border-white/10'
-          }`}
-        >
-          {/* Continuous 3px 4-color RACQUET Foil Ribbon clipped cleanly to the card's exact border-radius */}
+        {/* Main Content Body */}
+        {isChartTabActive ? (
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-b-2xl rounded-tr-2xl overflow-hidden z-10"
+            data-testid="players-main-card"
+            data-aura-active="true"
+            className={`grid grid-cols-1 lg:grid-cols-[24%_minmax(0,1fr)] gap-[14px] items-stretch transition-opacity duration-200 ${
+              chartAuraFlash ? 'brightness-105' : ''
+            }`}
           >
-            <div
-              className={`h-[3px] w-full transition-shadow duration-300 ${
-                isChartTabActive ? 'shadow-[0_0_14px_rgba(0,245,184,0.45)]' : ''
-              }`}
-              style={{
-                background:
-                  'linear-gradient(90deg, #FF6800 0%, #CBFF00 33%, #00F5B8 66%, #00C8FF 100%)',
+            <PlayersSidebarColumn
+              groups={accordionGroups}
+              activeMode={mode}
+              activeSubTabId={subTab}
+              activeMetricKey={activeMetricDef.key}
+              onSelectMetric={handleSelectMetric}
+              activeMetricDef={activeMetricDef}
+              projection={projection}
+              selectedRival={selectedRival}
+              rivalOptions={tourPlayers.filter(
+                (p) => p.identity.playerId !== selectedPlayer.identity.playerId
+              )}
+              onSelectRival={(nextRivalId) => {
+                setRivalId(nextRivalId);
+                if (!nextRivalId) setH2hOnly(false);
               }}
+              onClearRival={() => {
+                setRivalId('');
+                setH2hOnly(false);
+              }}
+              rivalSelectRef={rivalSelectRef}
+            />
+
+            <PlayersChartPanel
+              playerId={selectedPlayer.identity.playerId}
+              player={selectedPlayer}
+              filteredMatches={seriesData.filteredMatches}
+              metricDef={activeMetricDef}
+              chartMode={
+                activeCardTab === 'split'
+                  ? 'SPLIT_DELTA'
+                  : activeCardTab === 'telemetry-curve'
+                  ? 'TELEMETRY_CURVE'
+                  : activeCardTab === 'index-curve'
+                  ? 'TOP_INDEX_CURVE'
+                  : 'MARGIN_GAUGE'
+              }
+              period={period}
+              onPeriodChange={handlePeriodChange}
+              surface={surface}
+              onSurfaceChange={handleSurfaceChange}
+              h2hOnly={h2hOnly}
+              onToggleH2H={handleToggleH2H}
+              hasSelectedRival={Boolean(selectedRival)}
+              selectedRivalTier={rivalTierFilter}
+              onSelectRivalTier={(tier) => {
+                setRivalTierFilter(tier);
+                setCustomLine(null);
+              }}
+              points={seriesData.points}
+              projection={projection}
+              lineValue={lineValue}
+              lineRange={lineRange}
+              onLineChange={(val) => setCustomLine(val)}
+              lineStats={lineStats}
+              metricDelta={activeMetricDelta}
+              sampleAvg={seriesData.windowAvg ?? 0}
+              baselineAvg={seriesData.baselineAvg ?? seriesData.windowAvg ?? 0}
+              matchesInWindow={seriesData.filteredMatches.length}
+              activeRivalTierLabel={activeRivalTierLabel}
+              untrackedExhibitions={seriesData.untrackedExhibitions}
+              onQuickSwitchMetric={(key) => handleSelectMetric('DATA_BET', 'JUEGOS_HANDICAP', key)}
+              matchupFooter={matchupFooter}
             />
           </div>
-          {activeCardTab === 'medical' ? (
-            <PlayersMedicalView
-              profile={medicalProfile}
-              playerName={selectedPlayer.identity.officialName}
-              tour={tour}
-              countryCode={selectedPlayer.identity.nationality}
-            />
-          ) : activeCardTab === 'load' ? (
-            <CompetitiveLoadDashboard
-              playerName={selectedPlayer.identity.officialName}
-              data={competitiveLoadByWindow[loadWindow]}
-              windowKey={loadWindow}
-              formatFilter={loadFormat}
-              onChangeWindow={setLoadWindow}
-              onChangeFormat={setLoadFormat}
-              otherWindowMatchCount={
-                competitiveLoadByWindow[loadWindow === '14D' ? '30D' : '14D'].matchesCount
-              }
-              onClose={() => setActiveCardTab(lastChartTab)}
-            />
-          ) : (
-            <>
-              <PlayersSidebarColumn
-                groups={accordionGroups}
-                activeMode={mode}
-                activeSubTabId={subTab}
-                activeMetricKey={activeMetricDef.key}
-                onSelectMetric={handleSelectMetric}
-                activeMetricDef={activeMetricDef}
-                projection={projection}
-                selectedRival={selectedRival}
-                rivalOptions={tourPlayers.filter(
-                  (p) => p.identity.playerId !== selectedPlayer.identity.playerId
-                )}
-                onSelectRival={(nextRivalId) => {
-                  setRivalId(nextRivalId);
-                  if (!nextRivalId) setH2hOnly(false);
+        ) : (
+          <div
+            data-testid="players-main-card"
+            data-aura-active="false"
+            className={`relative grid grid-cols-1 lg:grid-cols-12 ${
+              activeCardTab === 'load'
+                ? 'gap-0 p-2 pt-[10px]'
+                : 'gap-4 px-3.5 pb-3.5 pt-[17px]'
+            } bg-[#0B1324] rounded-2xl border border-white/10 backdrop-blur-md transition-[border-color,box-shadow] duration-300`}
+          >
+            {/* Continuous 3px 4-color RACQUET Foil Ribbon for Load/Medical views */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 rounded-2xl overflow-hidden z-10"
+            >
+              <div
+                className="h-[3px] w-full"
+                style={{
+                  background:
+                    'linear-gradient(90deg, #FF6800 0%, #CBFF00 33%, #00F5B8 66%, #00C8FF 100%)',
                 }}
-                onClearRival={() => {
-                  setRivalId('');
-                  setH2hOnly(false);
-                }}
-                rivalSelectRef={rivalSelectRef}
               />
-
-              <PlayersChartPanel
-                playerId={selectedPlayer.identity.playerId}
-                metricDef={activeMetricDef}
-                chartMode={activeCardTab === 'split' ? 'SPLIT_DELTA' : 'MARGIN_GAUGE'}
-                period={period}
-                onPeriodChange={handlePeriodChange}
-                surface={surface}
-                onSurfaceChange={handleSurfaceChange}
-                h2hOnly={h2hOnly}
-                onToggleH2H={handleToggleH2H}
-                hasSelectedRival={Boolean(selectedRival)}
-                selectedRivalTier={rivalTierFilter}
-                onSelectRivalTier={(tier) => {
-                  setRivalTierFilter(tier);
-                  setCustomLine(null);
-                }}
-                points={seriesData.points}
-                projection={projection}
-                lineValue={lineValue}
-                lineRange={lineRange}
-                onLineChange={(val) => setCustomLine(val)}
-                lineStats={lineStats}
-                metricDelta={activeMetricDelta}
-                sampleAvg={seriesData.windowAvg ?? 0}
-                baselineAvg={seriesData.baselineAvg ?? seriesData.windowAvg ?? 0}
-                matchesInWindow={seriesData.filteredMatches.length}
-                activeRivalTierLabel={activeRivalTierLabel}
-                untrackedExhibitions={seriesData.untrackedExhibitions}
-                onQuickSwitchMetric={(key) => handleSelectMetric('DATA_BET', 'JUEGOS_HANDICAP', key)}
-                matchupFooter={matchupFooter}
+            </div>
+            {activeCardTab === 'medical' ? (
+              <PlayersMedicalView
+                profile={medicalProfile}
+                playerName={selectedPlayer.identity.officialName}
+                tour={tour}
+                countryCode={selectedPlayer.identity.nationality}
               />
-            </>
-          )}
-        </div>
+            ) : (
+              <CompetitiveLoadDashboard
+                playerName={selectedPlayer.identity.officialName}
+                data={competitiveLoadByWindow[loadWindow]}
+                windowKey={loadWindow}
+                formatFilter={loadFormat}
+                onChangeWindow={setLoadWindow}
+                onChangeFormat={setLoadFormat}
+                otherWindowMatchCount={
+                  competitiveLoadByWindow[loadWindow === '14D' ? '30D' : '14D'].matchesCount
+                }
+                onClose={() => setActiveCardTab(lastChartTab)}
+              />
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -575,7 +575,7 @@ export function buildDailyLoadWaveModel(
     const yPct = valueToYPct(iv.valleyValue, scale.yMax);
 
     let staggerTier = 0;
-    if (xPct - prevValleyXPct < 16) {
+    if (xPct - prevValleyXPct < 24) {
       staggerTier = prevValleyStagger === 0 ? 1 : 0;
     }
     prevValleyXPct = xPct;

@@ -9,6 +9,7 @@ import {
   computeIccScore,
   computeMatchEquivalentHours,
   computePlayerLoad,
+  computeRestSinceLastMatch,
   computeTourLoadBaseline,
   computeValleyResidualLoad,
   countTiebreaksFromMatch,
@@ -574,4 +575,43 @@ test('computeCompetitiveLoadMetrics filters BO3, BO5, and MIXTO while preserving
   const emptyBo5 = computeCompetitiveLoadMetrics(oldBo5Only, '14D', 'BO5');
   assert.equal(emptyBo5.matchesCount, 0);
   assert.deepEqual(emptyBo5.formatCounts, { mixto: 1, bo3: 1, bo5: 0 });
+});
+
+test('computeRestSinceLastMatch computes exact live elapsed hours since end of latest match including exhibitions', () => {
+  const exhStart = Date.UTC(2026, 11, 28, 16, 0, 0);
+  const exh = makeMatch({
+    matchId: 'EXH-ZVER',
+    timestamp: exhStart,
+    date: '2026-12-28',
+    durationMinutes: 91,
+    opponentName: 'Novak Djokovic',
+    isExhibition: true,
+    tournamentLevel: 'E',
+  });
+  const now = new Date('2026-12-29T12:18:58Z');
+  // End time: 2026-12-28T17:31:00Z -> elapsed 18h 47m (18 full hours)
+  const rest = computeRestSinceLastMatch([exh], now);
+  assert.equal(rest.hoursSinceLastMatch, 18);
+  assert.equal(rest.elapsedLabel, '18h 47m');
+  assert.equal(rest.lastMatchIsExhibition, true);
+  assert.equal(rest.lastMatchDurationMinutes, 91);
+  assert.equal(rest.lastMatchEndedAtIso, '2026-12-28T17:31:00.000Z');
+  assert.equal(rest.lastMatchShortLabel, 'vs Novak Djokovic · 28 dic (Exh.)');
+
+  // 24h later it ticks automatically to 42h
+  const nextDay = new Date('2026-12-30T12:18:58Z');
+  const restNextDay = computeRestSinceLastMatch([exh], nextDay);
+  assert.equal(restNextDay.hoursSinceLastMatch, 42);
+  assert.equal(restNextDay.elapsedLabel, '42h 47m');
+
+  // >= 48h formats with days + remaining hours + total hours
+  const threeDaysLater = new Date('2026-12-31T18:31:00Z');
+  const restLong = computeRestSinceLastMatch([exh], threeDaysLater);
+  assert.equal(restLong.hoursSinceLastMatch, 73);
+  assert.equal(restLong.elapsedLabel, '3d 1h (73h)');
+
+  // Empty matches returns nulls
+  const empty = computeRestSinceLastMatch([], now);
+  assert.equal(empty.hoursSinceLastMatch, null);
+  assert.equal(empty.elapsedLabel, null);
 });

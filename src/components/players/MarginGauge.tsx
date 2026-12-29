@@ -11,6 +11,7 @@ interface MarginGaugeProps {
   subLabelClassName?: string;
   valueColorOverride?: string;
   animTriggerKey?: string;
+  variant?: 'default' | 'db6';
 }
 
 function easeOutCubic(t: number): number {
@@ -28,6 +29,10 @@ const TICK_COUNT = 60;
 const TRACK_RADIUS = 64;
 const INNER_RADIUS = 51;
 const CIRCUMFERENCE = 2 * Math.PI * TRACK_RADIUS;
+
+const DB6_CENTER = 72;
+const DB6_OUTER_R = 56;
+const DB6_CIRCUMFERENCE = 2 * Math.PI * DB6_OUTER_R;
 
 function hexToRgba(hex: string, alpha: number): string {
   const clean = hex.trim().replace('#', '');
@@ -50,10 +55,12 @@ export const MarginGauge: React.FC<MarginGaugeProps> = ({
   subLabelClassName,
   valueColorOverride,
   animTriggerKey,
+  variant = 'default',
 }) => {
   const uid = useId().replace(/:/g, '');
   const filterId = `gaugeGlow-${uid}`;
   const arcGradId = `gaugeArc-${uid}`;
+  const innerGradId = `gaugeInner-${uid}`;
   const faceGradId = `gaugeFace-${uid}`;
   const targetPct = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0));
 
@@ -119,11 +126,146 @@ export const MarginGauge: React.FC<MarginGaugeProps> = ({
 
   const clamped = Math.max(0, Math.min(100, animPct));
   const isPositive = targetPct >= 50;
+  const centerText = displayValue ?? `${clamped.toFixed(1)}%`;
+
+  if (variant === 'db6') {
+    const db6Size = size ?? 144;
+    const db6DashOffset = DB6_CIRCUMFERENCE * (1 - clamped / 100);
+    const stopStart = isPositive ? '#10B981' : '#F43F5E';
+    const stopEnd = isPositive ? '#0EA5E9' : '#F97316';
+    const subColor = isPositive ? 'text-[#34D399]' : 'text-[#FB7185]';
+
+    return (
+      <div
+        className="relative flex items-center justify-center shrink-0 mx-auto"
+        style={{ width: db6Size, height: db6Size }}
+      >
+        {/* Radial emerald-violet blur aura */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-2 rounded-full blur-[18px] opacity-30"
+          style={{
+            background: isPositive
+              ? 'radial-gradient(circle, rgba(16,185,129,0.75) 0%, rgba(14,165,233,0.45) 48%, rgba(139,92,246,0.5) 100%)'
+              : 'radial-gradient(circle, rgba(244,63,94,0.75) 0%, rgba(249,115,22,0.45) 48%, rgba(139,92,246,0.45) 100%)',
+          }}
+        />
+
+        <svg
+          viewBox="0 0 144 144"
+          width={db6Size}
+          height={db6Size}
+          className="relative z-10 overflow-visible"
+          style={{ width: db6Size, height: db6Size }}
+          role="img"
+          aria-label={ariaLabel ?? `Hit rate ${targetPct.toFixed(1)}% ${sideLabel}`}
+        >
+          <defs>
+            <filter id={filterId} x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="3.2" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
+
+            <linearGradient id={arcGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={stopStart} />
+              <stop offset="100%" stopColor={stopEnd} />
+            </linearGradient>
+
+            <linearGradient id={innerGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#8B5CF6" />
+              <stop offset="100%" stopColor="#0EA5E9" />
+            </linearGradient>
+
+            <radialGradient id={faceGradId} cx="50%" cy="45%" r="58%">
+              <stop offset="0%" stopColor={isPositive ? 'rgba(16,185,129,0.12)' : 'rgba(244,63,94,0.12)'} />
+              <stop offset="68%" stopColor="#0B1220" stopOpacity="0.95" />
+              <stop offset="100%" stopColor="#050A14" stopOpacity="0.98" />
+            </radialGradient>
+          </defs>
+
+          {/* Outer precision tick circle */}
+          <circle
+            cx={DB6_CENTER}
+            cy={DB6_CENTER}
+            r={67}
+            fill="none"
+            stroke="#1E293B"
+            strokeWidth={3}
+            strokeDasharray="1.6 4"
+          />
+
+          {/* Recessed dial face */}
+          <circle cx={DB6_CENTER} cy={DB6_CENTER} r={60} fill={`url(#${faceGradId})`} />
+
+          {/* Track ring */}
+          <circle
+            cx={DB6_CENTER}
+            cy={DB6_CENTER}
+            r={DB6_OUTER_R}
+            fill="none"
+            stroke="#111B2E"
+            strokeWidth={8.5}
+          />
+
+          {/* Active outer progress arc */}
+          {clamped > 0.2 && (
+            <circle
+              cx={DB6_CENTER}
+              cy={DB6_CENTER}
+              r={DB6_OUTER_R}
+              fill="none"
+              stroke={`url(#${arcGradId})`}
+              strokeWidth={8}
+              strokeLinecap="round"
+              strokeDasharray={DB6_CIRCUMFERENCE}
+              strokeDashoffset={db6DashOffset}
+              transform={`rotate(-90 ${DB6_CENTER} ${DB6_CENTER})`}
+              filter={`url(#${filterId})`}
+            />
+          )}
+
+          {/* Inner thin holographic ring */}
+          <circle
+            cx={DB6_CENTER}
+            cy={DB6_CENTER}
+            r={45}
+            fill="none"
+            stroke={`url(#${innerGradId})`}
+            strokeWidth={2}
+            opacity={0.75}
+          />
+        </svg>
+
+        <div className="absolute inset-0 z-20 flex flex-col items-center justify-center text-center pointer-events-none px-2">
+          <span
+            className={
+              valueClassName ??
+              'text-[24px] font-black text-[#F8FAFC] tabular-nums whitespace-nowrap tracking-tight leading-none'
+            }
+            style={valueColorOverride ? { color: valueColorOverride } : undefined}
+          >
+            {centerText}
+          </span>
+          <span
+            className={
+              subLabelClassName ??
+              `text-[10.5px] font-bold uppercase tracking-[0.08em] mt-1 tabular-nums whitespace-nowrap ${subColor}`
+            }
+          >
+            {sideLabel}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   const accentColor = accentColorOverride ?? (isPositive ? '#00E676' : '#FF4D4D');
   const activeTickColor = hexToRgba(accentColor, 0.72);
   const dashOffset = CIRCUMFERENCE * (1 - clamped / 100);
   const activeTicks = Math.round((clamped / 100) * TICK_COUNT);
-  const centerText = displayValue ?? `${clamped.toFixed(1)}%`;
 
   // Exact coordinates for luminous leading dot cap on the arc
   const endAngleRad = ((clamped / 100) * 360 - 90) * (Math.PI / 180);

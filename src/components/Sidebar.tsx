@@ -57,7 +57,7 @@ const NAV_ITEMS: NavItemConfig[] = [
     label: 'Top Index',
     icon: Target,
     activeClasses:
-      'bg-gradient-to-r from-[#008BFF] to-[#00B8FF] text-white rounded-xl shadow-[0_0_20px_rgba(0,139,255,0.45)]',
+      'bg-[#00F5B8] text-[#060912] shadow-[0_0_18px_rgba(0,245,184,0.42),0_0_28px_rgba(0,139,255,0.30)]',
   },
   {
     id: 'calendar',

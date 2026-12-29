@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Info, Minus, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import type {
   CompetitiveLoadData,
   IccLevel,
-  LoadDiffTone,
   LoadWindowKey,
 } from './competitiveLoadData';
+import { NeonTickRing } from './NeonTickRing';
 
 export interface CompetitiveLoadCardProps {
   data: CompetitiveLoadData;
@@ -16,93 +16,45 @@ export interface CompetitiveLoadCardProps {
 }
 
 type InfoPopoverKey = 'icc' | 'sets' | 'games' | 'tb' | 'rest' | null;
+type CapsulePopoverKey = 'sets' | 'games' | 'tb' | 'rest';
 type PillTone = 'emerald' | 'sky' | 'coral';
 
-interface TierVisual {
-  label: string;
-  accent: string;
-  textClass: string;
-  ambientGlow: string;
-  fillGlow: string;
-  puckBorder: string;
-  puckCore: string;
-  puckShadow: string;
-  rangeMin: number;
-  rangeMax: number;
+interface TierPalette {
+  color: string;
+  glow: string;
+  specular: string;
 }
 
-const ICC_TIER_VISUAL: Record<IccLevel, TierVisual> = {
+/** Exact Blueprint A semantic palette by ICC v2 tier */
+const ICC_TIER_PALETTE: Record<IccLevel, TierPalette> = {
   BAJA: {
-    label: 'Baja',
-    accent: '#10B981',
-    textClass: 'text-emerald-400',
-    ambientGlow: 'rgba(16, 185, 129, 0.16)',
-    fillGlow: 'rgba(16, 185, 129, 0.45)',
-    puckBorder: '#34D399',
-    puckCore: '#059669',
-    puckShadow: '0 0 0 1px rgba(255,255,255,0.85), 0 0 12px rgba(16,185,129,0.65), 0 2px 6px rgba(2,6,23,0.9)',
-    rangeMin: 0,
-    rangeMax: 44,
+    color: '#10B981',
+    glow: 'rgba(16,185,129,0.55)',
+    specular: 'rgba(16,185,129,0.45)',
   },
   MEDIA: {
-    label: 'Media',
-    accent: '#0EA5E9',
-    textClass: 'text-sky-400',
-    ambientGlow: 'rgba(14, 165, 233, 0.17)',
-    fillGlow: 'rgba(14, 165, 233, 0.46)',
-    puckBorder: '#38BDF8',
-    puckCore: '#0284C7',
-    puckShadow: '0 0 0 1px rgba(255,255,255,0.85), 0 0 12px rgba(14,165,233,0.65), 0 2px 6px rgba(2,6,23,0.9)',
-    rangeMin: 45,
-    rangeMax: 69,
+    color: '#0EA5E9',
+    glow: 'rgba(14,165,233,0.55)',
+    specular: 'rgba(14,165,233,0.45)',
   },
   ALTA: {
-    label: 'Alta',
-    accent: '#F97316',
-    textClass: 'text-orange-400',
-    ambientGlow: 'rgba(249, 115, 22, 0.18)',
-    fillGlow: 'rgba(249, 115, 22, 0.48)',
-    puckBorder: '#FB923C',
-    puckCore: '#EA580C',
-    puckShadow: '0 0 0 1px rgba(255,255,255,0.85), 0 0 12px rgba(249,115,22,0.68), 0 2px 6px rgba(2,6,23,0.9)',
-    rangeMin: 70,
-    rangeMax: 84,
+    color: '#F97316',
+    glow: 'rgba(249,115,22,0.55)',
+    specular: 'rgba(249,115,22,0.45)',
   },
   'CRÍTICA': {
-    label: 'Crítica',
-    accent: '#EF4444',
-    textClass: 'text-rose-400',
-    ambientGlow: 'rgba(239, 68, 68, 0.22)',
-    fillGlow: 'rgba(239, 68, 68, 0.58)',
-    puckBorder: '#F87171',
-    puckCore: '#DC2626',
-    puckShadow: '0 0 0 1px rgba(255,255,255,0.88), 0 0 14px rgba(239,68,68,0.75), 0 2px 6px rgba(2,6,23,0.92)',
-    rangeMin: 85,
-    rangeMax: 100,
+    color: '#F97316',
+    glow: 'rgba(249,115,22,0.55)',
+    specular: 'rgba(249,115,22,0.45)',
   },
 };
 
-/** Exact ICC zone scale stops aligned strictly to real thresholds: 0–44 | 45–69 | 70–84 | 85–100 */
-const THERMAL_SEGMENTS = [
-  { id: 'BAJA', leftPct: 0, widthPct: 45, fill: 'linear-gradient(90deg, #059669 0%, #10B981 100%)', dim: 'rgba(16,185,129,0.20)' },
-  { id: 'MEDIA', leftPct: 45, widthPct: 25, fill: 'linear-gradient(90deg, #0284C7 0%, #38BDF8 100%)', dim: 'rgba(14,165,233,0.20)' },
-  { id: 'ALTA', leftPct: 70, widthPct: 15, fill: 'linear-gradient(90deg, #EA580C 0%, #FB923C 100%)', dim: 'rgba(249,115,22,0.22)' },
-  { id: 'CRÍTICA', leftPct: 85, widthPct: 15, fill: 'linear-gradient(90deg, #DC2626 0%, #F87171 100%)', dim: 'rgba(239,68,68,0.24)' },
-] as const;
-
-const RULER_TICKS = [
+const RULER_MARKS = [
   { pos: 0, label: '0', align: 'left' as const },
-  { pos: 45, label: '45', align: 'center' as const },
   { pos: 70, label: '70', align: 'center' as const },
   { pos: 85, label: '85', align: 'center' as const },
   { pos: 100, label: '100', align: 'right' as const },
 ];
-
-const DIFF_CHIP_STYLES: Record<LoadDiffTone, string> = {
-  low: 'podium-chip-delta podium-chip-delta--positive',
-  avg: 'podium-chip-delta podium-chip-delta--neutral',
-  high: 'podium-chip-delta podium-chip-delta--negative',
-};
 
 const PILL_ACCENT_COLOR: Record<PillTone, string> = {
   emerald: '#10B981',
@@ -111,168 +63,134 @@ const PILL_ACCENT_COLOR: Record<PillTone, string> = {
 };
 
 const PILL_TONE_META: Record<PillTone, { text: string; colorClass: string }> = {
-  coral: { text: 'Mayor carga', colorClass: 'text-orange-400' },
-  sky: { text: 'En media', colorClass: 'text-sky-400' },
-  emerald: { text: 'Menor carga', colorClass: 'text-emerald-400' },
+  coral: { text: 'Mayor carga', colorClass: 'text-[#F97316]' },
+  sky: { text: 'En media', colorClass: 'text-[#0EA5E9]' },
+  emerald: { text: 'Menor carga', colorClass: 'text-[#10B981]' },
 };
 
-const ARROW_COLOR_CLASS: Record<'good' | 'bad' | 'neutral', { text: string; bar: string }> = {
-  good: { text: 'text-emerald-400', bar: '#10B981' },
-  bad: { text: 'text-rose-400', bar: '#F43F5E' },
-  neutral: { text: 'text-slate-400', bar: '#38BDF8' },
-};
-
-interface LoadMetricCellProps {
-  pillKey: 'sets' | 'games' | 'tb' | 'rest';
-  shortLabel: string;
-  valueNum: string;
-  valueUnit: string;
+interface ObsidianCapsuleProps {
+  pillKey: CapsulePopoverKey;
+  title: string;
+  valueText: string;
   baselineText: string;
-  deltaPctText: string | null;
   rawValue: number;
   baselineValue: number;
   hasSample?: boolean;
+  accent: '#10B981' | '#F97316';
   tone: PillTone;
-  direction: 'up' | 'down' | 'flat';
-  arrowTone: 'good' | 'bad' | 'neutral';
   infoTitle: string;
   infoDescription: string;
   infoImpact: string;
   infoComparison: string;
   infoStatusLabel: string;
   alignRight?: boolean;
-  borderClasses?: string;
   isInfoOpen: boolean;
-  onToggleInfo: (key: 'sets' | 'games' | 'tb' | 'rest') => void;
+  onToggleInfo: (key: CapsulePopoverKey) => void;
+  onHoverStart: (key: CapsulePopoverKey) => void;
+  onHoverEnd: (key: CapsulePopoverKey) => void;
   onCloseInfo: () => void;
 }
 
-const LoadMetricCell: React.FC<LoadMetricCellProps> = ({
+const ObsidianCapsule: React.FC<ObsidianCapsuleProps> = ({
   pillKey,
-  shortLabel,
-  valueNum,
-  valueUnit,
+  title,
+  valueText,
   baselineText,
-  deltaPctText,
   rawValue,
   baselineValue,
   hasSample = true,
+  accent,
   tone,
-  direction,
-  arrowTone,
   infoTitle,
   infoDescription,
   infoImpact,
   infoComparison,
   infoStatusLabel,
   alignRight = false,
-  borderClasses = '',
   isInfoOpen,
   onToggleInfo,
+  onHoverStart,
+  onHoverEnd,
   onCloseInfo,
 }) => {
-  const semantic = ARROW_COLOR_CLASS[arrowTone];
-
-  // Signed normalized deviation relative to baseline for the centered micro-bar (-1..+1 -> max 48% arm)
-  const normRatio =
+  const pctOfMed =
     hasSample && baselineValue > 0
-      ? Math.max(-1, Math.min(1, (rawValue - baselineValue) / (baselineValue * 0.65)))
+      ? Math.max(0, Math.round((rawValue / baselineValue) * 100))
       : 0;
-  const barWidthPct = Math.abs(normRatio) * 48;
-  const isRightArm = normRatio > 0;
+  const barWidthPct = hasSample ? Math.min(100, pctOfMed) : 0;
 
   return (
     <div
-      className={`group/cell relative px-2 py-[5px] flex flex-col justify-between gap-[2.5px] min-w-0 transition-colors duration-150 ${borderClasses} ${
-        isInfoOpen ? 'bg-sky-500/[0.08]' : 'hover:bg-white/[0.03]'
-      }`}
+      className="relative min-w-0 pointer-events-auto"
+      onMouseEnter={() => onHoverStart(pillKey)}
+      onMouseLeave={() => onHoverEnd(pillKey)}
     >
-      {/* Top line: metric label + quiet info trigger */}
-      <div className="flex items-center justify-between gap-1 min-w-0 leading-none">
-        <span className="text-[10.5px] font-semibold tracking-[0.01em] text-slate-400 group-hover/cell:text-slate-200 transition-colors truncate">
-          {shortLabel}
-        </span>
-        <button
-          type="button"
-          aria-label={`Qué significa ${infoTitle}`}
-          aria-expanded={isInfoOpen}
-          data-testid={`load-pill-info-${pillKey}`}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleInfo(pillKey);
-          }}
-          className={`pointer-events-auto w-[14px] h-[14px] rounded-full inline-flex items-center justify-center transition-all duration-150 cursor-pointer shrink-0 focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 ${
-            isInfoOpen
-              ? 'bg-sky-500/25 text-sky-300 ring-1 ring-sky-400/70'
-              : 'text-slate-500 hover:text-sky-300 hover:bg-white/[0.08]'
-          }`}
-        >
-          <Info className="w-[10px] h-[10px]" strokeWidth={2.2} aria-hidden="true" />
-        </button>
-      </div>
-
-      {/* Middle line: crisp tabular hero figure + muted unit + semantic delta */}
-      <div className="flex items-baseline justify-between gap-1 min-w-0 leading-none">
-        <div className="inline-flex items-baseline gap-[2px] min-w-0 whitespace-nowrap">
-          <span className="font-mono text-[14.5px] font-bold text-white tabular-nums tracking-[-0.03em]">
-            {valueNum}
+      <button
+        type="button"
+        aria-label={`${infoTitle}: ${valueText}. ${infoComparison}`}
+        aria-expanded={isInfoOpen}
+        data-testid={`load-pill-info-${pillKey}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggleInfo(pillKey);
+        }}
+        className={`relative overflow-hidden w-full min-h-[60px] rounded-[10px] border bg-gradient-to-b from-[#172540] via-[#101B30] to-[#0B1322] px-1.5 min-[1360px]:px-2 pt-1.5 pb-[9px] flex flex-col justify-between gap-1 min-w-0 shadow-[0_6px_14px_rgba(0,0,0,0.4)] transition-colors cursor-pointer text-left focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0EA5E9] ${
+          isInfoOpen ? 'border-[#3B5275]' : 'border-[#26354D] hover:border-[#3B5275]'
+        }`}
+      >
+        {/* Línea 1: Título izquierda | % relativo derecha */}
+        <div className="flex items-center justify-between gap-1 leading-none w-full min-w-0">
+          <span className="text-[11px] min-[1360px]:text-[11.5px] font-semibold text-[#CBD5E1] whitespace-nowrap leading-none">
+            {title}
           </span>
-          {valueUnit && (
-            <span className="font-mono text-[9.5px] font-semibold text-slate-400 tabular-nums">
-              {valueUnit}
-            </span>
-          )}
-        </div>
-        {deltaPctText && (
           <span
-            className={`inline-flex items-center gap-[1px] font-mono text-[10.5px] font-bold tabular-nums whitespace-nowrap shrink-0 ${semantic.text}`}
+            className="text-[11px] font-bold tabular-nums whitespace-nowrap leading-none shrink-0"
+            style={{ color: accent }}
           >
-            {direction === 'up' ? (
-              <ArrowUp className="w-[9.5px] h-[9.5px]" strokeWidth={2.8} aria-hidden="true" />
-            ) : direction === 'down' ? (
-              <ArrowDown className="w-[9.5px] h-[9.5px]" strokeWidth={2.8} aria-hidden="true" />
-            ) : (
-              <Minus className="w-[9px] h-[9px]" strokeWidth={2.4} aria-hidden="true" />
-            )}
-            <span>{deltaPctText.replace(/^\+/, '')}</span>
+            {hasSample ? `${pctOfMed}%` : '—'}
           </span>
-        )}
-      </div>
+        </div>
 
-      {/* Bottom micro comparison rail centered on exact Tour mean tick */}
-      <div className="flex items-center gap-1.5 min-w-0 leading-none pt-[1px]">
+        {/* Línea 2: Valor principal izquierda | med derecha (0% recorte) */}
+        <div className="flex items-baseline justify-between gap-0.5 min-[1360px]:gap-1 min-w-0 leading-none w-full">
+          <span className="text-[14px] min-[1360px]:text-[16px] font-black text-white tabular-nums whitespace-nowrap shrink-0 leading-none">
+            {valueText}
+          </span>
+          <span className="text-[11px] font-semibold text-[#94A3B8] tabular-nums whitespace-nowrap shrink-0 leading-none">
+            {baselineText}
+          </span>
+        </div>
+
+        {/* Línea 3: Micro-barra horizontal completa */}
         <div
-          className="relative flex-1 h-[3px] rounded-full bg-white/[0.08] overflow-hidden"
+          className="w-full h-[3.5px] rounded-full bg-[#1E293B] overflow-hidden"
           aria-hidden="true"
         >
-          {/* Active deviation arm radiating from 50% Tour average */}
-          {barWidthPct > 1.5 && (
-            <span
-              className="absolute top-0 bottom-0 rounded-full transition-all duration-300"
-              style={{
-                backgroundColor: semantic.bar,
-                left: isRightArm ? '50%' : `${50 - barWidthPct}%`,
-                width: `${barWidthPct}%`,
-                opacity: 0.9,
-              }}
-            />
-          )}
-          {/* Crisp Tour mean center hairline */}
-          <span className="absolute left-1/2 -translate-x-1/2 top-0 bottom-0 w-[1.5px] bg-white/75" />
+          <div
+            className="h-full rounded-full transition-all duration-300"
+            style={{ width: `${barWidthPct}%`, backgroundColor: accent }}
+          />
         </div>
-        <span className="font-mono text-[9.5px] font-medium text-slate-400 tabular-nums whitespace-nowrap shrink-0">
-          {baselineText}
-        </span>
-      </div>
 
-      {/* Contextual glass popover (plain Spanish, zero raw formulas) */}
+        {/* Tira luminosa inferior obligatoria (3px con brillo visible) */}
+        <span
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-[3px]"
+          style={{
+            backgroundColor: accent,
+            boxShadow: `0 -2px 12px ${accent}, 0 0 10px ${accent}`,
+          }}
+        />
+      </button>
+
+      {/* Popover contextual (conserva toda la lógica real) */}
       {isInfoOpen && (
         <div
           role="dialog"
           aria-label={`Explicación de ${infoTitle}`}
           data-testid={`load-pill-popover-${pillKey}`}
           onClick={(e) => e.stopPropagation()}
-          className={`pointer-events-auto absolute top-full mt-2.5 w-[268px] max-w-[82vw] rounded-xl bg-[#0A111F]/98 border border-white/[0.12] shadow-[0_20px_48px_rgba(2,6,23,0.92)] backdrop-blur-xl p-3.5 text-left z-[70] ${
+          className={`pointer-events-auto absolute top-full mt-2.5 w-[268px] max-w-[82vw] rounded-[12px] bg-[#0B1220]/98 border border-[#1E293B] shadow-[0_20px_48px_rgba(0,0,0,0.85)] backdrop-blur-xl p-3.5 text-left z-[70] ${
             alignRight ? 'right-0' : 'left-0'
           }`}
         >
@@ -283,7 +201,7 @@ const LoadMetricCell: React.FC<LoadMetricCellProps> = ({
                 style={{ backgroundColor: PILL_ACCENT_COLOR[tone] }}
                 aria-hidden="true"
               />
-              <span className="text-[12px] font-bold text-white leading-tight">
+              <span className="text-[12px] font-bold text-[#F8FAFC] leading-tight">
                 {infoTitle}
               </span>
             </div>
@@ -294,15 +212,15 @@ const LoadMetricCell: React.FC<LoadMetricCellProps> = ({
                 e.stopPropagation();
                 onCloseInfo();
               }}
-              className="w-5 h-5 rounded-md inline-flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] cursor-pointer shrink-0 transition-colors"
+              className="w-5 h-5 rounded-md inline-flex items-center justify-center text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1E293B]/60 cursor-pointer shrink-0 transition-colors"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
 
-          <div className="flex items-center justify-between gap-2 bg-white/[0.04] border border-white/[0.07] rounded-lg px-2.5 py-1.5 mb-2.5 text-[11px] font-mono tabular-nums">
-            <span className="text-slate-100 font-semibold">{infoComparison}</span>
-            <span className={`font-sans font-bold whitespace-nowrap ${PILL_TONE_META[tone].colorClass}`}>
+          <div className="flex items-center justify-between gap-2 bg-[#111B2E] border border-[#1E293B] rounded-[8px] px-2.5 py-1.5 mb-2.5 text-[11px] tabular-nums">
+            <span className="text-[#F8FAFC] font-semibold">{infoComparison}</span>
+            <span className={`font-bold whitespace-nowrap ${PILL_TONE_META[tone].colorClass}`}>
               {infoStatusLabel}
             </span>
           </div>
@@ -310,7 +228,7 @@ const LoadMetricCell: React.FC<LoadMetricCellProps> = ({
           <p className="text-[11.5px] text-slate-300 leading-relaxed mb-2">
             {infoDescription}
           </p>
-          <p className="text-[10.5px] text-slate-400 leading-snug border-t border-white/[0.07] pt-2">
+          <p className="text-[10.5px] text-[#94A3B8] leading-snug border-t border-[#1E293B] pt-2">
             {infoImpact}
           </p>
         </div>
@@ -327,16 +245,13 @@ function getLoadStressPillTone(value: number, baseline: number): PillTone {
   return 'sky';
 }
 
-function getLoadDirection(value: number, baseline: number): 'up' | 'down' | 'flat' {
-  if (!baseline || Math.abs(value - baseline) < 0.05) return 'flat';
-  return value > baseline ? 'up' : 'down';
-}
-
-function formatDeltaPct(value: number, baseline: number): string | null {
-  if (!baseline) return null;
-  const pct = Math.round(((value - baseline) / baseline) * 100);
-  if (pct === 0) return '0%';
-  return `${pct > 0 ? '+' : ''}${pct}%`;
+function formatUtcEndClock(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  return `${hh}:${mm} UTC`;
 }
 
 export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
@@ -346,19 +261,43 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
   onOpenDashboard,
   isDashboardActive = false,
 }) => {
-  const [openInfoKey, setOpenInfoKey] = useState<InfoPopoverKey>(null);
+  const [pinnedInfoKey, setPinnedInfoKey] = useState<InfoPopoverKey>(null);
+  const [hoveredInfoKey, setHoveredInfoKey] = useState<CapsulePopoverKey | null>(null);
+  const hoverEnterTimerRef = useRef<number | null>(null);
+  const hoverLeaveTimerRef = useRef<number | null>(null);
   const cardRef = useRef<HTMLDivElement | null>(null);
+
+  const openInfoKey: InfoPopoverKey = pinnedInfoKey ?? hoveredInfoKey;
+
+  const clearHoverTimers = () => {
+    if (hoverEnterTimerRef.current !== null) {
+      window.clearTimeout(hoverEnterTimerRef.current);
+      hoverEnterTimerRef.current = null;
+    }
+    if (hoverLeaveTimerRef.current !== null) {
+      window.clearTimeout(hoverLeaveTimerRef.current);
+      hoverLeaveTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => clearHoverTimers();
+  }, []);
 
   useEffect(() => {
     if (!openInfoKey) return;
     const handleClickOutside = (event: MouseEvent) => {
       if (cardRef.current && !cardRef.current.contains(event.target as Node)) {
-        setOpenInfoKey(null);
+        clearHoverTimers();
+        setPinnedInfoKey(null);
+        setHoveredInfoKey(null);
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setOpenInfoKey(null);
+        clearHoverTimers();
+        setPinnedInfoKey(null);
+        setHoveredInfoKey(null);
       }
     };
     document.addEventListener('mousedown', handleClickOutside);
@@ -370,126 +309,133 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
   }, [openInfoKey]);
 
   const toggleInfo = (key: Exclude<InfoPopoverKey, null>) => {
-    setOpenInfoKey((prev) => (prev === key ? null : key));
+    clearHoverTimers();
+    setHoveredInfoKey(null);
+    setPinnedInfoKey((prev) => (prev === key ? null : key));
+  };
+
+  const handleCapsuleHoverStart = (key: CapsulePopoverKey) => {
+    if (pinnedInfoKey !== null) return;
+    if (hoverLeaveTimerRef.current !== null) {
+      window.clearTimeout(hoverLeaveTimerRef.current);
+      hoverLeaveTimerRef.current = null;
+    }
+    if (hoverEnterTimerRef.current !== null) {
+      window.clearTimeout(hoverEnterTimerRef.current);
+    }
+    hoverEnterTimerRef.current = window.setTimeout(() => {
+      setHoveredInfoKey(key);
+    }, 180);
+  };
+
+  const handleCapsuleHoverEnd = (key: CapsulePopoverKey) => {
+    if (hoverEnterTimerRef.current !== null) {
+      window.clearTimeout(hoverEnterTimerRef.current);
+      hoverEnterTimerRef.current = null;
+    }
+    if (pinnedInfoKey !== null) return;
+    hoverLeaveTimerRef.current = window.setTimeout(() => {
+      setHoveredInfoKey((prev) => (prev === key ? null : prev));
+    }, 120);
+  };
+
+  const closeAllPopovers = () => {
+    clearHoverTimers();
+    setPinnedInfoKey(null);
+    setHoveredInfoKey(null);
   };
 
   const tourLabel = data.tour;
-  const tierVisual = ICC_TIER_VISUAL[data.iccLevel];
-  const markerPos = Math.min(97, Math.max(3, data.icc));
-  const baselinePos = Math.min(94, Math.max(6, data.baseline.icc));
-
-  const setsDir = getLoadDirection(data.setsPlayed, data.baseline.setsPlayed);
-  const gamesDir = getLoadDirection(data.gamesPlayed, data.baseline.gamesPlayed);
-  const tbDir = getLoadDirection(data.tiebreaksPlayed, data.baseline.tiebreaksPlayed);
+  const tier = ICC_TIER_PALETTE[data.iccLevel];
+  const clampedIcc = Math.min(100, Math.max(0, data.icc));
+  const pillPos = Math.min(96, Math.max(4, data.icc));
+  const isHighOverload = data.diffPct >= 20;
 
   const setsTone = getLoadStressPillTone(data.setsPlayed, data.baseline.setsPlayed);
   const gamesTone = getLoadStressPillTone(data.gamesPlayed, data.baseline.gamesPlayed);
   const tbTone = getLoadStressPillTone(data.tiebreaksPlayed, data.baseline.tiebreaksPlayed);
 
-  const restHasSample = data.hasRestSample;
-  const restDir: 'up' | 'down' | 'flat' = restHasSample
-    ? getLoadDirection(data.avgRestHours, data.baseline.avgRestHours)
-    : 'flat';
+  const hasLiveRest = typeof data.hoursSinceLastMatch === 'number';
+  const displayedRestHours = hasLiveRest ? data.hoursSinceLastMatch! : data.avgRestHours;
+  const restHasSample = hasLiveRest || data.hasRestSample;
+
+  const setsAccent: '#10B981' | '#F97316' =
+    data.setsPlayed <= data.baseline.setsPlayed ? '#10B981' : '#F97316';
+  const gamesAccent: '#10B981' | '#F97316' =
+    data.gamesPlayed <= data.baseline.gamesPlayed ? '#10B981' : '#F97316';
+  const tbAccent: '#10B981' | '#F97316' =
+    data.tiebreaksPlayed <= data.baseline.tiebreaksPlayed ? '#10B981' : '#F97316';
+  const restIsAlert =
+    restHasSample && (displayedRestHours < 36 || displayedRestHours < data.baseline.avgRestHours);
+  const restAccent: '#10B981' | '#F97316' = restIsAlert ? '#F97316' : '#10B981';
+
   const restTone: PillTone = !restHasSample
     ? 'sky'
-    : data.avgRestHours < data.baseline.avgRestHours * 0.9
+    : restIsAlert
     ? 'coral'
-    : data.avgRestHours > data.baseline.avgRestHours * 1.1
+    : displayedRestHours > data.baseline.avgRestHours * 1.1
     ? 'emerald'
     : 'sky';
-
-  const setsArrowTone = setsDir === 'down' ? 'good' : setsDir === 'up' ? 'bad' : 'neutral';
-  const gamesArrowTone = gamesDir === 'down' ? 'good' : gamesDir === 'up' ? 'bad' : 'neutral';
-  const tbArrowTone = tbDir === 'down' ? 'good' : tbDir === 'up' ? 'bad' : 'neutral';
-  const restArrowTone = restDir === 'up' ? 'good' : restDir === 'down' ? 'bad' : 'neutral';
 
   return (
     <div
       ref={cardRef}
       data-testid="competitive-load-card"
-      className={`group/card relative min-w-0 w-full h-full rounded-xl bg-[#0A111F] border px-3 py-[7px] flex flex-col justify-between gap-[4px] text-[#F8FAFC] transition-all duration-200 cursor-pointer shadow-[inset_0_1px_0_rgba(255,255,255,0.07)] ${
+      className={`relative rounded-[16px] bg-[#0B1220] border p-2.5 min-[1360px]:p-4 flex flex-col justify-between gap-2.5 min-h-[156px] h-full cursor-pointer transition-colors shadow-[0_12px_32px_rgba(0,0,0,0.55)] font-['Inter',system-ui,sans-serif] ${
         isDashboardActive
-          ? 'border-sky-400/75 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_0_20px_rgba(14,165,233,0.28)]'
-          : 'border-white/[0.09] hover:border-white/[0.20] hover:bg-[#0C1426]'
+          ? 'border-[#0EA5E9]/70'
+          : 'border-[#1E293B] hover:border-[#334155]'
       }`}
     >
-      {/* Subtle clipped ambient studio glow anchored behind the hero ICC figure */}
+      {/* Clipped inner layer for the 1px specular top edge (keeps popovers unclipped) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-xl overflow-hidden z-0"
+        className="pointer-events-none absolute inset-0 rounded-[16px] overflow-hidden z-0"
       >
         <div
-          className="w-full h-full transition-opacity duration-300"
+          className="absolute inset-x-8 top-0 h-px"
           style={{
-            background: `radial-gradient(240px 100px at 14% 22%, ${tierVisual.ambientGlow}, transparent 72%)`,
+            background: `linear-gradient(90deg, transparent, ${tier.specular}, transparent)`,
           }}
         />
       </div>
 
-      {/* Full-card accessible click overlay */}
+      {/* Full-card accessible click target -> navigates to ICC Dashboard */}
       <button
         type="button"
         onClick={() => onOpenDashboard?.()}
         aria-pressed={isDashboardActive}
         aria-label={`Abrir Dashboard de Carga Competitiva (ICC ${data.icc}, ${data.iccLevel}, ${data.diffLabel})`}
-        className="absolute inset-0 rounded-xl cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 z-0"
+        className="absolute inset-0 rounded-[16px] cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0EA5E9] z-0"
       />
 
-      {/* ZONE A: Editorial Header + Hero ICC Lockup (left) | Window Toggle + Delta vs Tour (right) */}
-      <div className="relative z-30 pointer-events-none flex items-center justify-between gap-2.5 min-w-0">
-        {/* Left: Quiet kicker + dominant tabular ICC readout + clean unboxed tier label */}
-        <div className="flex flex-col gap-[2px] min-w-0">
-          <div className="flex items-center gap-1.5 text-[10.5px] leading-none min-w-0">
-            <span className="font-semibold text-slate-300 tracking-[0.01em] whitespace-nowrap">
-              Carga vs. {tourLabel}
-            </span>
-            {data.formatFilter && data.formatFilter !== 'MIXTO' && (
-              <>
-                <span aria-hidden="true" className="text-slate-600">·</span>
-                <span
-                  className={`font-mono text-[10px] font-bold tabular-nums whitespace-nowrap ${
-                    data.formatFilter === 'BO5' ? 'text-amber-300' : 'text-sky-300'
-                  }`}
-                >
-                  {data.formatFilter}
-                </span>
-              </>
-            )}
-            <span aria-hidden="true" className="hidden sm:inline text-slate-600">·</span>
-            <span className="hidden sm:inline font-mono text-[10px] font-medium text-slate-400 tabular-nums whitespace-nowrap">
-              Base {data.baseline.icc}
-            </span>
-            <span aria-hidden="true" className="hidden xl:inline text-slate-600">·</span>
-            <span className="hidden xl:inline text-[10px] font-medium text-slate-500 whitespace-nowrap truncate">
-              {data.stratum}
-            </span>
-          </div>
+      {/* 1. Fila 1 — Header (h: 44px) */}
+      <div className="relative z-30 pointer-events-none min-h-[44px] flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+        {/* Bloque Izquierdo */}
+        <div className="flex items-center gap-3 min-w-0">
+          <NeonTickRing value={data.icc} size={44} color={tier.color} glow={tier.glow} />
 
-          <div className="flex items-baseline gap-2 min-w-0 leading-none">
-            <span className="font-mono text-[25px] font-extrabold text-white tabular-nums tracking-[-0.045em] leading-[0.95]">
-              {data.icc}
-            </span>
-            <span className="flex items-center gap-1.5 leading-none whitespace-nowrap">
-              <span className="font-mono text-[10px] font-semibold tracking-[0.06em] text-slate-400">
-                ICC
-              </span>
-              <span aria-hidden="true" className="h-[10px] w-px bg-white/[0.16]" />
-              <span
-                className={`text-[11px] font-extrabold tracking-[0.04em] uppercase ${tierVisual.textClass}`}
-              >
+          <div className="flex flex-col min-w-0 gap-0.5">
+            <div className="text-[14px] leading-[17px] tracking-[-0.01em] whitespace-nowrap">
+              <span className="font-extrabold text-white">ICC · </span>
+              <span className="font-extrabold" style={{ color: tier.color }}>
                 {data.iccLevel}
               </span>
-            </span>
+            </div>
+            <div className="text-[12px] font-semibold text-[#CBD5E1] leading-[15px] truncate tabular-nums">
+              Base {data.baseline.icc} · {data.stratum}
+            </div>
           </div>
         </div>
 
-        {/* Right: Segmented 14D | 30D switch stacked over sharp % vs Tour chip + (i) */}
-        <div className="flex flex-col items-end gap-[3px] shrink-0">
+        {/* Bloque Derecho */}
+        <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto shrink-0 pointer-events-auto">
+          {/* Toggle [14D | 30D] */}
           <div
             role="group"
             aria-label="Ventana de carga competitiva"
             onClick={(e) => e.stopPropagation()}
-            className="pointer-events-auto inline-flex items-center gap-[2px] rounded-md bg-[#050912] border border-white/[0.08] p-[2px]"
+            className="h-[28px] rounded-[8px] bg-[#111B2E] border border-[#1E293B] p-[2px] flex items-center"
           >
             {(['14D', '30D'] as const).map((w) => {
               const isActive = windowKey === w;
@@ -502,10 +448,10 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
                     e.stopPropagation();
                     onChangeWindow(w);
                   }}
-                  className={`h-[16px] px-2 rounded-[4px] font-mono text-[10px] font-bold tabular-nums leading-none whitespace-nowrap transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 ${
+                  className={`h-full px-2.5 rounded-[6px] tabular-nums whitespace-nowrap cursor-pointer transition-all focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0EA5E9] ${
                     isActive
-                      ? 'bg-gradient-to-b from-[#1D3557] to-[#12223A] text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_1px_3px_rgba(2,6,23,0.65)] ring-1 ring-sky-400/50'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-[11.5px] font-bold text-white shadow-[0_0_10px_rgba(14,165,233,0.35)]'
+                      : 'text-[11.5px] font-semibold text-[#CBD5E1] hover:text-white'
                   }`}
                 >
                   {w}
@@ -514,30 +460,24 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
             })}
           </div>
 
-          <div className="relative pointer-events-auto inline-flex items-center gap-1.5">
-            <span
-              data-testid="competitive-load-diff-badge"
-              className={`${DIFF_CHIP_STYLES[data.diffTone]} inline-flex items-center justify-center px-2.5 py-[3px] font-mono text-[11px] font-extrabold tabular-nums whitespace-nowrap select-none`}
-            >
-              <span style={{ transform: 'skewX(11deg)' }}>{data.diffLabel}</span>
-            </span>
-
+          {/* Pill comparativa */}
+          <div className="relative">
             <button
               type="button"
+              data-testid="competitive-load-diff-badge"
               aria-label={`Información sobre ${data.diffLabel} y carga ICC`}
               aria-expanded={openInfoKey === 'icc'}
-              data-testid="competitive-load-info-btn"
               onClick={(e) => {
                 e.stopPropagation();
                 toggleInfo('icc');
               }}
-              className={`w-[18px] h-[18px] rounded-full inline-flex items-center justify-center transition-all duration-150 cursor-pointer focus:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 shrink-0 ${
-                openInfoKey === 'icc'
-                  ? 'bg-sky-500/25 text-sky-200 ring-1 ring-sky-400/80'
-                  : 'bg-white/[0.05] text-slate-300 ring-1 ring-white/[0.15] hover:ring-sky-400/70 hover:text-white'
+              className={`h-[28px] px-2.5 rounded-full border flex items-center text-[11.5px] font-bold tabular-nums whitespace-nowrap cursor-pointer transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0EA5E9] ${
+                isHighOverload
+                  ? 'border-[#F97316]/70 bg-[#F97316]/12 text-[#FB923C] hover:bg-[#F97316]/20'
+                  : 'border-[#0EA5E9]/65 bg-[#0EA5E9]/10 text-[#38BDF8] hover:bg-[#0EA5E9]/20'
               }`}
             >
-              <Info className="w-[10.5px] h-[10.5px]" strokeWidth={2.4} aria-hidden="true" />
+              {data.diffLabel}
             </button>
 
             {openInfoKey === 'icc' && (
@@ -546,14 +486,14 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
                 aria-label={`Detalle de ${data.diffLabel}`}
                 data-testid="competitive-load-info-popover"
                 onClick={(e) => e.stopPropagation()}
-                className="absolute right-0 top-full mt-2.5 w-[320px] max-w-[85vw] rounded-xl bg-[#0A111F]/98 border border-white/[0.12] shadow-[0_20px_50px_rgba(2,6,23,0.92)] backdrop-blur-xl p-4 text-left z-[70]"
+                className="absolute right-0 top-full mt-2.5 w-[310px] max-w-[85vw] rounded-[12px] bg-[#0B1220]/98 border border-[#1E293B] shadow-[0_20px_50px_rgba(0,0,0,0.88)] backdrop-blur-xl p-4 text-left z-[70]"
               >
                 <div className="flex items-start justify-between gap-2 mb-2.5">
                   <div>
-                    <div className="text-[12.5px] font-bold text-white leading-tight">
+                    <div className="text-[12.5px] font-bold text-[#F8FAFC] leading-tight">
                       Índice de Carga Competitiva (ICC)
                     </div>
-                    <div className="text-[10.5px] text-sky-300 font-medium mt-0.5 tabular-nums">
+                    <div className="text-[10.5px] text-[#38BDF8] font-medium mt-0.5 tabular-nums">
                       {data.matchesCount} part. · {data.courtHours.toFixed(1)}h en cancha · Ventana {windowKey}
                     </div>
                   </div>
@@ -562,45 +502,39 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
                     aria-label="Cerrar información de ICC"
                     onClick={(e) => {
                       e.stopPropagation();
-                      setOpenInfoKey(null);
+                      closeAllPopovers();
                     }}
-                    className="w-5 h-5 rounded-md inline-flex items-center justify-center text-slate-400 hover:text-white hover:bg-white/[0.08] cursor-pointer shrink-0 transition-colors"
+                    className="w-5 h-5 rounded-md inline-flex items-center justify-center text-[#94A3B8] hover:text-[#F8FAFC] hover:bg-[#1E293B]/60 cursor-pointer shrink-0 transition-colors"
                   >
                     <X className="w-3.5 h-3.5" aria-hidden="true" />
                   </button>
                 </div>
 
                 <div className="space-y-2.5 text-[11.5px] text-slate-300 leading-relaxed">
-                  <div className="bg-white/[0.04] border border-white/[0.07] rounded-lg px-2.5 py-1.5 text-[11px] font-medium text-slate-100 tabular-nums">
+                  <div className="bg-[#111B2E] border border-[#1E293B] rounded-[8px] px-2.5 py-1.5 text-[11px] font-medium text-[#F8FAFC] tabular-nums">
                     Comparativa: {data.stratum} {tourLabel} · Base ICC {data.baseline.icc}
                   </div>
-
                   <p>
                     Resume el desgaste físico acumulado considerando el tiempo en cancha, la
                     superficie, los tiebreaks, las horas de descanso y la recuperación natural
                     entre partidos, frente a{' '}
-                    <strong className="text-white font-semibold">
+                    <strong className="text-[#F8FAFC] font-semibold">
                       {data.baseline.samplePlayers} jugadores de su nivel
                     </strong>
                     .
                   </p>
-
-                  <div className="grid grid-cols-2 gap-1.5 pt-0.5 text-[10.5px] tabular-nums">
-                    <span className="flex items-center gap-1.5 text-emerald-300">
+                  <div className="grid grid-cols-3 gap-1.5 pt-0.5 text-[10.5px] tabular-nums">
+                    <span className="flex items-center gap-1.5 text-[#10B981]">
                       <span className="w-2 h-2 rounded-full bg-[#10B981]" />
-                      Baja · 0–44
+                      Baja 0–44
                     </span>
-                    <span className="flex items-center gap-1.5 text-sky-300">
+                    <span className="flex items-center gap-1.5 text-[#0EA5E9]">
                       <span className="w-2 h-2 rounded-full bg-[#0EA5E9]" />
-                      Media · 45–69
+                      Media 45–69
                     </span>
-                    <span className="flex items-center gap-1.5 text-orange-300">
+                    <span className="flex items-center gap-1.5 text-[#F97316]">
                       <span className="w-2 h-2 rounded-full bg-[#F97316]" />
-                      Alta · 70–84
-                    </span>
-                    <span className="flex items-center gap-1.5 text-rose-300">
-                      <span className="w-2 h-2 rounded-full bg-[#EF4444]" />
-                      Crítica · 85–100
+                      Alta 70–100
                     </span>
                   </div>
                 </div>
@@ -610,146 +544,75 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
         </div>
       </div>
 
-      {/* ZONE B: Precision 4-Zone Hawk-Eye Thermal Gauge (exact real thresholds 0 | 45 | 70 | 85 | 100) */}
-      <div
-        className="relative z-10 pointer-events-none flex flex-col gap-[2px] w-full"
-        aria-hidden="true"
-      >
-        <div className="relative flex items-center h-[15px] w-full">
-          {/* Controlled neon under-glow clipped strictly to the active score */}
-          <div
-            className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-[10px] rounded-full blur-[6px] opacity-55 transition-all duration-300"
-            style={{
-              backgroundColor: tierVisual.accent,
-              clipPath: `inset(0 ${100 - markerPos}% 0 0 round 9999px)`,
-            }}
-          />
-
-          {/* 4-zone segmented recessed glass track */}
-          <div className="relative w-full h-[9px] rounded-full bg-[#050912] ring-1 ring-white/[0.10] overflow-hidden">
-            {THERMAL_SEGMENTS.map((seg, idx) => (
-              <React.Fragment key={seg.id}>
-                {/* Translucent inactive zone */}
-                <span
-                  className="absolute top-0 bottom-0"
-                  style={{
-                    left: `${seg.leftPct}%`,
-                    width: `${seg.widthPct}%`,
-                    backgroundColor: seg.dim,
-                  }}
-                />
-                {/* Active illuminated fill clipped precisely inside each zone */}
-                <span
-                  className="absolute top-0 bottom-0 transition-[clip-path] duration-300"
-                  style={{
-                    left: `${seg.leftPct}%`,
-                    width: `${seg.widthPct}%`,
-                    background: seg.fill,
-                    clipPath:
-                      markerPos <= seg.leftPct
-                        ? 'inset(0 100% 0 0)'
-                        : markerPos >= seg.leftPct + seg.widthPct
-                        ? 'inset(0 0% 0 0)'
-                        : `inset(0 ${((seg.leftPct + seg.widthPct - markerPos) / seg.widthPct) * 100}% 0 0)`,
-                  }}
-                />
-                {/* Physical hairline seam at exact 45%, 70%, 85% boundaries */}
-                {idx > 0 && (
-                  <span
-                    className="absolute top-0 bottom-0 w-[2px] -translate-x-1/2 bg-[#050912]/95 z-10"
-                    style={{ left: `${seg.leftPct}%` }}
-                  />
-                )}
-              </React.Fragment>
-            ))}
-
-            {/* Crisp glass upper specular sheen */}
-            <span
-              className="absolute inset-x-0 top-0 h-[3.5px] pointer-events-none z-10"
-              style={{
-                background:
-                  'linear-gradient(180deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0) 100%)',
-              }}
-            />
-          </div>
-
-          {/* Tour baseline reference marker (crisp white hairline + micro diamond cap) */}
-          <div
-            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 flex flex-col items-center z-20"
-            style={{ left: `${baselinePos}%` }}
-          >
-            <span className="w-[5px] h-[5px] rotate-45 bg-white shadow-[0_0_6px_rgba(255,255,255,0.75)] -mb-[1.5px]" />
-            <span className="w-[1.5px] h-[12px] bg-white/95 rounded-full shadow-[0_0_5px_rgba(255,255,255,0.6)]" />
-          </div>
-
-          {/* Machined player telemetry puck */}
-          <div
-            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[16px] h-[16px] rounded-full bg-[#F8FAFC] border-[2.5px] flex items-center justify-center transition-all duration-300 z-30"
-            style={{
-              left: `${markerPos}%`,
-              borderColor: tierVisual.puckBorder,
-              boxShadow: tierVisual.puckShadow,
-            }}
-          >
-            <span
-              className="w-[5.5px] h-[5.5px] rounded-full"
-              style={{ backgroundColor: tierVisual.puckCore }}
-            />
-          </div>
+      {/* 2. Fila 2 — Termómetro con Píldora Flotante (h: 44px) */}
+      <div className="relative z-10 pointer-events-none h-[44px] flex flex-col justify-end w-full" aria-hidden="true">
+        {/* Píldora flotante encima del marcador */}
+        <div
+          className={`absolute top-0 h-[19px] px-2 rounded-full bg-[#0D1526] border flex items-center text-[11px] font-bold tabular-nums whitespace-nowrap shadow-md transition-all duration-300 ${
+            pillPos <= 8
+              ? 'left-0'
+              : pillPos >= 92
+              ? 'right-0'
+              : '-translate-x-1/2'
+          }`}
+          style={{
+            left: pillPos <= 8 || pillPos >= 92 ? undefined : `${pillPos}%`,
+            borderColor: `${tier.color}A6`,
+            color: tier.color,
+          }}
+        >
+          ICC {data.icc}
         </div>
 
-        {/* Exact threshold ruler directly aligned beneath the 4 zones */}
-        <div className="relative h-[10px] w-full font-mono text-[9px] font-medium text-slate-500 tabular-nums leading-none">
-          {RULER_TICKS.map((t) => {
-            const posClass =
-              t.align === 'left'
-                ? 'left-0'
-                : t.align === 'right'
-                ? 'right-0'
-                : '-translate-x-1/2';
-            const isHighlighted =
-              (t.pos === 45 && data.icc >= 45 && data.icc < 70) ||
-              (t.pos === 70 && data.icc >= 70 && data.icc < 85) ||
-              (t.pos === 85 && data.icc >= 85);
-            return (
-              <span
-                key={t.pos}
-                className={`absolute top-0 ${posClass} ${
-                  isHighlighted ? 'text-slate-200 font-bold' : ''
-                }`}
-                style={t.align === 'center' ? { left: `${t.pos}%` } : undefined}
-              >
-                {t.label}
-              </span>
-            );
-          })}
-          {/* Tiny subtle Tour baseline numeric indicator tucked near marker when not overlapping ticks */}
-          {[0, 45, 70, 85, 100].every((tk) => Math.abs(tk - baselinePos) >= 7) && (
+        {/* Pista horizontal 6px */}
+        <div
+          className="h-[6px] w-full rounded-full relative mb-0.5"
+          style={{
+            background: 'linear-gradient(90deg, #10B981 0%, #0EA5E9 55%, #F97316 100%)',
+          }}
+        >
+          {/* Orbe luminoso 12x12 */}
+          <span
+            className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-[12px] h-[12px] rounded-full bg-[#F8FAFC] border-[2.5px] transition-all duration-300"
+            style={{
+              left: `${clampedIcc}%`,
+              borderColor: tier.color,
+              boxShadow: `0 0 10px ${tier.glow}`,
+            }}
+          />
+        </div>
+
+        {/* Escala inferior */}
+        <div className="relative h-[13px] mt-1 text-[11px] font-semibold text-[#94A3B8] tabular-nums leading-none">
+          {RULER_MARKS.map((m) => (
             <span
-              className="absolute top-0 -translate-x-1/2 text-slate-300 font-semibold whitespace-nowrap"
-              style={{ left: `${baselinePos}%` }}
+              key={m.pos}
+              className={`absolute top-0 whitespace-nowrap ${
+                m.align === 'left'
+                  ? 'left-0'
+                  : m.align === 'right'
+                  ? 'right-0'
+                  : '-translate-x-1/2'
+              }`}
+              style={m.align === 'center' ? { left: `${m.pos}%` } : undefined}
             >
-              {tourLabel} {data.baseline.icc}
+              {m.label}
             </span>
-          )}
+          ))}
         </div>
       </div>
 
-      {/* ZONE C: Unified Single-Elevation 4-Driver Telemetry Strip (zero nested card clutter) */}
-      <div className="relative z-20 pointer-events-none grid grid-cols-2 sm:grid-cols-4 rounded-lg bg-[#050A14]/90 border border-white/[0.07] min-w-0">
-        <LoadMetricCell
+      {/* 3. Fila 3 — 4 Cápsulas 3D Obsidian (h: 54px, gap: 10px) */}
+      <div className="relative z-20 pointer-events-none grid grid-cols-2 sm:grid-cols-4 gap-1.5 min-[1360px]:gap-[10px] min-w-0">
+        <ObsidianCapsule
           pillKey="sets"
-          shortLabel="Sets"
-          valueNum={String(data.setsPlayed)}
-          valueUnit="s"
+          title="Sets"
+          valueText={`${data.setsPlayed}s`}
           baselineText={`med ${data.baseline.setsPlayed}`}
-          deltaPctText={formatDeltaPct(data.setsPlayed, data.baseline.setsPlayed)}
           rawValue={data.setsPlayed}
           baselineValue={data.baseline.setsPlayed}
+          accent={setsAccent}
           tone={setsTone}
-          direction={setsDir}
-          arrowTone={setsArrowTone}
-          borderClasses="border-r border-b sm:border-b-0 border-white/[0.06]"
           infoTitle="Sets disputados"
           infoComparison={`${data.setsPlayed} sets vs. med ${data.baseline.setsPlayed}`}
           infoStatusLabel={PILL_TONE_META[setsTone].text}
@@ -757,21 +620,19 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
           infoImpact="Más sets acumulados indican mayor volumen de esfuerzo y desgaste físico en la ventana."
           isInfoOpen={openInfoKey === 'sets'}
           onToggleInfo={toggleInfo}
-          onCloseInfo={() => setOpenInfoKey(null)}
+          onHoverStart={handleCapsuleHoverStart}
+          onHoverEnd={handleCapsuleHoverEnd}
+          onCloseInfo={closeAllPopovers}
         />
-        <LoadMetricCell
+        <ObsidianCapsule
           pillKey="games"
-          shortLabel="Games"
-          valueNum={String(data.gamesPlayed)}
-          valueUnit="g"
+          title="Games"
+          valueText={`${data.gamesPlayed}g`}
           baselineText={`med ${data.baseline.gamesPlayed}`}
-          deltaPctText={formatDeltaPct(data.gamesPlayed, data.baseline.gamesPlayed)}
           rawValue={data.gamesPlayed}
           baselineValue={data.baseline.gamesPlayed}
+          accent={gamesAccent}
           tone={gamesTone}
-          direction={gamesDir}
-          arrowTone={gamesArrowTone}
-          borderClasses="sm:border-r border-b sm:border-b-0 border-white/[0.06]"
           infoTitle="Games totales"
           infoComparison={`${data.gamesPlayed} games vs. med ${data.baseline.gamesPlayed}`}
           infoStatusLabel={PILL_TONE_META[gamesTone].text}
@@ -779,21 +640,19 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
           infoImpact="A mayor cantidad de games disputados, mayor desgaste sostenido en la ventana."
           isInfoOpen={openInfoKey === 'games'}
           onToggleInfo={toggleInfo}
-          onCloseInfo={() => setOpenInfoKey(null)}
+          onHoverStart={handleCapsuleHoverStart}
+          onHoverEnd={handleCapsuleHoverEnd}
+          onCloseInfo={closeAllPopovers}
         />
-        <LoadMetricCell
+        <ObsidianCapsule
           pillKey="tb"
-          shortLabel="TB"
-          valueNum={String(data.tiebreaksPlayed)}
-          valueUnit="TB"
+          title="TB"
+          valueText={`${data.tiebreaksPlayed} TB`}
           baselineText={`med ${data.baseline.tiebreaksPlayed}`}
-          deltaPctText={formatDeltaPct(data.tiebreaksPlayed, data.baseline.tiebreaksPlayed)}
           rawValue={data.tiebreaksPlayed}
           baselineValue={data.baseline.tiebreaksPlayed}
+          accent={tbAccent}
           tone={tbTone}
-          direction={tbDir}
-          arrowTone={tbArrowTone}
-          borderClasses="border-r border-white/[0.06]"
           infoTitle="Tiebreaks (7-6 / 6-7)"
           infoComparison={`${data.tiebreaksPlayed} TB vs. med ${data.baseline.tiebreaksPlayed}`}
           infoStatusLabel={PILL_TONE_META[tbTone].text}
@@ -802,48 +661,59 @@ export const CompetitiveLoadCard: React.FC<CompetitiveLoadCardProps> = ({
           alignRight
           isInfoOpen={openInfoKey === 'tb'}
           onToggleInfo={toggleInfo}
-          onCloseInfo={() => setOpenInfoKey(null)}
+          onHoverStart={handleCapsuleHoverStart}
+          onHoverEnd={handleCapsuleHoverEnd}
+          onCloseInfo={closeAllPopovers}
         />
-        <LoadMetricCell
+        <ObsidianCapsule
           pillKey="rest"
-          shortLabel="Descanso"
-          valueNum={restHasSample ? String(data.avgRestHours) : '—'}
-          valueUnit={restHasSample ? 'h' : ''}
+          title="Descanso"
+          valueText={restHasSample ? `${displayedRestHours}h` : '—'}
           baselineText={`med ${data.baseline.avgRestHours}h`}
-          deltaPctText={
-            restHasSample ? formatDeltaPct(data.avgRestHours, data.baseline.avgRestHours) : null
-          }
-          rawValue={data.avgRestHours}
+          rawValue={displayedRestHours}
           baselineValue={data.baseline.avgRestHours}
           hasSample={restHasSample}
+          accent={restAccent}
           tone={restTone}
-          direction={restDir}
-          arrowTone={restArrowTone}
-          infoTitle="Horas sin jugar (Descanso)"
+          infoTitle="Descanso desde último partido"
           infoComparison={
-            restHasSample
+            hasLiveRest && data.lastMatchElapsedLabel
+              ? `${data.lastMatchElapsedLabel} sin jugar`
+              : restHasSample
               ? `${data.avgRestHours}h vs. med ${data.baseline.avgRestHours}h`
               : `Referencia 72h vs. med ${data.baseline.avgRestHours}h`
           }
           infoStatusLabel={
             !restHasSample
               ? 'Muestra baja'
-              : restTone === 'coral'
-              ? 'Menos descanso'
+              : restIsAlert
+              ? 'Recuperando'
               : restTone === 'emerald'
-              ? 'Buena recup.'
+              ? 'Descansado'
               : 'En media'
           }
           infoDescription={
-            restHasSample
-              ? `Promedio de horas reales sin jugar entre partidos consecutivos en ${windowKey}, comparado contra ${data.stratum} (${tourLabel}). En total acumula ${data.offCourtHours.toFixed(1)}h fuera de cancha de ${data.windowTotalHours}h.`
-              : `Con menos de 2 partidos en ${windowKey} no se puede medir un intervalo real, por lo que se usa una referencia saludable de 72h. En la ventana acumula ${data.offCourtHours.toFixed(1)}h fuera de cancha de ${data.windowTotalHours}h.`
+            hasLiveRest && data.lastMatchShortLabel
+              ? `Transcurrieron ${data.lastMatchElapsedLabel ?? `${displayedRestHours}h`} en tiempo real desde que terminó su último partido (${data.lastMatchShortLabel}${
+                  formatUtcEndClock(data.lastMatchEndedAtIso)
+                    ? ` · fin ${formatUtcEndClock(data.lastMatchEndedAtIso)}`
+                    : ''
+                }${
+                  data.lastMatchDurationMinutes ? ` · ${data.lastMatchDurationMinutes} min` : ''
+                }).${
+                  data.hasRestSample
+                    ? ` Promedio entre partidos en ${windowKey}: ${data.avgRestHours}h (media ${data.stratum} ${tourLabel}: ${data.baseline.avgRestHours}h).`
+                    : ` Media ${data.stratum} ${tourLabel}: ${data.baseline.avgRestHours}h.`
+                }`
+              : `Promedio de horas reales sin jugar entre partidos consecutivos en ${windowKey}, comparado contra ${data.stratum} (${tourLabel}). En total acumula ${data.offCourtHours.toFixed(1)}h fuera de cancha de ${data.windowTotalHours}h.`
           }
-          infoImpact="Menos horas de descanso entre partidos consecutivos aumentan la fatiga acumulada."
+          infoImpact="Se actualiza minuto a minuto sumando las horas reales desde el cierre del último partido oficial o exhibición."
           alignRight
           isInfoOpen={openInfoKey === 'rest'}
           onToggleInfo={toggleInfo}
-          onCloseInfo={() => setOpenInfoKey(null)}
+          onHoverStart={handleCapsuleHoverStart}
+          onHoverEnd={handleCapsuleHoverEnd}
+          onCloseInfo={closeAllPopovers}
         />
       </div>
     </div>

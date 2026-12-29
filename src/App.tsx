@@ -15,7 +15,15 @@ import { Topbar } from './components/Topbar';
 import { Sidebar } from './components/Sidebar';
 import { FilterToolbar } from './components/FilterToolbar';
 import { PodiumTop3 } from './components/PodiumTop3';
+import {
+  TopIndexFeaturedPanel,
+  type TopIndexChartVariant,
+} from './components/TopIndexFeaturedPanel';
 import { PlayersTable } from './components/PlayersTable';
+import {
+  resolveFeaturedTopIndexRow,
+  togglePodiumPlayerSelection,
+} from './components/topIndexTheme';
 import {
   CalendarView,
   HomeView,
@@ -41,6 +49,8 @@ export default function App() {
   const [activeRoute, setActiveRoute] = useState<AppRoute>('topIndex');
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [expandedPlayerId, setExpandedPlayerId] = useState<string | null>(null);
+  const [selectedPodiumPlayerId, setSelectedPodiumPlayerId] = useState<string | null>(null);
+  const [topIndexChartVariant, setTopIndexChartVariant] = useState<TopIndexChartVariant>('spline');
   const [propsSelectedPlayerId, setPropsSelectedPlayerId] = useState<string | null>(null);
   const [playersSearch, setPlayersSearch] = useState<string>('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -56,11 +66,13 @@ export default function App() {
       search: '',
     }));
     setExpandedPlayerId(null);
+    setSelectedPodiumPlayerId(null);
   };
 
   const handleTourChange = (tour: 'ATP' | 'WTA') => {
     setFilters((prev) => ({ ...prev, tour, tournament: 'ALL' }));
     setExpandedPlayerId(null);
+    setSelectedPodiumPlayerId(null);
   };
 
   // Keep Top 3 Podium stable across the active tour/period/surface/tier/metric while searching
@@ -86,17 +98,30 @@ export default function App() {
 
   const podium = useMemo(() => computeRankingTop3Podium(unfilteredSearchRows), [unfilteredSearchRows]);
   const activeMetricDef = useMemo(() => getMetricDef(filters.metricKey), [filters.metricKey]);
+  const featuredTopIndexRow = useMemo(
+    () =>
+      resolveFeaturedTopIndexRow(
+        podium,
+        rows,
+        unfilteredSearchRows,
+        selectedPodiumPlayerId
+      ),
+    [podium, rows, unfilteredSearchRows, selectedPodiumPlayerId]
+  );
+  const top100MetricAvg = useMemo(() => {
+    const valid = rows
+      .map((r) => r.activeMetricValue)
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+    if (valid.length === 0) return null;
+    return valid.reduce((sum, v) => sum + v, 0) / valid.length;
+  }, [rows]);
 
   const handleToggleExpandRow = (playerId: string) => {
     setExpandedPlayerId((prev) => (prev === playerId ? null : playerId));
   };
 
   const handleSelectPodiumPlayer = (playerId: string) => {
-    setExpandedPlayerId(playerId);
-    const el = document.getElementById('top-index-table-anchor');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+    setSelectedPodiumPlayerId((prev) => togglePodiumPlayerSelection(prev, playerId));
   };
 
   const handleOpenPropsForPlayer = (playerId?: string) => {
@@ -114,12 +139,13 @@ export default function App() {
   };
 
   const handleOpenPlayerInIndex = (playerId: string) => {
+    setSelectedPodiumPlayerId(null);
     setExpandedPlayerId(playerId);
     setActiveRoute('topIndex');
   };
 
   return (
-    <div className="min-h-screen bg-[#060912] text-[#F8FAFC] flex flex-col">
+    <div className="min-h-screen bg-[#050A14] text-[#F8FAFC] flex flex-col">
       {/* Global Topbar — strictly no nav links */}
       <Topbar
         tour={filters.tour}
@@ -176,13 +202,31 @@ export default function App() {
                 onReset={handleResetFilters}
               />
 
-              {/* Module 4: Full-Width Top 3 Broadcast Podium */}
+              {/* Module 4: Full-Width Top 3 Obsidian Neon Hero Podium */}
               <PodiumTop3
                 podium={podium}
                 metricDef={activeMetricDef}
                 filters={filters}
+                selectedPlayerId={featuredTopIndexRow?.player.playerId ?? null}
                 onSelectPlayer={handleSelectPodiumPlayer}
               />
+
+              {/* Module 4.5: OPCIÓN 3 Featured Analytical Panel (only mounted when a podium card is selected) */}
+              {featuredTopIndexRow && (
+                <div key={featuredTopIndexRow.player.playerId} className="top-index-panel-enter">
+                  <TopIndexFeaturedPanel
+                    row={featuredTopIndexRow}
+                    metricDef={activeMetricDef}
+                    filters={filters}
+                    top100Avg={top100MetricAvg}
+                    compareCandidates={rows.length > 0 ? rows : unfilteredSearchRows}
+                    chartVariant={topIndexChartVariant}
+                    onChartVariantChange={setTopIndexChartVariant}
+                    onPeriodChange={(period) => handleFilterChange({ period })}
+                    onOpenPropsForPlayer={handleOpenPropsForPlayer}
+                  />
+                </div>
+              )}
 
               {/* Module 5: High-Density Players Table */}
               <div id="top-index-table-anchor">
@@ -193,6 +237,12 @@ export default function App() {
                   onToggleExpandRow={handleToggleExpandRow}
                   onFilterChange={handleFilterChange}
                   onOpenPropsForPlayer={handleOpenPropsForPlayer}
+                  chartVariant={topIndexChartVariant}
+                  onChartVariantChange={setTopIndexChartVariant}
+                  hideAccordionTopPair={
+                    featuredTopIndexRow !== null &&
+                    expandedPlayerId === featuredTopIndexRow.player.playerId
+                  }
                 />
               </div>
             </div>

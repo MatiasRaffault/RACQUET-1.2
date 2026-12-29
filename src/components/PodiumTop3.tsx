@@ -3,60 +3,55 @@ import type { ComputedPlayerRow, FilterState, MetricDefinition } from '../types/
 import { formatRankingMetricValue } from '../engine/metricsCatalog';
 import { CountryFlag } from './CountryFlag';
 import { PlayerPortrait } from './PlayerPortrait';
-import { TourHoloBadge } from './TourHoloBadge';
-import {
-  PodiumDeltaBadge,
-  PodiumPositionBadge,
-  PodiumRankBadge,
-  PodiumTripleRing,
-} from './PodiumFloatingBadges';
+import { getMetricUnitLabel, getPeriodShortTag, getTopIndexDeltaState } from './topIndexTheme';
 
 interface PodiumTop3Props {
   podium: ComputedPlayerRow[];
   metricDef: MetricDefinition;
   filters: FilterState;
+  selectedPlayerId?: string | null;
   onSelectPlayer: (playerId: string) => void;
 }
 
-function getPeriodShortLabel(period: FilterState['period']): string {
-  switch (period) {
-    case 'SEASON':
-      return 'Temp.';
-    case 'ALL':
-      return 'Hist.';
-    default:
-      return period;
-  }
-}
-
+/**
+ * Top Index OPCIÓN 3 Hero Podium: 3 compact Obsidian Neon cards with diagonal
+ * multi-color ribbon behind the left cutout portrait, right-aligned KPI value,
+ * and active emerald glow + "SELECCIONADO / EXPANDIDO" pill on the active player.
+ */
 export const PodiumTop3: React.FC<PodiumTop3Props> = ({
   podium,
   metricDef,
   filters,
+  selectedPlayerId = null,
   onSelectPlayer,
 }) => {
   if (podium.length === 0) {
     return (
-      <div className="w-full rounded-2xl border border-white/10 bg-[#0B1120] p-8 text-center text-sm text-[#94A3B8]">
+      <div className="w-full rounded-[16px] border border-[#1E293B] bg-[#0B1220] p-6 text-center text-sm text-[#94A3B8]">
         No hay jugadores que cumplan el filtro actual para el Podio Top 3.
       </div>
     );
   }
 
   const isWorst = filters.sortOrder === 'WORST';
-  const periodLabel = getPeriodShortLabel(filters.period);
+  const periodTag = getPeriodShortTag(filters.period);
+  const unitLabel = getMetricUnitLabel(metricDef);
+  const badgeMetric = metricDef.shortLabel.toUpperCase();
 
   return (
     <section
       aria-label={isWorst ? 'Peores 3 del ranking' : 'Podio Top 3'}
-      className="grid grid-cols-1 lg:grid-cols-3 gap-4 w-full"
+      className="grid grid-cols-1 lg:grid-cols-3 gap-3.5 w-full pb-2"
     >
       {podium.map((row, idx) => {
+        const isSelected = selectedPlayerId === row.player.playerId;
         const formattedValue = formatRankingMetricValue(
           row.activeMetricValue,
           metricDef.format,
           filters.mode
         );
+        const deltaState = getTopIndexDeltaState(row.activeMetricDelta, metricDef.sortDir);
+        const deltaText = `${deltaState.sign}${row.activeMetricDelta.toFixed(1)} ${deltaState.arrow}`;
 
         return (
           <article
@@ -70,78 +65,127 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
             }}
             tabIndex={0}
             role="button"
-            aria-label={`Ver detalle de ${row.player.officialName}, ${
+            aria-pressed={isSelected}
+            aria-expanded={isSelected}
+            title={
+              isSelected
+                ? `Clic para contraer el panel de ${row.player.officialName}`
+                : `Clic para expandir el análisis de ${row.player.officialName}`
+            }
+            aria-label={`${isSelected ? 'Contraer' : 'Expandir'} detalle de ${row.player.officialName}, ${
               isWorst ? `peor puesto ${idx + 1}` : `puesto ${idx + 1}`
             } en ${metricDef.label}`}
-            className="group relative h-[296px] rounded-2xl overflow-hidden bg-[#0B1120] border border-white/10 hover:border-white/25 flex items-stretch cursor-pointer transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00F5B8]"
+            className={`group relative h-[146px] rounded-[16px] bg-[#0B1220] border cursor-pointer transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#10B981] ${
+              isSelected
+                ? 'border-[#10B981] shadow-[0_0_26px_rgba(16,185,129,0.28),0_14px_34px_rgba(0,0,0,0.62)]'
+                : 'border-white/[0.11] hover:border-white/25 hover:-translate-y-[1px] shadow-[0_12px_30px_rgba(0,0,0,0.5)]'
+            }`}
           >
-            {/* EXACT v2.4 SVG 4-BAND DIAGONAL RIBBON (Dark Top-Left Corner + Dark Right 48%) */}
-            <svg
-              viewBox="0 0 520 215"
-              preserveAspectRatio="none"
-              className="absolute inset-0 w-full h-full z-0 pointer-events-none"
-              aria-hidden="true"
-            >
-              <polygon points="0,128 148,0 198,0 0,175" fill="#FF6800" />
-              <polygon points="0,175 198,0 248,0 18,215 0,215" fill="#CBFF00" />
-              <polygon points="18,215 248,0 298,0 74,215" fill="#00F5B8" />
-              <polygon points="74,215 298,0 348,0 130,215" fill="#008BFF" />
-            </svg>
-
-            {/* Player portrait anchored bottom-left (restored) */}
-            <PlayerPortrait player={row.player} variant="podium" />
-
-            {/* Top-left: Country Flag + Player Name */}
-            <div className="absolute top-2.5 left-2.5 z-20 inline-flex items-center gap-2 max-w-[72%] px-2.5 py-1.5 rounded-lg bg-[#05080C]/82 border border-white/15 backdrop-blur-sm pointer-events-none shadow-sm overflow-hidden">
-              <div
-                key={row.player.playerId}
-                className="inline-flex items-center gap-2 min-w-0 podium-content-fade"
+            {/* Inner clipped stage for vibrant RACQUET diagonal ribbon + cutout portrait */}
+            <div className="absolute inset-0 rounded-[15px] overflow-hidden">
+              {/* Vibrant 4-band RACQUET diagonal ribbon framed neatly behind left cutout portrait */}
+              <svg
+                viewBox="0 0 440 146"
+                preserveAspectRatio="none"
+                className="absolute inset-0 w-full h-full z-0 pointer-events-none"
+                aria-hidden="true"
               >
-                <CountryFlag
-                  code={row.player.nationality}
-                  className="w-6 h-4 rounded-[3px] shrink-0 overflow-hidden inline-block"
+                <polygon points="0,0 82,0 0,92" fill="#FF6800" />
+                <polygon points="0,92 82,0 112,0 0,130" fill="#FF6800" />
+                <polygon points="0,130 112,0 138,0 16,146 0,146" fill="#CBFF00" />
+                <polygon points="16,146 138,0 164,0 44,146" fill="#00F5B8" />
+                <polygon points="44,146 164,0 194,0 78,146" fill="#008BFF" />
+              </svg>
+
+              {/* Smooth transition blend into deep obsidian navy right canvas so identity & KPIs sit unboxed with razor contrast */}
+              <div
+                className="pointer-events-none absolute inset-y-0 left-[26%] right-0 z-[5]"
+                style={{
+                  background:
+                    'linear-gradient(90deg, rgba(11,18,32,0) 0%, rgba(11,18,32,0.52) 14%, rgba(11,18,32,0.92) 28%, #0B1220 42%, #0B1220 100%)',
+                }}
+                aria-hidden="true"
+              />
+
+              {/* Subtle emerald rim ambient on active card */}
+              {isSelected && (
+                <div
+                  className="pointer-events-none absolute inset-0 z-[6]"
+                  style={{
+                    background:
+                      'radial-gradient(60% 80% at 50% 100%, rgba(16,185,129,0.16) 0%, rgba(16,185,129,0) 70%)',
+                  }}
+                  aria-hidden="true"
                 />
-                <span className="text-[15.5px] font-extrabold text-[#F8FAFC] leading-none truncate tracking-tight">
-                  {row.player.officialName}
-                </span>
+              )}
+
+              {/* Left cutout portrait anchored bottom-left */}
+              <PlayerPortrait
+                player={row.player}
+                variant="podium"
+                className="-left-1 h-[96%] w-[35%]"
+              />
+
+              {/* Foreground content grid: Unboxed Identity + Right KPI */}
+              <div className="relative z-20 h-full pl-[33%] pr-4 py-3 flex items-center justify-between gap-2 min-w-0">
+                {/* Identity column floating cleanly over dark navy right side */}
+                <div className="flex flex-col justify-center gap-1 min-w-0 flex-1">
+                  <CountryFlag
+                    code={row.player.nationality}
+                    className="w-6 h-[16px] rounded-[3px] shrink-0 overflow-hidden inline-block shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
+                  />
+                  <h3 className="text-[16px] font-extrabold text-[#F8FAFC] leading-tight tracking-tight truncate drop-shadow-[0_1px_6px_rgba(5,10,20,0.9)]">
+                    {row.player.officialName}
+                  </h3>
+                  <div className="flex items-center">
+                    <span className="inline-flex items-center px-1.5 py-[2px] rounded-md bg-white/[0.06] border border-white/12 text-[10.5px] font-semibold text-[#CBD5E1] tabular-nums whitespace-nowrap leading-none">
+                      {row.player.tour} #{row.player.latestRank}
+                    </span>
+                  </div>
+                  <div className="pt-0.5">
+                    <span
+                      className={`inline-flex items-center px-2 py-[3px] rounded-md border text-[9.5px] font-extrabold uppercase tracking-wider whitespace-nowrap tabular-nums leading-none ${
+                        isWorst
+                          ? 'bg-[#F43F5E]/20 border-[#F43F5E]/45 text-[#FB7185]'
+                          : isSelected
+                          ? 'bg-[#10B981]/18 border-[#10B981]/50 text-[#6EE7B7]'
+                          : 'bg-[#070E1A]/75 border-white/18 text-[#F8FAFC]'
+                      }`}
+                    >
+                      #{idx + 1} {badgeMetric}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Right metric cluster */}
+                <div className="flex flex-col items-end justify-center text-right shrink-0 gap-0.5">
+                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#CBD5E1] whitespace-nowrap">
+                    PROM. · {periodTag}
+                  </span>
+                  <span className="text-[31px] font-black text-[#F8FAFC] leading-[1.06] tracking-[-0.03em] tabular-nums whitespace-nowrap">
+                    {formattedValue}
+                  </span>
+                  <span className="text-[11px] font-medium text-[#94A3B8] whitespace-nowrap">
+                    {unitLabel}
+                  </span>
+                  <span
+                    className={`pt-0.5 text-[12px] font-extrabold tabular-nums whitespace-nowrap ${deltaState.colorClass}`}
+                  >
+                    {deltaText}
+                  </span>
+                </div>
               </div>
             </div>
 
-            {/* Top-right holographic ATP / WTA logo */}
-            <div className="absolute top-2.5 right-2.5 z-30">
-              <TourHoloBadge tour={row.player.tour} size="md" />
-            </div>
-
-            {/* RIGHT SIDE: Full-space enlarged Variante 06 triple ring */}
-            <div className="w-[59%] ml-auto h-full flex items-center justify-center pl-0 pr-2.5 pt-10 pb-10 z-20 relative min-w-0">
-              <PodiumTripleRing
-                value={row.activeMetricValue}
-                formattedValue={formattedValue}
-                formatAnimatedValue={(val) =>
-                  formatRankingMetricValue(val, metricDef.format, filters.mode)
-                }
-                minVal={row.windowSummary.min}
-                maxVal={row.windowSummary.max}
-                hasObservedRange={row.windowSummary.validMetricCount > 0}
-                periodLabel={periodLabel}
-                metricDef={metricDef}
-                instanceId={`slot-${idx}`}
-              />
-            </div>
-
-            {/* BOTTOM EDGE STRIP: [ATP/WTA #rank] · [#pos METRIC] · [Δ] */}
-            <div className="absolute inset-x-0 bottom-0 z-30 flex items-center justify-center gap-1.5 sm:gap-2 px-2 pb-2.5 pt-3 bg-gradient-to-t from-[#060912]/92 via-[#060912]/50 to-transparent">
-              <PodiumRankBadge tour={row.player.tour} rank={row.player.latestRank} />
-              <PodiumPositionBadge position={idx + 1} metricDef={metricDef} isWorst={isWorst} />
-              <PodiumDeltaBadge
-                delta={row.activeMetricDelta}
-                sampleAvg={row.u5AvgForMetric}
-                baselineAvg={row.baselineAvgForMetric}
-                metricDef={metricDef}
-                period={filters.period}
-                matchesInWindow={row.matchesInWindow}
-              />
-            </div>
+            {/* Active emerald pill straddling bottom border */}
+            {isSelected && (
+              <div
+                className="pointer-events-none absolute left-1/2 -bottom-[10px] -translate-x-1/2 z-30 inline-flex items-center px-3.5 py-[3px] rounded-full bg-[#10B981] text-[#050A14] text-[9.5px] font-black uppercase tracking-[0.08em] whitespace-nowrap shadow-[0_0_16px_rgba(16,185,129,0.58)]"
+                data-testid="podium-selected-pill"
+              >
+                SELECCIONADO / EXPANDIDO
+              </div>
+            )}
           </article>
         );
       })}

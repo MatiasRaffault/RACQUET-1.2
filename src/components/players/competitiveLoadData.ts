@@ -152,6 +152,22 @@ export interface CompetitiveLoadData extends CompetitiveLoadRawMetrics {
   diffTone: LoadDiffTone;
   comparisonLabel: string;
   baseline: CompetitiveLoadBaseline;
+  /** Real-time completed hours elapsed since the end of the player's latest finished match (official or exhibition). */
+  hoursSinceLastMatch?: number | null;
+  /** Real-time total minutes elapsed since the end of the latest finished match. */
+  lastMatchElapsedMinutes?: number | null;
+  /** Human-readable elapsed label (e.g. "18h 48m" or "32d 22h"). */
+  lastMatchElapsedLabel?: string | null;
+  /** Compact description of the latest finished match used for live rest tracking. */
+  lastMatchShortLabel?: string | null;
+  /** ISO UTC end timestamp of the latest finished match. */
+  lastMatchEndedAtIso?: string | null;
+  /** Numeric end timestamp (ms) of the latest finished match. */
+  lastMatchEndTimestamp?: number | null;
+  /** Duration in minutes used to determine match end time. */
+  lastMatchDurationMinutes?: number | null;
+  /** Whether the latest finished match was an exhibition. */
+  lastMatchIsExhibition?: boolean;
   positions: {
     sets: number;
     games: number;
@@ -775,19 +791,117 @@ export function computeTourLoadBaseline(
   return aggregateBaselineFromPeers(tourPlayers, windowKey, stratum, false, formatFilter);
 }
 
+export interface RestSinceLastMatch {
+  hoursSinceLastMatch: number | null;
+  elapsedMinutes: number | null;
+  elapsedLabel: string | null;
+  lastMatchShortLabel: string | null;
+  lastMatchEndedAtIso: string | null;
+  lastMatchEndTimestamp: number | null;
+  lastMatchDurationMinutes: number | null;
+  lastMatchIsExhibition: boolean;
+}
+
+const SHORT_MONTHS_ES = [
+  'ene',
+  'feb',
+  'mar',
+  'abr',
+  'may',
+  'jun',
+  'jul',
+  'ago',
+  'sep',
+  'oct',
+  'nov',
+  'dic',
+];
+
+function formatMatchShortDateEs(dateIso: string): string {
+  const parts = dateIso.slice(0, 10).split('-');
+  if (parts.length !== 3) return dateIso;
+  const monthIdx = Number(parts[1]) - 1;
+  const day = Number(parts[2]);
+  if (!Number.isFinite(monthIdx) || !Number.isFinite(day) || monthIdx < 0 || monthIdx > 11) {
+    return dateIso;
+  }
+  return `${day} ${SHORT_MONTHS_ES[monthIdx]}`;
+}
+
+/**
+ * Computes live elapsed rest hours since the END of a player's most recent finished match
+ * (including verified exhibition matches).
+ */
+export function computeRestSinceLastMatch(
+  matches: PlayerMatchPerspective[],
+  referenceDate: Date = new Date()
+): RestSinceLastMatch {
+  const finished = matches
+    .filter((m) => m.status === 'Finished' && Number.isFinite(m.timestamp))
+    .slice()
+    .sort((a, b) => b.timestamp - a.timestamp);
+
+  if (finished.length === 0) {
+    return {
+      hoursSinceLastMatch: null,
+      elapsedMinutes: null,
+      elapsedLabel: null,
+      lastMatchShortLabel: null,
+      lastMatchEndedAtIso: null,
+      lastMatchEndTimestamp: null,
+      lastMatchDurationMinutes: null,
+      lastMatchIsExhibition: false,
+    };
+  }
+
+  const latest = finished[0];
+  const hasRealDuration = typeof latest.durationMinutes === 'number' && latest.durationMinutes > 0;
+  const fallbackGames = latest.totalGames ?? parseGamesCount(latest.score) ?? 18;
+  const durationMinutes = hasRealDuration
+    ? Math.round(latest.durationMinutes!)
+    : Math.round(fallbackGames * 0.075 * 60);
+
+  const endTimestamp = latest.timestamp + durationMinutes * 60_000;
+  const elapsedMs = Math.max(0, referenceDate.getTime() - endTimestamp);
+  const elapsedMinutes = Math.floor(elapsedMs / 60_000);
+  const hoursSinceLastMatch = Math.floor(elapsedMinutes / 60);
+  const remainderMinutes = elapsedMinutes % 60;
+  const days = Math.floor(hoursSinceLastMatch / 24);
+  const remHours = hoursSinceLastMatch % 24;
+
+  const elapsedLabel =
+    hoursSinceLastMatch < 48
+      ? `${hoursSinceLastMatch}h ${String(remainderMinutes).padStart(2, '0')}m`
+      : `${days}d ${remHours}h (${hoursSinceLastMatch}h)`;
+
+  const isExhibition = Boolean(latest.isExhibition || latest.tournamentLevel === 'E');
+  const shortDate = formatMatchShortDateEs(latest.date);
+  const lastMatchShortLabel = `vs ${latest.opponentName} · ${shortDate}${isExhibition ? ' (Exh.)' : ''}`;
+
+  return {
+    hoursSinceLastMatch,
+    elapsedMinutes,
+    elapsedLabel,
+    lastMatchShortLabel,
+    lastMatchEndedAtIso: new Date(endTimestamp).toISOString(),
+    lastMatchEndTimestamp: endTimestamp,
+    lastMatchDurationMinutes: durationMinutes,
+    lastMatchIsExhibition: isExhibition,
+  };
+}
+
 /** Single unified ICC v2 competitive load calculation for H2+ banner card, ICC Dashboard & Card 03. */
 export function computePlayerLoad(
   player: PlayerRecord,
   tourPlayers: PlayerRecord[],
   windowKey: LoadWindowKey,
-  formatFilter: LoadFormatFilter = 'MIXTO'
+  formatFilter: LoadFormatFilter = 'MIXTO',
+  referenceDate: Date = new Date()
 ): CompetitiveLoadData {
+  const allMatches = getPlayerAllLoadMatches(player);
   const stratum = getRankingStratum(player.identity.latestRank);
-  const raw = computeCompetitiveLoadMetrics(
-    getPlayerAllLoadMatches(player),
-    windowKey,
-    formatFilter
-  );
+  const raw = computeCompetitiveLoadMetrics(allMatches, windowKey, formatFilter);
+  const restSince = computeRestSinceLastMatch(allMatches, referenceDate);
   const baseline = computeTourLoadBaseline(tourPlayers, windowKey, stratum, formatFilter);
   const icc = computeIccScore({
     accumulatedLoad: raw.accumulatedLoad,
@@ -820,6 +934,14 @@ export function computePlayerLoad(
     diffTone,
     comparisonLabel,
     baseline,
+    hoursSinceLastMatch: restSince.hoursSinceLastMatch,
+    lastMatchElapsedMinutes: restSince.elapsedMinutes,
+    lastMatchElapsedLabel: restSince.elapsedLabel,
+    lastMatchShortLabel: restSince.lastMatchShortLabel,
+    lastMatchEndedAtIso: restSince.lastMatchEndedAtIso,
+    lastMatchEndTimestamp: restSince.lastMatchEndTimestamp,
+    lastMatchDurationMinutes: restSince.lastMatchDurationMinutes,
+    lastMatchIsExhibition: restSince.lastMatchIsExhibition,
     positions: {
       sets: getLollipopPos(raw.setsPlayed, baseline.setsPlayed),
       games: getLollipopPos(raw.gamesPlayed, baseline.gamesPlayed),

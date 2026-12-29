@@ -30,7 +30,12 @@ import {
 import { CountryFlag } from './CountryFlag';
 import { PlayerPortrait } from './PlayerPortrait';
 import { PlayerAccordion } from './PlayerAccordion';
+import type { TopIndexChartVariant } from './TopIndexFeaturedPanel';
 import { InfoTooltip } from './InfoTooltip';
+import {
+  Top3ListGlowOverlay,
+  getPodiumContourTheme,
+} from './Top3ListGlowOverlay';
 import {
   getDeltaGlossary,
   getMetricGlossary,
@@ -47,6 +52,9 @@ interface PlayersTableProps {
   onToggleExpandRow: (playerId: string) => void;
   onFilterChange: (patch: Partial<FilterState>) => void;
   onOpenPropsForPlayer: (playerId: string) => void;
+  chartVariant?: TopIndexChartVariant;
+  onChartVariantChange?: (variant: TopIndexChartVariant) => void;
+  hideAccordionTopPair?: boolean;
 }
 
 export const PlayersTable: React.FC<PlayersTableProps> = ({
@@ -56,6 +64,9 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
   onToggleExpandRow,
   onFilterChange,
   onOpenPropsForPlayer,
+  chartVariant,
+  onChartVariantChange,
+  hideAccordionTopPair = false,
 }) => {
   const [visibleKeys, setVisibleKeys] = useState<string[]>(() =>
     getDefaultVisibleColumnsForSubTab(filters.mode, filters.subTab)
@@ -63,8 +74,11 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [isExpandedCols, setIsExpandedCols] = useState(false);
   const [telemetryScope, setTelemetryScope] = useState<TelemetryMatchScope>('ALL');
+  const [hoveredTop3Idx, setHoveredTop3Idx] = useState<number | null>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const toggleBtnRef = useRef<HTMLButtonElement>(null);
+  const tableScrollRef = useRef<HTMLDivElement>(null);
+  const top3RowRefs = useRef<Array<HTMLTableRowElement | null>>([null, null, null]);
 
   const modeMetrics = filters.mode === 'DATA_BET' ? DATA_BET_METRICS : DATA_ANALYTICS_METRICS;
   const totalModeCount = modeMetrics.length;
@@ -369,7 +383,7 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
       </div>
 
       {/* Data Table */}
-      <div className="overflow-x-auto">
+      <div ref={tableScrollRef} className="relative overflow-x-auto">
         <table className={isExpandedCols ? 'w-max min-w-full border-collapse' : 'w-full table-fixed border-collapse'}>
           <thead>
             <tr className="border-b border-white/[0.08] bg-[#090E1A]/60 text-[12px] font-semibold text-[#94A3B8]">
@@ -476,6 +490,7 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
             ) : (
               rows.map((row, idx) => {
                 const isExpanded = expandedPlayerId === row.player.playerId;
+                const podiumTheme = getPodiumContourTheme(idx, isWorst);
                 const delta = row.activeMetricDelta;
                 const isDeltaPositive =
                   activeMetricDef.sortDir === 'asc' ? delta <= 0 : delta >= 0;
@@ -485,11 +500,26 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                 return (
                   <React.Fragment key={row.player.playerId}>
                     <tr
+                      ref={
+                        idx < 3
+                          ? (el) => {
+                              top3RowRefs.current[idx] = el;
+                            }
+                          : undefined
+                      }
+                      data-top3-rank={idx < 3 ? idx + 1 : undefined}
+                      onMouseEnter={idx < 3 ? () => setHoveredTop3Idx(idx) : undefined}
+                      onMouseLeave={idx < 3 ? () => setHoveredTop3Idx(null) : undefined}
                       onClick={() => onToggleExpandRow(row.player.playerId)}
+                      style={
+                        podiumTheme && !isExpanded
+                          ? { backgroundImage: podiumTheme.rowWash }
+                          : undefined
+                      }
                       className={`group cursor-pointer transition-colors ${
                         isExpanded
                           ? 'bg-[#16223A]/80'
-                          : 'hover:bg-white/[0.03]'
+                          : 'hover:bg-white/[0.035]'
                       } ${!row.qualified ? 'opacity-65' : ''}`}
                     >
                       {/* Position */}
@@ -498,7 +528,15 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                           isWorst ? 'text-[#FF6B6B]' : 'text-[#94A3B8]'
                         }`}
                       >
-                        #{idx + 1}
+                        {podiumTheme ? (
+                          <span
+                            className={`inline-flex items-center justify-center min-w-[26px] h-[22px] px-1 rounded-[6px] border text-[11.5px] font-black leading-none ${podiumTheme.rankPillClass}`}
+                          >
+                            #{idx + 1}
+                          </span>
+                        ) : (
+                          `#${idx + 1}`
+                        )}
                       </td>
 
                       {/* Player Identity */}
@@ -673,8 +711,11 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                                 compareCandidates={rows}
                                 telemetryScope={telemetryScope}
                                 onTelemetryScopeChange={setTelemetryScope}
+                                chartVariant={chartVariant}
+                                onChartVariantChange={onChartVariantChange}
                                 onPeriodChange={(period) => onFilterChange({ period })}
                                 onOpenPropsForPlayer={onOpenPropsForPlayer}
+                                hideTopPair={hideAccordionTopPair}
                               />
                             </div>
                           </td>
@@ -687,6 +728,14 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
             )}
           </tbody>
         </table>
+        <Top3ListGlowOverlay
+          containerRef={tableScrollRef}
+          rowRefs={top3RowRefs}
+          rowCount={rows.length}
+          isWorst={isWorst}
+          hoveredIndex={hoveredTop3Idx}
+          layoutKey={`${rows.slice(0, 3).map((r) => r.player.playerId).join('|')}|${expandedPlayerId ?? ''}|${isExpandedCols ? '1' : '0'}|${sortedMetricDefs.length}|${filters.period}|${filters.sortOrder}`}
+        />
       </div>
     </section>
   );
