@@ -8,6 +8,7 @@ import {
   GitCompareArrows,
   Home,
   TrendingUp,
+  User,
 } from 'lucide-react';
 import type {
   LiveSurfaceKey,
@@ -42,6 +43,7 @@ import {
 } from './PlayersSidebarColumn';
 import { PlayersChartPanel } from './PlayersChartPanel';
 import { PlayersMedicalView } from './PlayersMedicalView';
+import { PlayersProfileView } from './PlayersProfileView';
 import { CompetitiveLoadDashboard } from './CompetitiveLoadDashboard';
 import { getPlayerMedicalProfile } from '../../engine/medicalTelemetry';
 import {
@@ -106,7 +108,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
   const [surface, setSurface] = useState<LiveSurfaceKey>('All');
   const [h2hOnly, setH2hOnly] = useState<boolean>(false);
   const [activeCardTab, setActiveCardTab] = useState<
-    'gauge' | 'split' | 'telemetry-curve' | 'index-curve' | 'medical' | 'load'
+    'gauge' | 'split' | 'telemetry-curve' | 'index-curve' | 'medical' | 'profile' | 'load'
   >('gauge');
   const [lastChartTab, setLastChartTab] = useState<
     'gauge' | 'split' | 'telemetry-curve' | 'index-curve'
@@ -451,6 +453,23 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     </div>
   );
 
+  if (activeCardTab === 'profile') {
+    return (
+      <div className="max-w-[1440px] w-full mx-auto">
+        <PlayersProfileView
+          player={selectedPlayer}
+          tourPlayers={tourPlayers}
+          competitiveLoad={competitiveLoadByWindow[loadWindow]}
+          medicalProfile={medicalProfile}
+          onBackToPlayers={() => {
+            setIsChartMenuOpen(false);
+            setActiveCardTab(lastChartTab);
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="max-w-[1440px] w-full mx-auto">
       {/* 1. Full-Bleed Diagonal Split Hero Banner */}
@@ -501,7 +520,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               lastChartTab === 'split'
                 ? 'Ir al gráfico (Split Delta)'
                 : lastChartTab === 'telemetry-curve'
-                ? 'Ir al gráfico (Curva Telemetría)'
+                ? 'Ir al gráfico (Curva Telemétrica)'
                 : lastChartTab === 'index-curve'
                 ? 'Ir al gráfico (Curva Index)'
                 : 'Ir al gráfico (Margin Gauge)'
@@ -528,7 +547,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             )}
           </button>
 
-          {/* Chart Type Selector Dropdown: Margin Gauge / Split Delta / Curva Telemetría / Curva Index */}
+          {/* Chart Type Selector Dropdown: Margin Gauge / Split Delta / Curva Telemétrica / Curva Index */}
           <div ref={chartMenuRef} className="relative h-full flex items-center py-1">
             <button
               type="button"
@@ -550,7 +569,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             >
               <span>
                 {activeCardTab === 'telemetry-curve'
-                  ? 'Tipo de gráfico: Curva'
+                  ? 'Tipo de gráfico: Curva Telemétrica'
                   : activeCardTab === 'index-curve'
                   ? 'Tipo de gráfico: Curva Index'
                   : 'Tipo de gráfico'}
@@ -589,7 +608,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                     },
                     {
                       id: 'telemetry-curve' as const,
-                      label: 'Curva Telemetría',
+                      label: 'Curva Telemétrica',
                       sublabel: 'Spline bicolor OVER/UNDER + media móvil',
                       Icon: TrendingUp,
                     },
@@ -672,6 +691,22 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                 className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#10B981] shadow-[0_0_10px_#0EA5E9]"
               />
             )}
+          </button>
+
+          {/* Adjacent Tab: Perfil */}
+          <button
+            type="button"
+            role="tab"
+            data-testid="tab-player-profile"
+            aria-selected={false}
+            onClick={() => {
+              setIsChartMenuOpen(false);
+              setActiveCardTab('profile');
+            }}
+            className="relative h-full px-3.5 flex items-center gap-1.5 text-[13.5px] whitespace-nowrap transition-colors cursor-pointer font-semibold text-[#94A3B8] hover:text-[#F8FAFC]"
+          >
+            <User className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Perfil</span>
           </button>
         </div>
 

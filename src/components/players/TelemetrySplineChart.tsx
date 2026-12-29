@@ -266,7 +266,7 @@ export const TelemetrySplineChart: React.FC<TelemetrySplineChartProps> = ({
       {/* Micro-title matching blueprint */}
       <div className="mb-1 flex items-center justify-between gap-2 min-w-0 pr-[58px]">
         <span className="text-[9.5px] font-bold uppercase tracking-[0.07em] text-[#64748B] truncate">
-          Curva Telemetría · Spline bicolor {metricDef.isBinary ? 'SI/NO' : 'OVER/UNDER'} + media móvil
+          Curva Telemétrica · Spline bicolor {metricDef.isBinary ? 'SI/NO' : 'OVER/UNDER'} + media móvil
         </span>
         <span className="hidden sm:inline-flex items-center gap-2.5 text-[9.5px] font-semibold whitespace-nowrap shrink-0">
           <span className="inline-flex items-center gap-1 text-[#34D399]">
@@ -303,7 +303,7 @@ export const TelemetrySplineChart: React.FC<TelemetrySplineChartProps> = ({
             onPointerUp={onChartPointerUp}
             onPointerCancel={onChartPointerUp}
             data-testid="players-chart-dropzone"
-            aria-label="Gráfico Curva Telemetría interactivo. Arrastrá verticalmente para mover la línea."
+            aria-label="Gráfico Curva Telemétrica interactivo. Arrastrá verticalmente para mover la línea."
             className={`relative flex-1 min-h-0 w-full touch-none select-none cursor-ns-resize ${
               draggingChart ? 'ring-1 ring-[#F59E0B]/50 rounded-[8px]' : ''
             }`}
