@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-31T04:35:34.197Z",
+  "updatedAt": "2026-12-31T05:04:39.246Z",
   "overview": {
     "success": true,
     "pager": {
@@ -10,7 +10,7 @@
     },
     "metadata": {
       "request_limit": "3600",
-      "request_remaining": "3598",
+      "request_remaining": "3596",
       "request_reset_message": "Request limit is refreshed every hour."
     },
     "data": [
@@ -71,14 +71,18 @@
               },
               "service": "home",
               "current_game_score": {
-                "home": "0",
-                "away": "0"
+                "home": "4",
+                "away": "2"
               },
-              "current_set": "set_1",
+              "current_set": "first_set_tiebreak",
               "match_status": "LIVE",
               "set1_score": {
-                "home": "3",
-                "away": "4"
+                "home": "6",
+                "away": "6"
+              },
+              "set1_tiebreak": {
+                "home": "4",
+                "away": "2"
               }
             },
             "competition_json": {
@@ -147,22 +151,26 @@
             "livescore_json": {
               "current_total_score": {
                 "home": "1",
-                "away": "0"
+                "away": "1"
               },
               "service": "home",
               "current_game_score": {
-                "home": "15",
-                "away": "30"
+                "home": "0",
+                "away": "0"
               },
-              "current_set": "set_2",
+              "current_set": "set_3",
               "match_status": "LIVE",
               "set1_score": {
                 "home": "6",
                 "away": "2"
               },
               "set2_score": {
-                "home": "2",
-                "away": "1"
+                "home": "3",
+                "away": "6"
+              },
+              "set3_score": {
+                "home": "0",
+                "away": "0"
               }
             },
             "competition_json": {
@@ -233,10 +241,10 @@
                 "home": "1",
                 "away": "0"
               },
-              "service": "away",
+              "service": "home",
               "current_game_score": {
-                "home": "0",
-                "away": "0"
+                "home": "40",
+                "away": "40"
               },
               "current_set": "set_2",
               "match_status": "LIVE",
@@ -245,8 +253,8 @@
                 "away": "1"
               },
               "set2_score": {
-                "home": "0",
-                "away": "0"
+                "home": "3",
+                "away": "2"
               }
             },
             "competition_json": {
@@ -390,7 +398,7 @@
               "tournament_importance": "1004"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           }
@@ -524,7 +532,7 @@
               "tournament_importance": "1057"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798692002,
             "match_type": "double",
             "winner": null
           },
@@ -588,7 +596,7 @@
               "tournament_importance": "1057"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798692602,
             "match_type": "double",
             "winner": null
           },
@@ -652,7 +660,7 @@
               "tournament_importance": "1057"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           }
@@ -725,8 +733,8 @@
                 "away": "6"
               },
               "set2_score": {
-                "home": "0",
-                "away": "0"
+                "home": "3",
+                "away": "3"
               }
             },
             "competition_json": {
@@ -797,16 +805,16 @@
                 "home": "0",
                 "away": "0"
               },
-              "service": "away",
+              "service": "home",
               "current_game_score": {
-                "home": "40",
-                "away": "A"
+                "home": "15",
+                "away": "0"
               },
               "current_set": "set_1",
               "match_status": "LIVE",
               "set1_score": {
-                "home": "1",
-                "away": "3"
+                "home": "5",
+                "away": "4"
               }
             },
             "competition_json": {
@@ -874,19 +882,23 @@
             "away_player2_gender": null,
             "livescore_json": {
               "current_total_score": {
-                "home": "0",
+                "home": "1",
                 "away": "0"
               },
               "service": "away",
               "current_game_score": {
-                "home": "0",
-                "away": "0"
+                "home": "30",
+                "away": "30"
               },
-              "current_set": "set_1",
+              "current_set": "set_2",
               "match_status": "LIVE",
               "set1_score": {
-                "home": "3",
+                "home": "6",
                 "away": "3"
+              },
+              "set2_score": {
+                "home": "1",
+                "away": "0"
               }
             },
             "competition_json": {
@@ -957,16 +969,16 @@
                 "home": "0",
                 "away": "0"
               },
-              "service": "home",
+              "service": "away",
               "current_game_score": {
-                "home": "0",
-                "away": "0"
+                "home": "40",
+                "away": "30"
               },
               "current_set": "set_1",
               "match_status": "LIVE",
               "set1_score": {
-                "home": "3",
-                "away": "2"
+                "home": "5",
+                "away": "5"
               }
             },
             "competition_json": {
@@ -1046,7 +1058,7 @@
               "tournament_importance": "1118"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -1110,7 +1122,7 @@
               "tournament_importance": "1118"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -1174,7 +1186,7 @@
               "tournament_importance": "1118"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -1238,7 +1250,7 @@
               "tournament_importance": "1118"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           }
@@ -1308,7 +1320,7 @@
               "tournament_importance": "1051"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           },
@@ -1372,7 +1384,7 @@
               "tournament_importance": "1051"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           },
@@ -1436,7 +1448,7 @@
               "tournament_importance": "1051"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           },
@@ -1500,7 +1512,7 @@
               "tournament_importance": "1051"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           }
@@ -1570,7 +1582,7 @@
               "tournament_importance": "1066"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -1634,7 +1646,7 @@
               "tournament_importance": "1066"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -1698,7 +1710,7 @@
               "tournament_importance": "1066"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -1762,7 +1774,7 @@
               "tournament_importance": "1066"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -1826,7 +1838,7 @@
               "tournament_importance": "1066"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -1890,7 +1902,7 @@
               "tournament_importance": "1066"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -1954,7 +1966,7 @@
               "tournament_importance": "1066"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -2018,7 +2030,7 @@
               "tournament_importance": "1066"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           }
@@ -2088,7 +2100,7 @@
               "tournament_importance": "1097"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -2152,7 +2164,7 @@
               "tournament_importance": "1097"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -2216,7 +2228,7 @@
               "tournament_importance": "1097"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -2280,7 +2292,7 @@
               "tournament_importance": "1097"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -2344,7 +2356,7 @@
               "tournament_importance": "1097"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -2408,7 +2420,7 @@
               "tournament_importance": "1097"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -2472,7 +2484,7 @@
               "tournament_importance": "1097"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -2536,7 +2548,7 @@
               "tournament_importance": "1097"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           }
@@ -2606,7 +2618,7 @@
               "tournament_importance": "1099"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -2670,7 +2682,7 @@
               "tournament_importance": "1099"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -2734,7 +2746,7 @@
               "tournament_importance": "1099"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -2798,7 +2810,7 @@
               "tournament_importance": "1099"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -2862,7 +2874,7 @@
               "tournament_importance": "1099"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -2926,7 +2938,7 @@
               "tournament_importance": "1099"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -2990,7 +3002,7 @@
               "tournament_importance": "1099"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -3054,7 +3066,7 @@
               "tournament_importance": "1099"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           }
@@ -3124,7 +3136,7 @@
               "tournament_importance": "1277"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           },
@@ -3188,7 +3200,7 @@
               "tournament_importance": "1277"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           },
@@ -3252,7 +3264,7 @@
               "tournament_importance": "1277"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           },
@@ -3316,7 +3328,7 @@
               "tournament_importance": "1277"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           }
@@ -3386,7 +3398,7 @@
               "tournament_importance": "1073"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           },
@@ -3450,7 +3462,7 @@
               "tournament_importance": "1073"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           },
@@ -3514,7 +3526,7 @@
               "tournament_importance": "1073"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           }
@@ -3584,7 +3596,7 @@
               "tournament_importance": "1029"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           },
@@ -3648,7 +3660,7 @@
               "tournament_importance": "1029"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           },
@@ -3712,7 +3724,7 @@
               "tournament_importance": "1029"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           },
@@ -3776,7 +3788,7 @@
               "tournament_importance": "1029"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "double",
             "winner": null
           }
@@ -3846,7 +3858,7 @@
               "tournament_importance": "102"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -3910,7 +3922,7 @@
               "tournament_importance": "102"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -3974,7 +3986,7 @@
               "tournament_importance": "102"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -4038,7 +4050,7 @@
               "tournament_importance": "102"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -4102,7 +4114,7 @@
               "tournament_importance": "102"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -4166,7 +4178,7 @@
               "tournament_importance": "102"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -4230,7 +4242,7 @@
               "tournament_importance": "102"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           }
@@ -4300,7 +4312,7 @@
               "tournament_importance": "9999"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -4364,7 +4376,7 @@
               "tournament_importance": "9999"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -4428,7 +4440,7 @@
               "tournament_importance": "9999"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -4492,7 +4504,7 @@
               "tournament_importance": "9999"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -4556,7 +4568,7 @@
               "tournament_importance": "9999"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -4620,7 +4632,7 @@
               "tournament_importance": "9999"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -4684,7 +4696,7 @@
               "tournament_importance": "9999"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           }
@@ -4754,7 +4766,7 @@
               "tournament_importance": "107"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -4818,7 +4830,7 @@
               "tournament_importance": "107"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -4882,7 +4894,7 @@
               "tournament_importance": "107"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -4946,7 +4958,7 @@
               "tournament_importance": "107"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -5010,7 +5022,7 @@
               "tournament_importance": "107"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           },
@@ -5074,7 +5086,7 @@
               "tournament_importance": "107"
             },
             "isfinished": 0,
-            "last_update_timestamp": 1798691402,
+            "last_update_timestamp": 1798693203,
             "match_type": "single",
             "winner": null
           }
@@ -5082,5 +5094,6 @@
       }
     ],
     "message": "Usage of the API is bound to our Terms of Use : https://tennisstats.com/api/documentations/terms-of-use-and-legal"
-  }
+  },
+  "playerStats": {}
 }
