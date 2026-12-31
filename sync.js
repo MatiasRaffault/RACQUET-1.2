@@ -8,7 +8,7 @@ async function main() {
   }
 
   // Primera prueba con el endpoint /overview de la documentación
-  const url = `https://api.tennisstats.com/overview?key=${API_KEY}`;
+const url = `https://api.tennisstats.com/upcoming-matches-list?key=${API_KEY}`;
   const res = await fetch(url);
 
   if (!res.ok) {
