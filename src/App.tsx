@@ -318,7 +318,9 @@ export default function App() {
                     fallbackFormRows={fallbackFormRows}
                     localFeedNotice={
                       liveData.status === 'local'
-                        ? `${liveData.matchCount} partidos (${liveData.liveMatchCount ?? 0} en vivo) en ${liveData.tournamentCount ?? activeTournaments.length} torneos. El feed de próximos partidos no incluye box-score de "${activeMetricDef.label}", así que mostramos el Top 3 real por Forma U12.`
+                        ? (liveData.playerStatsCount ?? 0) > 0
+                          ? `La métrica "${activeMetricDef.label}" no está incluida en playerStats (last12). Probá SPW, RPW, % Hold, % Break, DR, Aces, DF, BP Salv.% o BP Conv.%. Mostrando Top 3 por Forma U12.`
+                          : `${liveData.matchCount} partidos (${liveData.liveMatchCount ?? 0} en vivo) en ${liveData.tournamentCount ?? activeTournaments.length} torneos. El snapshot local aún no contiene playerStats (/player-stats last12), así que mostramos el Top 3 real por Forma U12.`
                         : undefined
                     }
                   />

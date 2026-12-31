@@ -41,7 +41,11 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
   }
 
   const isWorst = filters.sortOrder === 'WORST';
-  const periodTag = isFormFallback ? 'U12' : getPeriodShortTag(filters.period);
+  const hasOnlyAggregateStats =
+    !isFormFallback &&
+    displayRows.length > 0 &&
+    displayRows.every((r) => r.hasPlayerStatsAggregate && r.rachaU5.length === 0);
+  const periodTag = isFormFallback ? 'U12' : hasOnlyAggregateStats ? 'L12' : getPeriodShortTag(filters.period);
   const unitLabel = isFormFallback ? 'pts forma (JSON)' : getMetricUnitLabel(metricDef);
   const badgeMetric = isFormFallback ? 'FORMA U12' : metricDef.shortLabel.toUpperCase();
 
@@ -84,12 +88,19 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
               );
           const deltaState = getTopIndexDeltaState(row.activeMetricDelta, metricDef.sortDir);
           const nextMatch = row.allMatches[0];
+          const isRowAggregateOnly = Boolean(row.hasPlayerStatsAggregate && row.rachaU5.length === 0);
           const deltaText = isFormFallback
             ? nextMatch?.status === 'Live'
               ? '● EN VIVO'
               : nextMatch
               ? `vs ${nextMatch.opponentName.split(' ').slice(-1)[0]}`
               : 'Próximo'
+            : isRowAggregateOnly
+            ? nextMatch?.status === 'Live'
+              ? '● EN VIVO'
+              : nextMatch
+              ? `vs ${nextMatch.opponentName.split(' ').slice(-1)[0]}`
+              : 'Últimos 12m'
             : `${deltaState.sign}${row.activeMetricDelta.toFixed(1)} ${deltaState.arrow}`;
 
           return (
@@ -213,7 +224,7 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
                     </span>
                     <span
                       className={`pt-0.5 text-[12px] font-extrabold tabular-nums whitespace-nowrap ${
-                        isFormFallback
+                        isFormFallback || isRowAggregateOnly
                           ? nextMatch?.status === 'Live'
                             ? 'text-[#FF6800]'
                             : 'text-[#38BDF8]'

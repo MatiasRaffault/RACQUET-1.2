@@ -1,14 +1,23 @@
 import type {
   BaseSurface,
   ContextNewsItem,
+  LiveSurfaceKey,
   PlayerIdentity,
   PlayerMatchPerspective,
   PlayerMatchStats,
   PlayerRecord,
+  PlayerStatsAggregateSummary,
   RapidSurface,
   RapidTour,
   TournamentInfo,
 } from '../types/rapid';
+import {
+  ATENAS_CONSTANTS,
+  firstBreakProb,
+  gameHoldClosed,
+  getDefaultBaseline,
+  shrinkAceDfRatio,
+} from '../engine/atenas';
 import type { LiveFeaturedMatch } from './liveTennisService';
 
 export const LOCAL_TENNISSTATS_URL = '/data/tennisstats.json';
@@ -91,6 +100,7 @@ export interface RawTennisStatsFile {
     data?: RawTennisStatsTournament[];
     message?: string;
   };
+  playerStats?: Record<string, unknown>;
 }
 
 export interface LocalTennisStatsSnapshot {
@@ -104,6 +114,7 @@ export interface LocalTennisStatsSnapshot {
   liveMatchCount: number;
   singlesMatchCount: number;
   tournamentCount: number;
+  playerStatsCount: number;
 }
 
 const EMPTY_STATS: PlayerMatchStats = {
@@ -355,10 +366,590 @@ function buildPalette(tour: RapidTour) {
       };
 }
 
+function round1(val: number): number {
+  return Math.round(val * 10) / 10;
+}
+
+function round2(val: number): number {
+  return Math.round(val * 100) / 100;
+}
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, val));
+}
+
+function isPlainObject(val: unknown): val is Record<string, unknown> {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
+/** Parses an embedded JSON string (like `everything_json` or `form_json`) or returns the object as-is. */
+function maybeParseJsonObject(val: unknown): Record<string, unknown> | null {
+  if (isPlainObject(val)) return val;
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        const parsed: unknown = JSON.parse(trimmed);
+        return isPlainObject(parsed) ? parsed : null;
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+function toFiniteNumber(val: unknown): number | null {
+  if (typeof val === 'number' && Number.isFinite(val)) return val;
+  if (typeof val === 'string') {
+    const cleaned = val.trim().replace(/%$/, '').replace(/,/g, '.');
+    if (cleaned === '') return null;
+    const n = Number(cleaned);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+/**
+ * Extracts a numeric value (percentage or count/average) from a TennisStats `/player-stats` field node.
+ * Supports plain numbers, `"64.8%"`, `"45/70"`, `{ value }`, `{ percent }`, `{ avg }`,
+ * `{ per_match }`, `{ won, total }`, `{ saved, total }`, `{ converted, total }`, `{ total, matches }`.
+ */
+function extractStatValue(
+  raw: unknown,
+  opts: { isPercent: boolean; fallbackMatches?: number | null; scaleUnitInterval?: boolean }
+): number | null {
+  if (raw === null || raw === undefined) return null;
+
+  if (typeof raw === 'number') {
+    if (!Number.isFinite(raw)) return null;
+    if (opts.isPercent && opts.scaleUnitInterval && raw > 0 && raw <= 1) {
+      return raw * 100;
+    }
+    return raw;
+  }
+
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    const ratioMatch = trimmed.match(/^(-?\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+    if (ratioMatch) {
+      const num = Number(ratioMatch[1]);
+      const den = Number(ratioMatch[2]);
+      if (Number.isFinite(num) && Number.isFinite(den) && den > 0) {
+        return opts.isPercent ? (num / den) * 100 : num / den;
+      }
+      return null;
+    }
+    const num = toFiniteNumber(trimmed);
+    if (num === null) return null;
+    if (opts.isPercent && opts.scaleUnitInterval && !trimmed.endsWith('%') && num > 0 && num <= 1) {
+      return num * 100;
+    }
+    return num;
+  }
+
+  if (!isPlainObject(raw)) return null;
+
+  // Prefer explicit percentage/per-match/average fields
+  if (opts.isPercent) {
+    for (const key of ['percent', 'percentage', 'pct', 'win_rate', 'rate', 'value', 'avg', 'average', 'mean']) {
+      if (key in raw) {
+        const n = toFiniteNumber(raw[key]);
+        if (n !== null) {
+          if ((key === 'rate' || opts.scaleUnitInterval) && n > 0 && n <= 1) {
+            return n * 100;
+          }
+          return n;
+        }
+      }
+    }
+  } else {
+    for (const key of ['per_match', 'avg', 'average', 'mean', 'value']) {
+      if (key in raw) {
+        const n = toFiniteNumber(raw[key]);
+        if (n !== null) return n;
+      }
+    }
+  }
+
+  // Ratio pairs (e.g. won/total, saved/total, converted/total, made/attempts, numerator/denominator)
+  const numKeys = opts.isPercent
+    ? ['won', 'saved', 'converted', 'made', 'wins', 'in', 'hits', 'numerator', 'count', 'success']
+    : ['total', 'count', 'sum', 'numerator'];
+  const denKeys = opts.isPercent
+    ? ['total', 'faced', 'attempts', 'played', 'opportunities', 'chances', 'denominator', 'all', 'matches']
+    : ['matches', 'games', 'played', 'count_matches', 'total_matches', 'denominator'];
+
+  let numVal: number | null = null;
+  let denVal: number | null = null;
+  for (const k of numKeys) {
+    if (k in raw) {
+      const n = toFiniteNumber(raw[k]);
+      if (n !== null) {
+        numVal = n;
+        break;
+      }
+    }
+  }
+  for (const k of denKeys) {
+    if (k in raw) {
+      const n = toFiniteNumber(raw[k]);
+      if (n !== null && n > 0) {
+        denVal = n;
+        break;
+      }
+    }
+  }
+  if (numVal !== null && denVal !== null && denVal > 0) {
+    return opts.isPercent ? (numVal / denVal) * 100 : numVal / denVal;
+  }
+
+  // Total-only count divided by known match count
+  if (!opts.isPercent && numVal !== null && opts.fallbackMatches && opts.fallbackMatches > 0) {
+    return numVal / opts.fallbackMatches;
+  }
+
+  return null;
+}
+
+function pickSurfaceNodeFromBo3(
+  bo3: Record<string, unknown>,
+  surface: LiveSurfaceKey
+): Record<string, unknown> | null {
+  const candidates: string[] =
+    surface === 'All'
+      ? ['general', 'all', 'overall', 'total']
+      : surface === 'Hard'
+      ? ['hard', 'hard_outdoor', 'outdoor_hard', 'hard_indoor', 'indoor_hard']
+      : surface === 'Clay'
+      ? ['clay', 'clay_outdoor', 'outdoor_clay', 'red_clay']
+      : ['grass', 'grass_outdoor'];
+
+  for (const key of candidates) {
+    const node = bo3[key];
+    if (isPlainObject(node)) return node;
+  }
+
+  // Also support nested `bo3.surface.<key>` or `bo3.surfaces.<key>`
+  for (const containerKey of ['surface', 'surfaces']) {
+    const container = bo3[containerKey];
+    if (isPlainObject(container)) {
+      for (const key of candidates) {
+        const node = container[key];
+        if (isPlainObject(node)) return node;
+      }
+    }
+  }
+
+  return null;
+}
+
+function extractNodeFromScope(
+  scopeObj: Record<string, unknown> | null,
+  surface: LiveSurfaceKey
+): Record<string, unknown> | null {
+  if (!scopeObj) return null;
+
+  // Direct `match.single.bo3.<surface>`
+  const matchObj = isPlainObject(scopeObj.match) ? scopeObj.match : null;
+  const singleObj = matchObj && isPlainObject(matchObj.single)
+    ? matchObj.single
+    : isPlainObject(scopeObj.single)
+    ? scopeObj.single
+    : null;
+  const bo3Obj = singleObj && isPlainObject(singleObj.bo3)
+    ? singleObj.bo3
+    : isPlainObject(scopeObj.bo3)
+    ? scopeObj.bo3
+    : null;
+
+  if (bo3Obj) {
+    const picked = pickSurfaceNodeFromBo3(bo3Obj, surface);
+    if (picked) return picked;
+  }
+
+  // Surface directly inside `singleObj` (no bo3 layer)
+  if (singleObj) {
+    const picked = pickSurfaceNodeFromBo3(singleObj, surface);
+    if (picked) return picked;
+  }
+
+  // Surface directly inside scopeObj (for `All`, scopeObj itself may hold the stat fields)
+  if (surface === 'All') {
+    if (isPlainObject(scopeObj.general)) return scopeObj.general;
+    return scopeObj;
+  }
+  const directSurface = pickSurfaceNodeFromBo3(scopeObj, surface);
+  return directSurface;
+}
+
+function hasAnyCoreStatKey(obj: Record<string, unknown> | null): boolean {
+  if (!obj) return false;
+  return [
+    'service_points_won',
+    'return_points_won',
+    'service_games_won',
+    'return_games_won',
+    'first_serve_percent',
+    'first_serve_points_won',
+    'second_serve_points_won',
+    'aces',
+    'double_faults',
+    'break_points_saved',
+    'break_points_converted',
+  ].some((k) => k in obj);
+}
+
+/**
+ * Unwraps TennisStats `/player-stats` entry for a given surface and extracts real metrics.
+ * Prefers `match.single.bo3.<surface>` (with `general` for `'All'`), checking both root,
+ * `data`, and `everything_json`, plus `form_json` for win/loss rate if available.
+ */
+function buildPlayerStatsAggregateForSurface(
+  rawEntry: unknown,
+  tour: RapidTour,
+  surface: LiveSurfaceKey
+): PlayerStatsAggregateSummary | null {
+  const top = maybeParseJsonObject(rawEntry);
+  if (!top) return null;
+
+  const unwrapped = isPlainObject(top.data)
+    ? top.data
+    : isPlainObject(top.stats)
+    ? top.stats
+    : top;
+
+  const everythingObj =
+    maybeParseJsonObject(unwrapped.everything_json) ??
+    maybeParseJsonObject(top.everything_json);
+  const formObj =
+    maybeParseJsonObject(unwrapped.form_json) ??
+    maybeParseJsonObject(top.form_json);
+
+  // Locate stat-bucket node for the requested surface across common TennisStats nesting levels
+  const candidates: Array<Record<string, unknown> | null> = [
+    extractNodeFromScope(unwrapped, surface),
+    extractNodeFromScope(everythingObj, surface),
+    extractNodeFromScope(top, surface),
+  ];
+
+  // Helper that unwraps either an object or primitive value at `match.single.bo3.<surface>`
+  const pickRawFromBo3 = (bo3: Record<string, unknown>): unknown => {
+    const candidatesKeys: string[] =
+      surface === 'All'
+        ? ['general', 'all', 'overall', 'total']
+        : surface === 'Hard'
+        ? ['hard', 'hard_outdoor', 'outdoor_hard', 'hard_indoor', 'indoor_hard']
+        : surface === 'Clay'
+        ? ['clay', 'clay_outdoor', 'outdoor_clay', 'red_clay']
+        : ['grass', 'grass_outdoor'];
+    for (const key of candidatesKeys) {
+      if (key in bo3 && bo3[key] !== null && bo3[key] !== undefined) return bo3[key];
+    }
+    for (const containerKey of ['surface', 'surfaces']) {
+      const container = bo3[containerKey];
+      if (isPlainObject(container)) {
+        for (const key of candidatesKeys) {
+          if (key in container && container[key] !== null && container[key] !== undefined) {
+            return container[key];
+          }
+        }
+      }
+    }
+    return undefined;
+  };
+
+  const extractRawFromScope = (scopeObj: Record<string, unknown>): unknown => {
+    const matchObj = isPlainObject(scopeObj.match) ? scopeObj.match : null;
+    const singleObj =
+      matchObj && isPlainObject(matchObj.single)
+        ? matchObj.single
+        : isPlainObject(scopeObj.single)
+        ? scopeObj.single
+        : null;
+    const bo3Obj =
+      singleObj && isPlainObject(singleObj.bo3)
+        ? singleObj.bo3
+        : isPlainObject(scopeObj.bo3)
+        ? scopeObj.bo3
+        : null;
+    if (bo3Obj) {
+      const val = pickRawFromBo3(bo3Obj);
+      if (val !== undefined) return val;
+    }
+    if (singleObj) {
+      const val = pickRawFromBo3(singleObj);
+      if (val !== undefined) return val;
+    }
+    if (surface === 'All') {
+      if ('general' in scopeObj && scopeObj.general !== null && scopeObj.general !== undefined) {
+        return scopeObj.general;
+      }
+      return undefined;
+    }
+    return pickRawFromBo3(scopeObj);
+  };
+
+  // Also check per-metric `match.single.bo3.<surface>` nesting (TennisStats sometimes nests metric -> match -> single -> bo3 -> general)
+  const unwrapIfScoped = (val: unknown): unknown => {
+    if (
+      isPlainObject(val) &&
+      ('match' in val || 'single' in val || 'bo3' in val || 'general' in val)
+    ) {
+      return extractRawFromScope(val);
+    }
+    return val;
+  };
+
+  const getField = (fieldName: string): unknown => {
+    for (const c of candidates) {
+      if (c && fieldName in c) {
+        const val = unwrapIfScoped(c[fieldName]);
+        if (val !== null && val !== undefined) return val;
+      }
+    }
+    // Check top-level / unwrapped metric object that may contain its own `match.single.bo3.<surface>`
+    for (const rootObj of [unwrapped, everythingObj, top]) {
+      if (!rootObj || !(fieldName in rootObj)) continue;
+      const metricVal = rootObj[fieldName];
+      if (isPlainObject(metricVal)) {
+        const scoped = extractRawFromScope(metricVal);
+        if (scoped !== undefined) return scoped;
+        if (surface === 'All') return metricVal;
+      } else if (surface === 'All' && metricVal !== null && metricVal !== undefined) {
+        return metricVal;
+      }
+    }
+    return undefined;
+  };
+
+  // Detect whether any field for this surface was actually found
+  const activeNode = candidates.find((c) => hasAnyCoreStatKey(c)) ?? null;
+  if (
+    !activeNode &&
+    surface !== 'All' &&
+    ![
+      'service_points_won',
+      'return_points_won',
+      'service_games_won',
+      'return_games_won',
+      'first_serve_percent',
+      'first_serve_points_won',
+      'second_serve_points_won',
+      'aces',
+      'double_faults',
+      'break_points_saved',
+      'break_points_converted',
+    ].some((f) => getField(f) !== undefined)
+  ) {
+    return null;
+  }
+
+  // Extract optional sample match count if present
+  const sampleMatches =
+    toFiniteNumber(activeNode?.matches) ??
+    toFiniteNumber(activeNode?.matches_played) ??
+    toFiniteNumber(activeNode?.total_matches) ??
+    toFiniteNumber(unwrapped.matches_played) ??
+    toFiniteNumber(unwrapped.matches) ??
+    null;
+
+  const pctOpts = { isPercent: true, fallbackMatches: sampleMatches, scaleUnitInterval: true };
+  const cntOpts = { isPercent: false, fallbackMatches: sampleMatches };
+
+  const spwRaw = extractStatValue(getField('service_points_won'), pctOpts);
+  const rpwRaw = extractStatValue(getField('return_points_won'), pctOpts);
+  const holdRaw = extractStatValue(getField('service_games_won'), pctOpts);
+  const breakRaw = extractStatValue(getField('return_games_won'), pctOpts);
+  const firstInRaw = extractStatValue(getField('first_serve_percent'), pctOpts);
+  const firstWonRaw = extractStatValue(getField('first_serve_points_won'), pctOpts);
+  const secondWonRaw = extractStatValue(getField('second_serve_points_won'), pctOpts);
+  const bpSavedRaw = extractStatValue(getField('break_points_saved'), pctOpts);
+  const bpConvRaw = extractStatValue(getField('break_points_converted'), pctOpts);
+  const acesRaw = extractStatValue(getField('aces'), cntOpts);
+  const dfRaw = extractStatValue(getField('double_faults'), cntOpts);
+  const acePctRaw = extractStatValue(getField('ace_percent') ?? getField('aces_percent'), {
+    isPercent: true,
+    fallbackMatches: sampleMatches,
+    scaleUnitInterval: false,
+  });
+  const dfPctRaw = extractStatValue(getField('double_fault_percent') ?? getField('double_faults_percent'), {
+    isPercent: true,
+    fallbackMatches: sampleMatches,
+    scaleUnitInterval: false,
+  });
+  const tpwExplicit = extractStatValue(getField('total_points_won'), pctOpts);
+  const breaksPerMatchRaw = extractStatValue(
+    getField('breaks_per_match') ?? getField('return_games_won_per_match'),
+    cntOpts
+  );
+
+  // Win/loss rate from form_json or active node when explicitly available
+  let winRatePct: number | null =
+    extractStatValue(getField('win_percent') ?? getField('win_rate'), pctOpts) ?? null;
+  if (winRatePct === null && formObj) {
+    const formScope = extractNodeFromScope(formObj, surface) ?? formObj;
+    const w = toFiniteNumber(formScope.wins ?? formScope.won);
+    const l = toFiniteNumber(formScope.losses ?? formScope.lost);
+    const total = toFiniteNumber(formScope.matches ?? formScope.total);
+    if (w !== null && l !== null && w + l > 0) {
+      winRatePct = (w / (w + l)) * 100;
+    } else if (w !== null && total !== null && total > 0) {
+      winRatePct = (w / total) * 100;
+    } else if (Array.isArray(formScope.results) && formScope.results.length > 0) {
+      const winsCount = formScope.results.filter((r) => {
+        const s = String(r).toUpperCase();
+        return s === 'W' || s === '1' || s === 'WIN' || s === 'TRUE';
+      }).length;
+      winRatePct = (winsCount / formScope.results.length) * 100;
+    } else if (typeof formScope.form_string === 'string' && /^[WL]+$/i.test(formScope.form_string)) {
+      const str = formScope.form_string.toUpperCase();
+      const winsCount = [...str].filter((c) => c === 'W').length;
+      winRatePct = (winsCount / str.length) * 100;
+    } else {
+      winRatePct = extractStatValue(formScope.win_percent ?? formScope.win_rate, pctOpts);
+    }
+  }
+
+  const spwPct = spwRaw !== null ? round1(clamp(spwRaw, 0, 100)) : null;
+  const rpwPct = rpwRaw !== null ? round1(clamp(rpwRaw, 0, 100)) : null;
+  const holdPct = holdRaw !== null ? round1(clamp(holdRaw, 0, 100)) : null;
+  const breakPct = breakRaw !== null ? round1(clamp(breakRaw, 0, 100)) : null;
+  const firstServeInPct = firstInRaw !== null ? round1(clamp(firstInRaw, 0, 100)) : null;
+  const firstServeWonPct1 = firstWonRaw !== null ? round1(clamp(firstWonRaw, 0, 100)) : null;
+  const secondServeWonPct1 = secondWonRaw !== null ? round1(clamp(secondWonRaw, 0, 100)) : null;
+  const bpSavedPct = bpSavedRaw !== null ? round1(clamp(bpSavedRaw, 0, 100)) : null;
+  const bpConvertedPct1 = bpConvRaw !== null ? round1(clamp(bpConvRaw, 0, 100)) : null;
+  const acesPerMatch = acesRaw !== null && acesRaw >= 0 ? round1(acesRaw) : null;
+  const doubleFaultsPerMatch = dfRaw !== null && dfRaw >= 0 ? round1(dfRaw) : null;
+
+  const hasAny =
+    spwPct !== null ||
+    rpwPct !== null ||
+    holdPct !== null ||
+    breakPct !== null ||
+    firstServeInPct !== null ||
+    firstServeWonPct1 !== null ||
+    secondServeWonPct1 !== null ||
+    bpSavedPct !== null ||
+    bpConvertedPct1 !== null ||
+    acesPerMatch !== null ||
+    doubleFaultsPerMatch !== null ||
+    winRatePct !== null;
+
+  if (!hasAny) return null;
+
+  const baseline = getDefaultBaseline(tour, surface);
+
+  // Requested formula: DR = RPW / (100 - SPW)
+  const dominanceRatio =
+    spwRaw !== null && rpwRaw !== null && 100 - spwRaw > 1e-4
+      ? round2(rpwRaw / (100 - spwRaw))
+      : null;
+
+  const tpwPct =
+    tpwExplicit !== null
+      ? round1(clamp(tpwExplicit, 0, 100))
+      : spwRaw !== null && rpwRaw !== null
+      ? round1(clamp((spwRaw + rpwRaw) / 2, 0, 100))
+      : null;
+
+  const holdDeltaPct =
+    holdRaw !== null && spwRaw !== null
+      ? round1(holdRaw - gameHoldClosed(clamp(spwRaw / 100, 0.01, 0.99)) * 100)
+      : null;
+
+  const bpPressureDeltaPct =
+    bpConvRaw !== null && breakRaw !== null ? round1(bpConvRaw - breakRaw) : null;
+
+  const aceToDfRatio =
+    acesRaw !== null && dfRaw !== null
+      ? round2(shrinkAceDfRatio(acesRaw, dfRaw, ATENAS_CONSTANTS.K_35_ACE_DF_K))
+      : null;
+
+  const serveDependencePct =
+    spwRaw !== null && rpwRaw !== null && spwRaw + rpwRaw > 0
+      ? round1((spwRaw / (spwRaw + rpwRaw)) * 100)
+      : null;
+
+  const secondServePenaltyPct =
+    secondWonRaw !== null ? round1(secondWonRaw - baseline.secondWon * 100) : null;
+
+  const firstPointPct =
+    spwRaw !== null && rpwRaw !== null ? Math.round((spwRaw + rpwRaw) / 2) : null;
+
+  const firstBreakPct =
+    holdRaw !== null && breakRaw !== null
+      ? Math.round(
+          firstBreakProb(
+            clamp(holdRaw / 100, 0.05, 0.99),
+            clamp(1 - breakRaw / 100, 0.05, 0.99),
+            'average'
+          ) * 100
+        )
+      : null;
+
+  const roundedWinRate = winRatePct !== null ? Math.round(clamp(winRatePct, 0, 100)) : null;
+
+  const metrics: Record<string, number | null> = {
+    acesPerMatch,
+    doubleFaultsPerMatch,
+    breaksPerMatch: breaksPerMatchRaw !== null ? round1(breaksPerMatchRaw) : null,
+    firstBreakPct,
+    firstPointPct,
+    winRatePct: roundedWinRate,
+    lossRatePct: roundedWinRate !== null ? 100 - roundedWinRate : null,
+    spwPct,
+    rpwPct,
+    tpwPct,
+    dominanceRatio,
+    holdPct,
+    breakPct,
+    firstServeInPct,
+    firstServeWonPct1,
+    secondServeWonPct1,
+    secondServePenaltyPct,
+    acePct: acePctRaw !== null ? round1(acePctRaw) : null,
+    dfPct: dfPctRaw !== null ? round1(dfPctRaw) : null,
+    aceToDfRatio,
+    netServeIndexPct:
+      acePctRaw !== null && dfPctRaw !== null ? round1(acePctRaw - dfPctRaw) : null,
+    serveDependencePct,
+    bpSavedPct,
+    bpConvertedPct1,
+    breakEfficiencyPct: bpConvertedPct1,
+    bpPressureDeltaPct,
+    holdDeltaPct,
+  };
+
+  return {
+    source: 'TennisStats /player-stats (last12)',
+    surface,
+    metrics,
+    sampleMatches: sampleMatches !== null && sampleMatches > 0 ? Math.round(sampleMatches) : null,
+  };
+}
+
+function buildPlayerStatsBySurface(
+  rawEntry: unknown,
+  tour: RapidTour
+): Partial<Record<LiveSurfaceKey, PlayerStatsAggregateSummary>> | undefined {
+  if (!rawEntry) return undefined;
+  const result: Partial<Record<LiveSurfaceKey, PlayerStatsAggregateSummary>> = {};
+  for (const surface of ['All', 'Hard', 'Clay', 'Grass'] as const) {
+    const summary = buildPlayerStatsAggregateForSurface(rawEntry, tour, surface);
+    if (summary) {
+      result[surface] = summary;
+    }
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
 /**
  * Parses the local `/data/tennisstats.json` snapshot generated by `sync.js`.
- * Never fabricates box-score statistics (aces, DF, break points, duration) —
- * all unavailable match statistics remain strictly `null`.
+ * Reads `overview` matches plus optional `playerStats` (indexed by `player_id`).
+ * Never fabricates unavailable box-score statistics — missing metrics remain strictly `null`.
  */
 export function parseTennisStatsSnapshot(
   raw: unknown,
@@ -370,13 +961,21 @@ export function parseTennisStatsSnapshot(
 
   const root = raw as RawTennisStatsFile;
   const overviewData = Array.isArray(root.overview?.data) ? root.overview!.data! : [];
+  const rawPlayerStatsMap = isPlainObject(root.playerStats) ? root.playerStats : null;
   const updatedAtIso = typeof root.updatedAt === 'string' ? root.updatedAt : null;
   const parsedUpdated = updatedAtIso ? Date.parse(updatedAtIso) : NaN;
   const fetchedAt = Number.isFinite(parsedUpdated) ? parsedUpdated : fallbackFetchedAt;
 
   const tournaments: TournamentInfo[] = [];
   const featuredMatches: LiveFeaturedMatch[] = [];
-  const playersMap = new Map<string, { identity: PlayerIdentity; matches: PlayerMatchPerspective[] }>();
+  const playersMap = new Map<
+    string,
+    {
+      identity: PlayerIdentity;
+      matches: PlayerMatchPerspective[];
+      rawPlayerId: number;
+    }
+  >();
   const liveMatchAlerts: ContextNewsItem[] = [];
 
   let totalMatches = 0;
@@ -564,7 +1163,7 @@ export function parseTennisStatsSnapshot(
                 formPointsLast12: side.selfForm,
                 formPointsCalendar: side.selfFormCal,
               };
-              entry = { identity, matches: [] };
+              entry = { identity, matches: [], rawPlayerId: side.selfId };
               playersMap.set(playerId, entry);
             } else {
               if (side.selfRank !== null && entry.identity.latestRank === UNRANKED_SENTINEL) {
@@ -683,26 +1282,43 @@ export function parseTennisStatsSnapshot(
     return a.time.localeCompare(b.time);
   });
 
+  let playerStatsCount = 0;
   const players: PlayerRecord[] = [...playersMap.values()]
-    .map((entry) => ({
-      identity: entry.identity,
-      matches: entry.matches.sort((a, b) => b.timestamp - a.timestamp),
-      careerYearlyStats: [],
-    }))
+    .map((entry) => {
+      const rawPs =
+        rawPlayerStatsMap?.[String(entry.rawPlayerId)] ??
+        rawPlayerStatsMap?.[entry.identity.playerId];
+      const playerStatsBySurface = buildPlayerStatsBySurface(rawPs, entry.identity.tour);
+      if (playerStatsBySurface) playerStatsCount++;
+      return {
+        identity: entry.identity,
+        matches: entry.matches.sort((a, b) => b.timestamp - a.timestamp),
+        careerYearlyStats: [],
+        ...(playerStatsBySurface ? { playerStatsBySurface } : {}),
+      };
+    })
     .sort((a, b) => a.identity.latestRank - b.identity.latestRank);
 
   const syncDate = formatIsoDate(fetchedAt);
+  const statsNewsNote =
+    playerStatsCount > 0
+      ? `Incluye estadísticas reales last12 (/player-stats) para ${playerStatsCount} jugadores (SPW, RPW, % Hold, % Break, DR, Aces, DF, BP).`
+      : `Sin objeto playerStats en este snapshot; cuando /data/tennisstats.json incluya /player-stats (last12), Top Index y Players mostrarán automáticamente SPW, RPW, % Hold, % Break, DR, Aces, DF y BP.`;
+
   const news: ContextNewsItem[] = [
     {
       id: 'ts-sync-summary',
       tour: 'BOTH',
       category: 'TOURNAMENT_CONTEXT',
       title: `Snapshot TennisStats cargado · ${totalMatches} partidos en ${tournaments.length} torneos`,
-      summary: `Sincronización local desde /data/tennisstats.json (${singlesMatchCount} partidos singles ATP/WTA, ${liveMatchCount} en vivo). Las métricas de box-score (aces, DF, quiebres) se completarán cuando el feed incluya partidos finalizados con estadísticas.`,
+      summary: `Sincronización local desde /data/tennisstats.json (${singlesMatchCount} partidos singles ATP/WTA, ${liveMatchCount} en vivo). ${statsNewsNote}`,
       source: 'GitHub Actions · sync.js',
       date: syncDate,
       evidenceLevel: 'CONFIRMED',
-      affectedMarkets: ['Calendario', 'En vivo', 'Forma U12'],
+      affectedMarkets:
+        playerStatsCount > 0
+          ? ['Calendario', 'En vivo', 'Player Stats L12']
+          : ['Calendario', 'En vivo', 'Forma U12'],
     },
     ...liveMatchAlerts,
   ];
@@ -736,6 +1352,7 @@ export function parseTennisStatsSnapshot(
     liveMatchCount,
     singlesMatchCount,
     tournamentCount: tournaments.length,
+    playerStatsCount,
   };
 }
 

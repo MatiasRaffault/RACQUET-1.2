@@ -553,14 +553,21 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                               <span className="text-[13.5px] font-semibold text-white truncate">
                                 {row.player.officialName}
                               </span>
-                              {!row.qualified && (
+                              {row.hasPlayerStatsAggregate && row.matchesInWindow === 0 ? (
+                                <span
+                                  className="px-1 py-0.2 rounded bg-[#00F5B8]/12 border border-[#00F5B8]/30 text-[9.5px] font-mono font-semibold text-[#00F5B8]"
+                                  title="Estadísticas reales últimos 12 meses (/player-stats)"
+                                >
+                                  L12
+                                </span>
+                              ) : !row.qualified ? (
                                 <span
                                   className="px-1 py-0.2 rounded bg-white/[0.06] text-[10px] font-mono text-[#94A3B8]"
                                   title="Muestra por debajo del mínimo de calificación"
                                 >
                                   M:{row.matchesInWindow}
                                 </span>
-                              )}
+                              ) : null}
                             </div>
                             <div className="flex items-center gap-1.5 mt-1">
                               <CountryFlag code={row.player.nationality} className="w-4 h-2.5 rounded-[2px] shrink-0 overflow-hidden inline-block" />

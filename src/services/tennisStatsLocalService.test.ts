@@ -43,12 +43,168 @@ test('parseTennisStatsSnapshot parses real public/data/tennisstats.json with zer
   assert.ok(snap.news.length >= 2);
 });
 
+import {
+  computeRankingTop3Podium,
+  sortAndFilterRankingPlayers,
+} from '../engine/analyticsEngine';
+import { getCategoryMetricItems } from '../engine/playersModuleEngine';
+
 test('parseTennisStatsSnapshot handles empty overview safely', () => {
   const snap = parseTennisStatsSnapshot({ updatedAt: '2026-12-31T00:00:00.000Z', overview: { data: [] } });
   assert.equal(snap.players.length, 0);
   assert.equal(snap.tournaments.length, 0);
   assert.equal(snap.featuredMatches.length, 0);
   assert.equal(snap.matchCount, 0);
+  assert.equal(snap.playerStatsCount, 0);
+});
+
+test('parseTennisStatsSnapshot maps playerStats (match.single.bo3.general + hard) and computes DR', () => {
+  const sample = {
+    updatedAt: '2026-12-31T05:00:00.000Z',
+    overview: {
+      data: [
+        {
+          unique_tournament_id: 99,
+          name: 'United Cup ATP',
+          matches: [
+            {
+              id: 1001,
+              unix_start_time: 1798700000,
+              home_player1_id: 42,
+              home_player1_name: 'Ben Shelton',
+              home_player1_rank: 4,
+              home_player1_country_short: 'us',
+              home_player1_gender: 'men',
+              away_player1_id: 77,
+              away_player1_name: 'Arthur Fils',
+              away_player1_rank: 12,
+              away_player1_country_short: 'fr',
+              away_player1_gender: 'men',
+              match_type: 'single',
+              isfinished: 0,
+              competition_json: { ground_type: 'hard', gender: 'men', category: 'ATP - Main', year: 2026 },
+            },
+          ],
+        },
+      ],
+    },
+    playerStats: {
+      '42': {
+        everything_json: JSON.stringify({
+          match: {
+            single: {
+              bo3: {
+                general: {
+                  matches: 40,
+                  service_points_won: 66.0,
+                  return_points_won: 40.8,
+                  service_games_won: 85.2,
+                  return_games_won: 24.5,
+                  first_serve_percent: 64.1,
+                  first_serve_points_won: 75.4,
+                  second_serve_points_won: 51.2,
+                  aces: 9.4,
+                  double_faults: 3.1,
+                  break_points_saved: { saved: 68, total: 100 },
+                  break_points_converted: '42/100',
+                },
+                hard: {
+                  matches: 25,
+                  service_points_won: 68.0,
+                  return_points_won: 38.4,
+                  aces: 10.5,
+                },
+              },
+            },
+          },
+        }),
+        form_json: { wins: 30, losses: 10 },
+      },
+      '77': {
+        service_points_won: { match: { single: { bo3: { general: 0.625 } } } },
+        return_points_won: { match: { single: { bo3: { general: 0.375 } } } },
+        aces: { match: { single: { bo3: { general: { per_match: 5.2 } } } } },
+        double_faults: { match: { single: { bo3: { general: { avg: 2.8 } } } } },
+      },
+    },
+  };
+
+  const snap = parseTennisStatsSnapshot(sample);
+  assert.equal(snap.playerStatsCount, 2);
+
+  const shelton = snap.players.find((p) => p.identity.officialName === 'Ben Shelton');
+  assert.ok(shelton?.playerStatsBySurface?.All);
+  const all = shelton.playerStatsBySurface.All.metrics;
+  assert.equal(all.spwPct, 66.0);
+  assert.equal(all.rpwPct, 40.8);
+  assert.equal(all.holdPct, 85.2);
+  assert.equal(all.breakPct, 24.5);
+  assert.equal(all.firstServeInPct, 64.1);
+  assert.equal(all.firstServeWonPct1, 75.4);
+  assert.equal(all.secondServeWonPct1, 51.2);
+  assert.equal(all.acesPerMatch, 9.4);
+  assert.equal(all.doubleFaultsPerMatch, 3.1);
+  assert.equal(all.bpSavedPct, 68.0);
+  assert.equal(all.bpConvertedPct1, 42.0);
+  assert.equal(all.winRatePct, 75);
+  // DR = RPW / (100 - SPW) = 40.8 / (100 - 66.0) = 1.20
+  assert.equal(all.dominanceRatio, 1.2);
+
+  // Surface-specific node parsed
+  assert.equal(shelton.playerStatsBySurface.Hard?.metrics.spwPct, 68.0);
+  assert.equal(shelton.playerStatsBySurface.Hard?.metrics.dominanceRatio, 1.2);
+
+  // Per-metric nested shape + unit-interval scaling works too
+  const fils = snap.players.find((p) => p.identity.officialName === 'Arthur Fils');
+  assert.ok(fils?.playerStatsBySurface?.All);
+  assert.equal(fils.playerStatsBySurface.All.metrics.spwPct, 62.5);
+  assert.equal(fils.playerStatsBySurface.All.metrics.rpwPct, 37.5);
+  assert.equal(fils.playerStatsBySurface.All.metrics.dominanceRatio, 1.0);
+  assert.equal(fils.playerStatsBySurface.All.metrics.acesPerMatch, 5.2);
+  assert.equal(fils.playerStatsBySurface.All.metrics.doubleFaultsPerMatch, 2.8);
+
+  // Top Index sorting & podium use playerStats without needing finished box-scores
+  const rowsAll = sortAndFilterRankingPlayers(snap.players, {
+    tour: 'ATP',
+    period: 'U5',
+    surface: 'All',
+    tier: 'TOP_100',
+    tournament: 'ALL',
+    metricKey: 'dominanceRatio',
+    mode: 'DATA_ANALYTICS',
+    subTab: 'CORE',
+    search: '',
+    sortOrder: 'BEST',
+  });
+  assert.equal(rowsAll[0].player.officialName, 'Ben Shelton');
+  assert.equal(rowsAll[0].activeMetricValue, 1.2);
+  assert.equal(rowsAll[0].qualified, true);
+  assert.equal(rowsAll[0].hasPlayerStatsAggregate, true);
+  const podium = computeRankingTop3Podium(rowsAll);
+  assert.equal(podium.length, 2);
+
+  // Surface switch picks hard stats
+  const rowsHard = sortAndFilterRankingPlayers(snap.players, {
+    tour: 'ATP',
+    period: 'U5',
+    surface: 'Hard',
+    tier: 'TOP_100',
+    tournament: 'ALL',
+    metricKey: 'spwPct',
+    mode: 'DATA_ANALYTICS',
+    subTab: 'CORE',
+    search: '',
+    sortOrder: 'BEST',
+  });
+  assert.equal(rowsHard[0].metrics.spwPct, 68.0);
+
+  // Players sidebar displays real formatted values instead of '—'
+  const items = getCategoryMetricItems(shelton, 'DATA_ANALYTICS', 'CLUTCH_PRESION', 'U15', 'All');
+  const spwItem = items.find((i) => i.def.key === 'spwPct');
+  const bpSavedItem = items.find((i) => i.def.key === 'bpSavedPct');
+  assert.equal(spwItem?.valueFormatted, '66.0%');
+  assert.equal(spwItem?.deltaFormatted, 'L12');
+  assert.equal(bpSavedItem?.valueFormatted, '68.0%');
 });
 
 test('parseTennisStatsSnapshot throws on invalid root payload', () => {

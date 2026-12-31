@@ -193,11 +193,20 @@ export interface CareerYearlyStat {
   surfaces: Record<LiveSurfaceKey, CareerYearlySurfaceStats>;
 }
 
+export interface PlayerStatsAggregateSummary {
+  source: string;
+  surface: LiveSurfaceKey;
+  metrics: Record<string, number | null>;
+  sampleMatches?: number | null;
+}
+
 export interface PlayerRecord {
   identity: PlayerIdentity;
   matches: PlayerMatchPerspective[]; // sorted newest-first (official tour matches)
   exhibitionMatches?: PlayerMatchPerspective[]; // verified exhibition matches for physical load/timeline
   careerYearlyStats?: CareerYearlyStat[]; // year-by-year career history from debutYear through current year
+  /** Optional real 12-month aggregate stats indexed by surface from local TennisStats /player-stats */
+  playerStatsBySurface?: Partial<Record<LiveSurfaceKey, PlayerStatsAggregateSummary>>;
 }
 
 export interface MetricDefinition {
@@ -350,6 +359,7 @@ export interface ComputedPlayerRow {
   sequence: SequenceAnalysis;
   regression: RegressionToMeanReport;
   deltaVsCircuit: number | null;
+  hasPlayerStatsAggregate?: boolean;
 }
 
 export interface FilterState {

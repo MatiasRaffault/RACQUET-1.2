@@ -13,6 +13,7 @@ import {
   computePhysicalLoad,
   extractMatchMetricValue,
   filterPlayerMatches,
+  resolvePlayerStatsAggregate,
   round1,
   round2,
 } from './analyticsEngine';
@@ -400,6 +401,15 @@ export function getPlayerMetricSeries(
     }
     if (wCnt > 0) {
       baselineAvg = round1(wSum / wCnt);
+    }
+  }
+
+  // Fallback to TennisStats /player-stats (last12) aggregate baseline when no finished box-scores exist
+  if (baselineAvg === null) {
+    const agg = resolvePlayerStatsAggregate(player, surface);
+    const aggVal = agg?.metrics[metricKey] ?? null;
+    if (aggVal !== null && Number.isFinite(aggVal)) {
+      baselineAvg = aggVal;
     }
   }
 
@@ -920,11 +930,15 @@ export function getHeroKpis(
     0
   );
   const totalMatches = Math.max(yearlyMatches, totalSeasonMatches, finished.length);
+  const aggAll = resolvePlayerStatsAggregate(player, 'All');
+  const aggWinRate = aggAll?.metrics.winRatePct ?? null;
   const winRatePct =
     totalSeasonMatches > 0
       ? round1((sWins / totalSeasonMatches) * 100)
       : finished.length > 0
       ? round1((winsRecorded / finished.length) * 100)
+      : aggWinRate !== null
+      ? round1(aggWinRate)
       : 0;
 
   // Recent win rate sparkline (rolling 12-match windows over most recent 10 checkpoints)
@@ -1193,17 +1207,21 @@ export function getCategoryMetricItems(
         .filter((m): m is MetricDefinition => Boolean(m))
     : modeDefs.filter((m) => m.subTab === subTab);
 
+  const statsAgg = resolvePlayerStatsAggregate(player, surface);
   return defs.map((def) => {
     const { windowAvg, baselineAvg } = getPlayerMetricSeries(player, def.key, period, surface, 20);
-    const deltaPct = computeDeltaPct(windowAvg, baselineAvg, def);
+    const aggVal = statsAgg?.metrics[def.key] ?? null;
+    const effectiveVal = windowAvg ?? aggVal;
+    const usingAgg = windowAvg === null && aggVal !== null;
+    const deltaPct = usingAgg ? 0 : computeDeltaPct(windowAvg, baselineAvg, def);
     return {
       def,
-      windowAvg,
-      baselineAvg,
+      windowAvg: effectiveVal,
+      baselineAvg: usingAgg ? aggVal : baselineAvg,
       deltaPct,
-      deltaFormatted: formatSignedDeltaPct(deltaPct),
-      isPositive: isDeltaSemanticallyPositive(deltaPct, def),
-      valueFormatted: formatRankingMetricValue(windowAvg, def.format, mode),
+      deltaFormatted: usingAgg ? 'L12' : formatSignedDeltaPct(deltaPct),
+      isPositive: usingAgg ? true : isDeltaSemanticallyPositive(deltaPct, def),
+      valueFormatted: formatRankingMetricValue(effectiveVal, def.format, mode),
     };
   });
 }

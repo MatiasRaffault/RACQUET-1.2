@@ -52,6 +52,7 @@ export interface LiveDataSnapshot {
   matchCount: number;
   liveMatchCount?: number;
   tournamentCount?: number;
+  playerStatsCount?: number;
   revision: number;
 }
 
@@ -604,6 +605,7 @@ export function useLiveTennisData(): UseLiveTennisDataResult {
     matchCount: 0,
     liveMatchCount: 0,
     tournamentCount: 0,
+    playerStatsCount: 0,
     revision: 0,
   }));
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -626,6 +628,10 @@ export function useLiveTennisData(): UseLiveTennisDataResult {
     try {
       const local = await loadLocalTennisStats();
       setNowMs(Date.now());
+      const statsLabel =
+        local.playerStatsCount > 0
+          ? ` · ${local.playerStatsCount} con stats L12`
+          : '';
       setSnapshot((prev) => ({
         status: 'local',
         sourceMode: 'local',
@@ -635,12 +641,13 @@ export function useLiveTennisData(): UseLiveTennisDataResult {
         tournaments: local.tournaments,
         lastUpdatedAt: local.fetchedAt,
         lastError: null,
-        statusMessage: `TennisStats JSON local · ${local.matchCount} partidos (${local.liveMatchCount} en vivo) · ${local.tournamentCount} torneos`,
+        statusMessage: `TennisStats JSON local · ${local.matchCount} partidos (${local.liveMatchCount} en vivo) · ${local.tournamentCount} torneos${statsLabel}`,
         configured: true,
         loadedYears: { ATP: [2026, 2027], WTA: [2026, 2027] },
         matchCount: local.matchCount,
         liveMatchCount: local.liveMatchCount,
         tournamentCount: local.tournamentCount,
+        playerStatsCount: local.playerStatsCount,
         revision: prev.revision + 1,
       }));
     } catch (err) {

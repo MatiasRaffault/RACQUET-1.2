@@ -10,6 +10,7 @@ import type {
   PlayerIdentity,
   PlayerMatchPerspective,
   PlayerRecord,
+  PlayerStatsAggregateSummary,
   PropProjectionResult,
   RachaCheckItem,
   RankingStatsWindowKey,
@@ -1100,6 +1101,22 @@ export function computeActiveFilterCircuitAverage(
   return pool.reduce((a, b) => a + b, 0) / pool.length;
 }
 
+/**
+ * Resolves the best matching `playerStatsBySurface` summary for a requested surface.
+ * Uses the exact surface (`Hard`/`Clay`/`Grass`) when present, otherwise falls back to `All` (`general`).
+ */
+export function resolvePlayerStatsAggregate(
+  rec: PlayerRecord,
+  surface: LiveSurfaceKey
+): PlayerStatsAggregateSummary | null {
+  const bySurface = rec.playerStatsBySurface;
+  if (!bySurface) return null;
+  if (surface !== 'All' && bySurface[surface]) {
+    return bySurface[surface] ?? null;
+  }
+  return bySurface.All ?? null;
+}
+
 /** Exact 5-tier sorting hierarchy from PDF Section 5.4 */
 export function sortAndFilterRankingPlayers(
   records: PlayerRecord[],
@@ -1159,6 +1176,28 @@ export function sortAndFilterRankingPlayers(
       (m) => extractMatchMetricValue(m, filters.metricKey, filters.tour) !== null
     ).length;
 
+    // Fallback to TennisStats /player-stats (last12) aggregate when finished box-scores aren't in the snapshot
+    const statsAggregate = resolvePlayerStatsAggregate(rec, filters.surface);
+    let usedPlayerStatsAggregate = false;
+    if (statsAggregate) {
+      for (const [mKey, val] of Object.entries(statsAggregate.metrics)) {
+        if (val !== null && val !== undefined && Number.isFinite(val)) {
+          if (metrics[mKey] === null || metrics[mKey] === undefined) {
+            metrics[mKey] = val;
+            if (mKey === filters.metricKey) {
+              usedPlayerStatsAggregate = true;
+            }
+          }
+        }
+      }
+      if (usedPlayerStatsAggregate && observedSample === 0) {
+        if (statsAggregate.sampleMatches && statsAggregate.sampleMatches > 0) {
+          observedSample = statsAggregate.sampleMatches;
+          matchesInWindow = Math.max(matchesInWindow, statsAggregate.sampleMatches);
+        }
+      }
+    }
+
     const careerStats = rec.careerYearlyStats ?? [];
     let careerMetricOverride: number | null = null;
     if (filters.period === 'ALL' && filters.tournament === 'ALL' && careerStats.length > 0) {
@@ -1199,15 +1238,18 @@ export function sortAndFilterRankingPlayers(
 
     const activeVal = metrics[filters.metricKey] ?? null;
 
-    const qualified = isRankingMetricQualified(
-      filters.period,
-      matchesInWindow,
-      observedSample,
-      filters.metricKey,
-      rec.identity.careerDistinctYears,
-      isTournamentFiltered,
-      isSpecificTournament
-    );
+    const qualified =
+      usedPlayerStatsAggregate && activeVal !== null
+        ? true
+        : isRankingMetricQualified(
+            filters.period,
+            matchesInWindow,
+            observedSample,
+            filters.metricKey,
+            rec.identity.careerDistinctYears,
+            isTournamentFiltered,
+            isSpecificTournament
+          );
 
     const { rachaU5, u5Avg, baselineAvg: rawBaselineAvg, delta: rawDelta, longestStreak, hitsCount } =
       computeRachaU5AndDelta(
@@ -1217,8 +1259,18 @@ export function sortAndFilterRankingPlayers(
         filters.period,
         filters.tour
       );
-    const baselineAvg = careerMetricOverride !== null ? round1(careerMetricOverride) : rawBaselineAvg;
-    const delta = careerMetricOverride !== null ? round1(u5Avg - baselineAvg) : rawDelta;
+    const baselineAvg =
+      careerMetricOverride !== null
+        ? round1(careerMetricOverride)
+        : usedPlayerStatsAggregate && activeVal !== null
+        ? round1(activeVal)
+        : rawBaselineAvg;
+    const delta =
+      careerMetricOverride !== null
+        ? round1(u5Avg - baselineAvg)
+        : usedPlayerStatsAggregate && rachaU5.length === 0
+        ? 0
+        : rawDelta;
 
     const seriesNewToOld = filteredMatches
       .map((m) => extractMatchMetricValue(m, filters.metricKey, filters.tour))
@@ -1235,7 +1287,7 @@ export function sortAndFilterRankingPlayers(
       activeMetricValue: activeVal,
       activeMetricDelta: delta,
       rachaU5,
-      u5AvgForMetric: u5Avg,
+      u5AvgForMetric: usedPlayerStatsAggregate && rachaU5.length === 0 && activeVal !== null ? round1(activeVal) : u5Avg,
       baselineAvgForMetric: baselineAvg,
       longestStreak,
       hitsCount,
@@ -1252,6 +1304,7 @@ export function sortAndFilterRankingPlayers(
       sequence,
       regression,
       deltaVsCircuit: null,
+      hasPlayerStatsAggregate: Boolean(statsAggregate),
     });
   }
 
