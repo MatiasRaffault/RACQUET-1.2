@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
+import { RefreshCw, WifiOff } from 'lucide-react';
 import type { AppRoute, FilterState } from './types/rapid';
+import { TOURNAMENTS } from './data/seedData';
 import {
-  ALL_PLAYERS,
-  CONTEXT_NEWS,
-  FEATURED_MATCHES_TODAY,
-  TOURNAMENTS,
-} from './data/seedData';
+  useLiveTennisData,
+  type LiveSyncStatus,
+} from './services/liveTennisService';
 import {
   computeRankingTop3Podium,
   sortAndFilterRankingPlayers,
@@ -45,7 +45,75 @@ const DEFAULT_FILTERS: FilterState = {
   sortOrder: 'BEST',
 };
 
+function LiveEmptyStateCard({
+  status,
+  message,
+  onRefresh,
+}: {
+  status: LiveSyncStatus;
+  message: string;
+  onRefresh: () => void;
+}) {
+  const isUnconfigured = status === 'unconfigured';
+  const isError = status === 'error';
+  const isSyncing = status === 'syncing';
+
+  return (
+    <div
+      data-testid="live-empty-state"
+      className="rounded-2xl border border-white/[0.08] bg-[#0B1220] px-6 py-12 text-center flex flex-col items-center gap-3"
+    >
+      <div
+        className={`w-12 h-12 rounded-2xl border flex items-center justify-center ${
+          isUnconfigured
+            ? 'bg-[#F59E0B]/10 border-[#F59E0B]/35 text-[#FBBF24]'
+            : isError
+            ? 'bg-[#F43F5E]/10 border-[#F43F5E]/35 text-[#FB7185]'
+            : 'bg-[#0EA5E9]/10 border-[#0EA5E9]/35 text-[#38BDF8]'
+        }`}
+      >
+        {isSyncing ? (
+          <RefreshCw className="w-6 h-6 animate-spin" aria-hidden="true" />
+        ) : (
+          <WifiOff className="w-6 h-6" aria-hidden="true" />
+        )}
+      </div>
+
+      <h2 className="text-base font-bold text-white tracking-tight">
+        {isSyncing
+          ? 'Cargando datos reales de Tennis Abstract...'
+          : 'Sin dato en vivo / Esperando sincronización'}
+      </h2>
+
+      <p className="max-w-md text-xs text-[#94A3B8] leading-relaxed">
+        {isUnconfigured
+          ? 'Fuente real no configurada (requiere API Key). Definí VITE_TENNIS_API_URL y VITE_TENNIS_API_KEY (y opcionalmente VITE_TENNIS_API_HOST) en las variables de entorno para recibir partidos, estadísticas y métricas en tiempo real.'
+          : message}
+      </p>
+
+      <div className="mt-1 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onRefresh}
+          disabled={isSyncing}
+          className="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-[#00F5B8] text-[#060912] text-xs font-bold hover:brightness-110 transition disabled:opacity-60 cursor-pointer"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden="true" />
+          <span>{isSyncing ? 'Sincronizando...' : 'Actualizar ahora'}</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
+  const liveData = useLiveTennisData();
+  const activePlayers = liveData.players;
+  const activeNews = liveData.news;
+  const activeFeaturedMatches = liveData.featuredMatches;
+  const activeTournaments =
+    liveData.tournaments.length > 0 ? liveData.tournaments : TOURNAMENTS;
+
   const [activeRoute, setActiveRoute] = useState<AppRoute>('topIndex');
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [expandedPlayerId, setExpandedPlayerId] = useState<string | null>(null);
@@ -77,10 +145,11 @@ export default function App() {
     setSelectedPodiumPlayerId(null);
   };
 
-  // Keep Top 3 Podium stable across the active tour/period/surface/tier/metric while searching
+  // Recompute rankings reactively whenever live players or filters update
   const unfilteredSearchRows = useMemo(
-    () => sortAndFilterRankingPlayers(ALL_PLAYERS, { ...filters, search: '' }),
+    () => sortAndFilterRankingPlayers(activePlayers, { ...filters, search: '' }),
     [
+      activePlayers,
       filters.tour,
       filters.period,
       filters.surface,
@@ -94,8 +163,8 @@ export default function App() {
   );
 
   const rows = useMemo(
-    () => sortAndFilterRankingPlayers(ALL_PLAYERS, filters),
-    [filters]
+    () => sortAndFilterRankingPlayers(activePlayers, filters),
+    [activePlayers, filters]
   );
 
   const podium = useMemo(() => computeRankingTop3Podium(unfilteredSearchRows), [unfilteredSearchRows]);
@@ -162,7 +231,7 @@ export default function App() {
         tour={filters.tour}
         onTourChange={handleTourChange}
         mode={activeRoute === 'playerProps' ? 'players' : 'topIndex'}
-        players={ALL_PLAYERS}
+        players={activePlayers}
         search={activeRoute === 'playerProps' ? playersSearch : filters.search}
         onSearchChange={(val) => {
           if (activeRoute === 'playerProps') {
@@ -186,10 +255,15 @@ export default function App() {
           setPlayersSearch('');
           setActiveRoute('playerProps');
         }}
-        notifications={CONTEXT_NEWS}
+        notifications={activeNews}
         onOpenNews={() => setActiveRoute('news')}
         onToggleMobileMenu={() => setMobileMenuOpen((v) => !v)}
         onLogoClick={() => setActiveRoute('topIndex')}
+        liveStatus={liveData.status}
+        sourceMode={liveData.sourceMode}
+        secondsAgoLabel={liveData.secondsAgoLabel}
+        liveStatusMessage={liveData.statusMessage}
+        onRefreshLive={() => void liveData.refreshNow()}
       />
 
       {/* Full-width main workspace (NO right-side filter rail) */}
@@ -208,56 +282,68 @@ export default function App() {
               {/* Module 3: Unified Horizontal Toolbar */}
               <FilterToolbar
                 filters={filters}
-                tournaments={TOURNAMENTS}
+                tournaments={activeTournaments}
                 onChange={handleFilterChange}
                 onReset={handleResetFilters}
               />
 
-              {/* Module 4: Full-Width Top 3 Obsidian Neon Hero Podium */}
-              <PodiumTop3
-                podium={podium}
-                metricDef={activeMetricDef}
-                filters={filters}
-                selectedPlayerId={featuredTopIndexRow?.player.playerId ?? null}
-                onSelectPlayer={handleSelectPodiumPlayer}
-              />
-
-              {/* Module 4.5: OPCIÓN 3 Featured Analytical Panel (only mounted when a podium card is selected) */}
-              {featuredTopIndexRow && (
-                <div key={featuredTopIndexRow.player.playerId} className="top-index-panel-enter">
-                  <TopIndexFeaturedPanel
-                    row={featuredTopIndexRow}
+              {activePlayers.length === 0 ? (
+                <LiveEmptyStateCard
+                  status={liveData.status}
+                  message={liveData.statusMessage}
+                  onRefresh={() => void liveData.refreshNow()}
+                />
+              ) : (
+                <>
+                  {/* Module 4: Full-Width Top 3 Obsidian Neon Hero Podium */}
+                  <PodiumTop3
+                    podium={podium}
                     metricDef={activeMetricDef}
                     filters={filters}
-                    top100Avg={top100MetricAvg}
-                    compareCandidates={rows.length > 0 ? rows : unfilteredSearchRows}
-                    chartVariant={topIndexChartVariant}
-                    onChartVariantChange={setTopIndexChartVariant}
-                    onPeriodChange={(period) => handleFilterChange({ period })}
-                    onOpenPropsForPlayer={handleOpenPropsForPlayer}
-                    onOpenDnaForPlayer={handleOpenDnaForPlayer}
+                    selectedPlayerId={featuredTopIndexRow?.player.playerId ?? null}
+                    onSelectPlayer={handleSelectPodiumPlayer}
                   />
-                </div>
-              )}
 
-              {/* Module 5: High-Density Players Table */}
-              <div id="top-index-table-anchor">
-                <PlayersTable
-                  rows={rows}
-                  filters={filters}
-                  expandedPlayerId={expandedPlayerId}
-                  onToggleExpandRow={handleToggleExpandRow}
-                  onFilterChange={handleFilterChange}
-                  onOpenPropsForPlayer={handleOpenPropsForPlayer}
-                  onOpenDnaForPlayer={handleOpenDnaForPlayer}
-                  chartVariant={topIndexChartVariant}
-                  onChartVariantChange={setTopIndexChartVariant}
-                  hideAccordionTopPair={
-                    featuredTopIndexRow !== null &&
-                    expandedPlayerId === featuredTopIndexRow.player.playerId
-                  }
-                />
-              </div>
+                  {/* Module 4.5: OPCIÓN 3 Featured Analytical Panel */}
+                  {featuredTopIndexRow && (
+                    <div key={featuredTopIndexRow.player.playerId} className="top-index-panel-enter">
+                      <TopIndexFeaturedPanel
+                        row={featuredTopIndexRow}
+                        metricDef={activeMetricDef}
+                        filters={filters}
+                        top100Avg={top100MetricAvg}
+                        compareCandidates={rows.length > 0 ? rows : unfilteredSearchRows}
+                        chartVariant={topIndexChartVariant}
+                        onChartVariantChange={setTopIndexChartVariant}
+                        onPeriodChange={(period) => handleFilterChange({ period })}
+                        onOpenPropsForPlayer={handleOpenPropsForPlayer}
+                        onOpenDnaForPlayer={handleOpenDnaForPlayer}
+                        allPlayers={activePlayers}
+                      />
+                    </div>
+                  )}
+
+                  {/* Module 5: High-Density Players Table */}
+                  <div id="top-index-table-anchor">
+                    <PlayersTable
+                      rows={rows}
+                      filters={filters}
+                      expandedPlayerId={expandedPlayerId}
+                      onToggleExpandRow={handleToggleExpandRow}
+                      onFilterChange={handleFilterChange}
+                      onOpenPropsForPlayer={handleOpenPropsForPlayer}
+                      onOpenDnaForPlayer={handleOpenDnaForPlayer}
+                      chartVariant={topIndexChartVariant}
+                      onChartVariantChange={setTopIndexChartVariant}
+                      allPlayers={activePlayers}
+                      hideAccordionTopPair={
+                        featuredTopIndexRow !== null &&
+                        expandedPlayerId === featuredTopIndexRow.player.playerId
+                      }
+                    />
+                  </div>
+                </>
+              )}
             </div>
           )}
 
@@ -265,7 +351,7 @@ export default function App() {
             <HomeView
               tour={filters.tour}
               rows={rows}
-              featuredMatches={FEATURED_MATCHES_TODAY}
+              featuredMatches={activeFeaturedMatches}
               onGoTopIndex={() => setActiveRoute('topIndex')}
               onGoProps={handleOpenPropsForPlayer}
             />
@@ -280,26 +366,36 @@ export default function App() {
           )}
 
           {activeRoute === 'playerProps' && (
-            <PlayersView
-              tour={filters.tour}
-              players={ALL_PLAYERS}
-              initialPlayerId={propsSelectedPlayerId}
-              initialTab={propsInitialTab}
-              navNonce={propsNavNonce}
-              featuredMatches={FEATURED_MATCHES_TODAY}
-            />
+            activePlayers.length === 0 ? (
+              <div className="max-w-[1380px] mx-auto pt-4">
+                <LiveEmptyStateCard
+                  status={liveData.status}
+                  message={liveData.statusMessage}
+                  onRefresh={() => void liveData.refreshNow()}
+                />
+              </div>
+            ) : (
+              <PlayersView
+                tour={filters.tour}
+                players={activePlayers}
+                initialPlayerId={propsSelectedPlayerId}
+                initialTab={propsInitialTab}
+                navNonce={propsNavNonce}
+                featuredMatches={activeFeaturedMatches}
+              />
+            )
           )}
 
           {activeRoute === 'calendar' && (
             <CalendarView
               tour={filters.tour}
-              tournaments={TOURNAMENTS}
+              tournaments={activeTournaments}
               onOpenTournamentInIndex={handleOpenTournamentInIndex}
             />
           )}
 
           {activeRoute === 'news' && (
-            <NewsView tour={filters.tour} items={CONTEXT_NEWS} />
+            <NewsView tour={filters.tour} items={activeNews} />
           )}
         </main>
       </div>

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, ChevronRight, Menu, Search, UserCheck, X } from 'lucide-react';
+import { Bell, ChevronRight, Menu, RefreshCw, Search, UserCheck, X } from 'lucide-react';
 import type { ContextNewsItem, PlayerRecord, RapidTour } from '../types/rapid';
+import type { DataSourceMode, LiveSyncStatus } from '../services/liveTennisService';
 import { CountryFlag } from './CountryFlag';
 
 interface TopbarProps {
@@ -15,6 +16,11 @@ interface TopbarProps {
   onOpenNews: () => void;
   onToggleMobileMenu: () => void;
   onLogoClick: () => void;
+  liveStatus?: LiveSyncStatus;
+  sourceMode?: DataSourceMode;
+  secondsAgoLabel?: string;
+  liveStatusMessage?: string;
+  onRefreshLive?: () => void;
 }
 
 function normalizeQuery(text: string): string {
@@ -59,6 +65,11 @@ export const Topbar: React.FC<TopbarProps> = ({
   onOpenNews,
   onToggleMobileMenu,
   onLogoClick,
+  liveStatus = 'unconfigured',
+  sourceMode = 'none',
+  secondsAgoLabel = '—',
+  liveStatusMessage = 'Fuente real no configurada (requiere API Key)',
+  onRefreshLive,
 }) => {
   const [bellOpen, setBellOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -293,8 +304,65 @@ export const Topbar: React.FC<TopbarProps> = ({
           )}
         </div>
 
-        {/* Right: ATP|WTA connected toggle, Bell, User Avatar */}
-        <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+        {/* Right: Live Sync Status + Refresh, ATP|WTA toggle, Bell, User Avatar */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
+          <div
+            data-testid="live-data-status"
+            title={liveStatusMessage}
+            className={`hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-[11px] font-medium whitespace-nowrap ${
+              liveStatus === 'live' || liveStatus === 'sackmann'
+                ? 'bg-[#00F5B8]/10 border-[#00F5B8]/35 text-[#00F5B8]'
+                : liveStatus === 'syncing'
+                ? 'bg-[#0EA5E9]/10 border-[#0EA5E9]/35 text-[#38BDF8]'
+                : liveStatus === 'error'
+                ? 'bg-[#F43F5E]/10 border-[#F43F5E]/35 text-[#FB7185]'
+                : 'bg-[#F59E0B]/10 border-[#F59E0B]/35 text-[#FBBF24]'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                liveStatus === 'live' || liveStatus === 'sackmann'
+                  ? 'bg-[#00F5B8] shadow-[0_0_8px_rgba(0,245,184,0.85)]'
+                  : liveStatus === 'syncing'
+                  ? 'bg-[#38BDF8] animate-pulse'
+                  : liveStatus === 'error'
+                  ? 'bg-[#F43F5E]'
+                  : 'bg-[#F59E0B] shadow-[0_0_8px_rgba(245,158,11,0.75)]'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="tabular-nums">
+              {liveStatus === 'live'
+                ? sourceMode === 'hybrid'
+                  ? 'En vivo + Tennis Abstract'
+                  : `En vivo · Actualizado hace ${secondsAgoLabel}`
+                : liveStatus === 'sackmann'
+                ? 'Tennis Abstract · Datos reales'
+                : liveStatus === 'syncing'
+                ? 'Sincronizando datos reales...'
+                : liveStatus === 'error'
+                ? 'Error de sincronización'
+                : 'Fuente real no configurada (requiere API Key)'}
+            </span>
+          </div>
+
+          {onRefreshLive && (
+            <button
+              type="button"
+              onClick={onRefreshLive}
+              disabled={liveStatus === 'syncing'}
+              data-testid="live-refresh-button"
+              className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-[#0B1120] border border-white/[0.1] hover:border-[#00F5B8]/45 hover:text-white text-[11px] font-semibold text-[#CBD5E1] transition-colors whitespace-nowrap disabled:opacity-60 cursor-pointer"
+              title="Actualizar ahora desde la fuente real"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 shrink-0 ${liveStatus === 'syncing' ? 'animate-spin text-[#38BDF8]' : ''}`}
+                aria-hidden="true"
+              />
+              <span className="hidden xl:inline">Actualizar ahora</span>
+            </button>
+          )}
+
           <div
             role="group"
             aria-label="Seleccionar circuito"
@@ -352,18 +420,24 @@ export const Topbar: React.FC<TopbarProps> = ({
                   </button>
                 </div>
                 <div className="space-y-2">
-                  {relevantAlerts.map((item) => (
-                    <div
-                      key={item.id}
-                      className="p-2 rounded-lg bg-[#090E1A]/70 border border-white/[0.05] text-xs"
-                    >
-                      <div className="font-medium text-white leading-snug">{item.title}</div>
-                      <div className="mt-1 text-[11px] text-[#94A3B8] flex items-center justify-between">
-                        <span>{item.source}</span>
-                        <span className="font-mono tabular-nums">{item.date}</span>
-                      </div>
+                  {relevantAlerts.length === 0 ? (
+                    <div className="p-3 rounded-lg bg-[#090E1A]/70 border border-white/[0.05] text-xs text-center text-[#94A3B8]">
+                      Sin dato en vivo / Esperando sincronización
                     </div>
-                  ))}
+                  ) : (
+                    relevantAlerts.map((item) => (
+                      <div
+                        key={item.id}
+                        className="p-2 rounded-lg bg-[#090E1A]/70 border border-white/[0.05] text-xs"
+                      >
+                        <div className="font-medium text-white leading-snug">{item.title}</div>
+                        <div className="mt-1 text-[11px] text-[#94A3B8] flex items-center justify-between">
+                          <span>{item.source}</span>
+                          <span className="font-mono tabular-nums">{item.date}</span>
+                        </div>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             )}

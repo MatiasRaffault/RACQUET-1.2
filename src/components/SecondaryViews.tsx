@@ -54,7 +54,7 @@ export const HomeView: React.FC<{
     rankB: number;
     scoreSummary: string;
     suggestedProp: string;
-    probPct: number;
+    probPct: number | null;
   }>;
   onGoTopIndex: () => void;
   onGoProps: (playerId?: string) => void;
@@ -141,37 +141,43 @@ export const HomeView: React.FC<{
             <span className="text-xs text-[#94A3B8]">Madrid · Clay</span>
           </div>
           <div className="space-y-3">
-            {tourMatches.map((m) => (
-              <div
-                key={m.id}
-                className="rounded-xl bg-[#090E1A] border border-white/[0.06] p-3.5 flex flex-wrap items-center justify-between gap-3"
-              >
-                <div>
-                  <div className="flex items-center gap-2 text-[11px] text-[#94A3B8]">
-                    <span className={m.status === 'live' ? 'text-[#FF6800] font-semibold' : 'text-[#94A3B8]'}>
-                      {m.status === 'live' ? 'EN VIVO' : m.time}
-                    </span>
-                    <span>·</span>
-                    <span>{m.tournament}</span>
-                    <span>·</span>
-                    <span>{m.round}</span>
-                  </div>
-                  <div className="mt-1 text-sm font-semibold text-white">
-                    {m.playerA} <span className="font-mono text-[#64748B]">#{m.rankA}</span>{' '}
-                    <span className="text-[#64748B] mx-1">vs</span> {m.playerB}{' '}
-                    <span className="font-mono text-[#64748B]">#{m.rankB}</span>
-                  </div>
-                  <div className="mt-1 text-xs font-mono text-[#CBD5E1]">{m.scoreSummary}</div>
-                </div>
-                <div className="text-right">
-                  <div className="text-[11px] text-[#94A3B8]">Prop sugerido</div>
-                  <div className="text-xs font-semibold text-[#00F5B8]">{m.suggestedProp}</div>
-                  <div className="mt-1 font-mono tabular-nums text-[11px] text-white">
-                    Modelo: {m.probPct}%
-                  </div>
-                </div>
+            {tourMatches.length === 0 ? (
+              <div className="rounded-xl bg-[#090E1A] border border-white/[0.06] p-6 text-center text-xs text-[#94A3B8]">
+                Sin dato en vivo / Esperando sincronización
               </div>
-            ))}
+            ) : (
+              tourMatches.map((m) => (
+                <div
+                  key={m.id}
+                  className="rounded-xl bg-[#090E1A] border border-white/[0.06] p-3.5 flex flex-wrap items-center justify-between gap-3"
+                >
+                  <div>
+                    <div className="flex items-center gap-2 text-[11px] text-[#94A3B8]">
+                      <span className={m.status === 'live' ? 'text-[#FF6800] font-semibold' : 'text-[#94A3B8]'}>
+                        {m.status === 'live' ? 'EN VIVO' : m.time}
+                      </span>
+                      <span>·</span>
+                      <span>{m.tournament}</span>
+                      <span>·</span>
+                      <span>{m.round}</span>
+                    </div>
+                    <div className="mt-1 text-sm font-semibold text-white">
+                      {m.playerA} <span className="font-mono text-[#64748B]">#{m.rankA}</span>{' '}
+                      <span className="text-[#64748B] mx-1">vs</span> {m.playerB}{' '}
+                      <span className="font-mono text-[#64748B]">#{m.rankB}</span>
+                    </div>
+                    <div className="mt-1 text-xs font-mono text-[#CBD5E1]">{m.scoreSummary}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[11px] text-[#94A3B8]">Prop sugerido</div>
+                    <div className="text-xs font-semibold text-[#00F5B8]">{m.suggestedProp}</div>
+                    <div className="mt-1 font-mono tabular-nums text-[11px] text-white">
+                      Modelo: {m.probPct !== null ? `${m.probPct}%` : '—'}
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
 
@@ -182,30 +188,36 @@ export const HomeView: React.FC<{
               <span>Mayor Momentum U5 (Δ)</span>
             </h2>
             <div className="space-y-2.5">
-              {topMomentum.map((r) => (
-                <button
-                  key={r.player.playerId}
-                  type="button"
-                  onClick={() => onGoProps(r.player.playerId)}
-                  className="w-full p-2.5 rounded-xl bg-[#090E1A] hover:bg-[#16223A] border border-white/[0.06] flex items-center justify-between transition-colors text-left"
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <PlayerPortrait player={r.player} variant="avatar" />
-                    <div className="min-w-0">
-                      <div className="text-xs font-semibold text-white truncate">
-                        {r.player.officialName}
-                      </div>
-                      <div className="text-[11px] text-[#94A3B8] font-mono">
-                        #{r.player.latestRank} · {r.dna.styleTag.split('/')[0].trim()}
+              {topMomentum.length === 0 ? (
+                <div className="p-4 rounded-xl bg-[#090E1A] border border-white/[0.06] text-center text-xs text-[#94A3B8]">
+                  Sin dato en vivo / Esperando sincronización
+                </div>
+              ) : (
+                topMomentum.map((r) => (
+                  <button
+                    key={r.player.playerId}
+                    type="button"
+                    onClick={() => onGoProps(r.player.playerId)}
+                    className="w-full p-2.5 rounded-xl bg-[#090E1A] hover:bg-[#16223A] border border-white/[0.06] flex items-center justify-between transition-colors text-left"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <PlayerPortrait player={r.player} variant="avatar" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-white truncate">
+                          {r.player.officialName}
+                        </div>
+                        <div className="text-[11px] text-[#94A3B8] font-mono">
+                          #{r.player.latestRank} · {r.dna.styleTag.split('/')[0].trim()}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <span className="font-mono tabular-nums text-xs font-semibold text-[#00F5B8]">
-                    ▲ {r.activeMetricDelta >= 0 ? '+' : ''}
-                    {r.activeMetricDelta.toFixed(1)}
-                  </span>
-                </button>
-              ))}
+                    <span className="font-mono tabular-nums text-xs font-semibold text-[#00F5B8]">
+                      ▲ {r.activeMetricDelta >= 0 ? '+' : ''}
+                      {r.activeMetricDelta.toFixed(1)}
+                    </span>
+                  </button>
+                ))
+              )}
             </div>
           </div>
 
@@ -215,17 +227,23 @@ export const HomeView: React.FC<{
               <span>Alertas Fatiga 14d</span>
             </h2>
             <div className="space-y-2">
-              {fatigueAlerts.map((r) => (
-                <div
-                  key={r.player.playerId}
-                  className="flex items-center justify-between text-xs py-1.5 border-b border-white/[0.05] last:border-b-0"
-                >
-                  <span className="text-[#E2E8F0]">{r.player.officialName}</span>
-                  <span className="font-mono tabular-nums text-[#FFB84D] font-semibold">
-                    {r.physicalLoad.fat14dHours.toFixed(1)}h · {r.physicalLoad.marathonAlert}
-                  </span>
+              {fatigueAlerts.length === 0 ? (
+                <div className="p-4 rounded-xl bg-[#090E1A] border border-white/[0.06] text-center text-xs text-[#94A3B8]">
+                  —
                 </div>
-              ))}
+              ) : (
+                fatigueAlerts.map((r) => (
+                  <div
+                    key={r.player.playerId}
+                    className="flex items-center justify-between text-xs py-1.5 border-b border-white/[0.05] last:border-b-0"
+                  >
+                    <span className="text-[#E2E8F0]">{r.player.officialName}</span>
+                    <span className="font-mono tabular-nums text-[#FFB84D] font-semibold">
+                      {r.physicalLoad.fat14dHours.toFixed(1)}h · {r.physicalLoad.marathonAlert}
+                    </span>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </div>
@@ -289,7 +307,12 @@ export const TrendsView: React.FC<{
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {sorted.map((r) => {
+        {sorted.length === 0 ? (
+          <div className="md:col-span-2 xl:col-span-3 rounded-2xl bg-[#0E1729] border border-white/[0.08] p-10 text-center text-sm text-[#94A3B8]">
+            Sin dato en vivo / Esperando sincronización
+          </div>
+        ) : (
+        sorted.map((r) => {
           const isUp = r.activeMetricDelta >= 0;
           return (
             <article
@@ -353,7 +376,8 @@ export const TrendsView: React.FC<{
               </button>
             </article>
           );
-        })}
+        })
+        )}
       </div>
     </div>
   );
@@ -802,7 +826,12 @@ export const NewsView: React.FC<{
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {filtered.map((n) => (
+        {filtered.length === 0 ? (
+          <div className="md:col-span-2 rounded-2xl bg-[#0E1729] border border-white/[0.08] p-10 text-center text-sm text-[#94A3B8]">
+            Sin dato en vivo / Esperando sincronización
+          </div>
+        ) : (
+        filtered.map((n) => (
           <article
             key={n.id}
             className="rounded-2xl bg-[#0E1729] border border-white/[0.08] p-5 flex flex-col justify-between gap-3"
@@ -829,7 +858,8 @@ export const NewsView: React.FC<{
               </span>
             </div>
           </article>
-        ))}
+        ))
+        )}
       </div>
     </div>
   );

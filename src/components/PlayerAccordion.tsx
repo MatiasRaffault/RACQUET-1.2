@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import type { ComputedPlayerRow, FilterState, MetricDefinition } from '../types/rapid';
-import { ALL_PLAYERS } from '../data/seedData';
+import type { ComputedPlayerRow, FilterState, MetricDefinition, PlayerRecord } from '../types/rapid';
 import type { TelemetryMatchScope } from '../engine/physicalTelemetry';
 import {
   TopIndexFeaturedPanel,
@@ -26,6 +25,7 @@ interface PlayerAccordionProps {
   onPeriodChange?: (period: FilterState['period']) => void;
   onOpenPropsForPlayer: (playerId: string) => void;
   onOpenDnaForPlayer?: (playerId: string) => void;
+  allPlayers?: PlayerRecord[];
   hideTopPair?: boolean;
 }
 
@@ -46,15 +46,16 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
   onPeriodChange,
   onOpenPropsForPlayer,
   onOpenDnaForPlayer,
+  allPlayers = [],
   hideTopPair = false,
 }) => {
   const [loadWindow, setLoadWindow] = useState<LoadWindowKey>('14D');
   const [loadFormat, setLoadFormat] = useState<LoadFormatFilter>('MIXTO');
 
   const { playerRecord, loadByWindow } = useMemo(() => {
-    const record = ALL_PLAYERS.find((p) => p.identity.playerId === row.player.playerId) ?? null;
+    const record = allPlayers.find((p) => p.identity.playerId === row.player.playerId) ?? null;
     if (!record) return { playerRecord: null, loadByWindow: null };
-    const tourPlayers = ALL_PLAYERS.filter((p) => p.identity.tour === record.identity.tour);
+    const tourPlayers = allPlayers.filter((p) => p.identity.tour === record.identity.tour);
     const now = new Date();
     return {
       playerRecord: record,
@@ -63,7 +64,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
         '30D': computePlayerLoad(record, tourPlayers, '30D', loadFormat, now),
       },
     };
-  }, [row.player.playerId, loadFormat]);
+  }, [allPlayers, row.player.playerId, loadFormat]);
 
   return (
     <div className="relative space-y-3 w-full">
@@ -80,6 +81,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
           onPeriodChange={onPeriodChange}
           onOpenPropsForPlayer={onOpenPropsForPlayer}
           onOpenDnaForPlayer={onOpenDnaForPlayer}
+          allPlayers={allPlayers}
           variant="accordion"
         />
       )}

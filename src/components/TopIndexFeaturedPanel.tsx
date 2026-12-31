@@ -6,7 +6,7 @@ import {
   Dna,
   X,
 } from 'lucide-react';
-import type { ComputedPlayerRow, FilterState, MetricDefinition } from '../types/rapid';
+import type { ComputedPlayerRow, FilterState, MetricDefinition, PlayerRecord } from '../types/rapid';
 import {
   computeTopIndexAccordionAnalytics,
   type AccordionBarPoint,
@@ -22,7 +22,6 @@ import { TopIndexNeonBarsChart } from './TopIndexNeonBarsChart';
 import { TopIndexSplineChart } from './TopIndexSplineChart';
 import { TopIndexRangeChart } from './TopIndexRangeChart';
 import { PlayerDnaBentoPanel } from './PlayerDnaBentoPanel';
-import { ALL_PLAYERS } from '../data/seedData';
 import { computePlayerLoad } from './players/competitiveLoadData';
 import {
   getMetricKpiUnit,
@@ -43,6 +42,7 @@ interface TopIndexFeaturedPanelProps {
   onPeriodChange?: (period: FilterState['period']) => void;
   onOpenPropsForPlayer?: (playerId: string) => void;
   onOpenDnaForPlayer?: (playerId: string) => void;
+  allPlayers?: PlayerRecord[];
   /** Subtle outer wrapper padding/backdrop when embedded inside a table row accordion. */
   variant?: 'standalone' | 'accordion';
 }
@@ -100,6 +100,7 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
   onPeriodChange,
   onOpenPropsForPlayer,
   onOpenDnaForPlayer,
+  allPlayers = [],
   variant = 'standalone',
 }) => {
   const [hoveredBar, setHoveredBar] = useState<AccordionBarPoint | null>(null);
@@ -159,11 +160,11 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
     [row, compareCandidates, metricDef, filters]
   );
   const load14d = useMemo(() => {
-    const record = ALL_PLAYERS.find((p) => p.identity.playerId === row.player.playerId);
+    const record = allPlayers.find((p) => p.identity.playerId === row.player.playerId);
     if (!record) return null;
-    const tourPlayers = ALL_PLAYERS.filter((p) => p.identity.tour === record.identity.tour);
+    const tourPlayers = allPlayers.filter((p) => p.identity.tour === record.identity.tour);
     return computePlayerLoad(record, tourPlayers, '14D', 'MIXTO', new Date());
-  }, [row.player.playerId]);
+  }, [allPlayers, row.player.playerId]);
 
   const effectiveTop100Avg =
     top100Avg !== null && top100Avg !== undefined ? top100Avg : row.baselineAvgForMetric;

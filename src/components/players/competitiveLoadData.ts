@@ -179,31 +179,17 @@ export interface CompetitiveLoadData extends CompetitiveLoadRawMetrics {
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 
-const FALLBACK_BASELINES: Record<LoadWindowKey, Omit<CompetitiveLoadBaseline, 'stratum' | 'usedTourFallback'>> = {
-  '14D': {
-    icc: 48,
-    accumulatedLoad: 4.1,
-    congestionFactor: 1.05,
-    setsPlayed: 11,
-    gamesPlayed: 108,
-    tiebreaksPlayed: 2,
-    avgRestHours: 48,
-    courtHours: 7.4,
-    matchesCount: 4,
-    samplePlayers: 0,
-  },
-  '30D': {
-    icc: 48,
-    accumulatedLoad: 4.3,
-    congestionFactor: 1.04,
-    setsPlayed: 19,
-    gamesPlayed: 184,
-    tiebreaksPlayed: 3,
-    avgRestHours: 64,
-    courtHours: 13.1,
-    matchesCount: 7,
-    samplePlayers: 0,
-  },
+const ZERO_BASELINE: Omit<CompetitiveLoadBaseline, 'stratum' | 'usedTourFallback'> = {
+  icc: 0,
+  accumulatedLoad: 0,
+  congestionFactor: 1.0,
+  setsPlayed: 0,
+  gamesPlayed: 0,
+  tiebreaksPlayed: 0,
+  avgRestHours: 0,
+  courtHours: 0,
+  matchesCount: 0,
+  samplePlayers: 0,
 };
 
 const round1 = (val: number): number => Math.round(val * 10) / 10;
@@ -705,7 +691,6 @@ function aggregateBaselineFromPeers(
   usedTourFallback: boolean,
   formatFilter: LoadFormatFilter = 'MIXTO'
 ): CompetitiveLoadBaseline {
-  const fallback = FALLBACK_BASELINES[windowKey];
   let setsSum = 0;
   let gamesSum = 0;
   let tbSum = 0;
@@ -745,7 +730,7 @@ function aggregateBaselineFromPeers(
 
   if (activeCount === 0) {
     return {
-      ...fallback,
+      ...ZERO_BASELINE,
       stratum,
       usedTourFallback,
     };
@@ -758,7 +743,7 @@ function aggregateBaselineFromPeers(
     setsPlayed: round1(setsSum / activeCount),
     gamesPlayed: round1(gamesSum / activeCount),
     tiebreaksPlayed: round1(tbSum / activeCount),
-    avgRestHours: restCount > 0 ? Math.round(restSum / restCount) : fallback.avgRestHours,
+    avgRestHours: restCount > 0 ? Math.round(restSum / restCount) : 0,
     courtHours: round1(hoursSum / activeCount),
     matchesCount: round1(matchesSum / activeCount),
     samplePlayers: activeCount,
@@ -856,10 +841,22 @@ export function computeRestSinceLastMatch(
 
   const latest = finished[0];
   const hasRealDuration = typeof latest.durationMinutes === 'number' && latest.durationMinutes > 0;
-  const fallbackGames = latest.totalGames ?? parseGamesCount(latest.score) ?? 18;
+  const parsedGames = latest.totalGames ?? parseGamesCount(latest.score);
+  if (!hasRealDuration && parsedGames === null) {
+    return {
+      hoursSinceLastMatch: null,
+      elapsedMinutes: null,
+      elapsedLabel: null,
+      lastMatchShortLabel: `vs ${latest.opponentName} · ${formatMatchShortDateEs(latest.date)}${Boolean(latest.isExhibition || latest.tournamentLevel === 'E') ? ' (Exh.)' : ''}`,
+      lastMatchEndedAtIso: null,
+      lastMatchEndTimestamp: null,
+      lastMatchDurationMinutes: null,
+      lastMatchIsExhibition: Boolean(latest.isExhibition || latest.tournamentLevel === 'E'),
+    };
+  }
   const durationMinutes = hasRealDuration
     ? Math.round(latest.durationMinutes!)
-    : Math.round(fallbackGames * 0.075 * 60);
+    : Math.round(parsedGames! * 0.075 * 60);
 
   const endTimestamp = latest.timestamp + durationMinutes * 60_000;
   const elapsedMs = Math.max(0, referenceDate.getTime() - endTimestamp);

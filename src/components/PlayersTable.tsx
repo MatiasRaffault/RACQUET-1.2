@@ -15,6 +15,7 @@ import type {
   FilterState,
   MetricDefinition,
   PlayerPropsMode,
+  PlayerRecord,
 } from '../types/rapid';
 import {
   DATA_ANALYTICS_METRICS,
@@ -55,6 +56,7 @@ interface PlayersTableProps {
   onOpenDnaForPlayer?: (playerId: string) => void;
   chartVariant?: TopIndexChartVariant;
   onChartVariantChange?: (variant: TopIndexChartVariant) => void;
+  allPlayers?: PlayerRecord[];
   hideAccordionTopPair?: boolean;
 }
 
@@ -68,6 +70,7 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
   onOpenDnaForPlayer,
   chartVariant,
   onChartVariantChange,
+  allPlayers = [],
   hideAccordionTopPair = false,
 }) => {
   const [visibleKeys, setVisibleKeys] = useState<string[]>(() =>
@@ -718,6 +721,7 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                                 onPeriodChange={(period) => onFilterChange({ period })}
                                 onOpenPropsForPlayer={onOpenPropsForPlayer}
                                 onOpenDnaForPlayer={onOpenDnaForPlayer}
+                                allPlayers={allPlayers}
                                 hideTopPair={hideAccordionTopPair}
                               />
                             </div>
