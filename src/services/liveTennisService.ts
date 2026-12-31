@@ -628,6 +628,10 @@ export function useLiveTennisData(): UseLiveTennisDataResult {
     try {
       const local = await loadLocalTennisStats();
       setNowMs(Date.now());
+      const originLabel =
+        local.sourceOrigin === 'remote'
+          ? 'TennisStats GitHub raw'
+          : 'TennisStats JSON local';
       const statsLabel =
         local.playerStatsCount > 0
           ? ` · ${local.playerStatsCount} con stats L12`
@@ -641,7 +645,7 @@ export function useLiveTennisData(): UseLiveTennisDataResult {
         tournaments: local.tournaments,
         lastUpdatedAt: local.fetchedAt,
         lastError: null,
-        statusMessage: `TennisStats JSON local · ${local.matchCount} partidos (${local.liveMatchCount} en vivo) · ${local.tournamentCount} torneos${statsLabel}`,
+        statusMessage: `${originLabel} · ${local.matchCount} partidos (${local.liveMatchCount} en vivo) · ${local.tournamentCount} torneos${statsLabel}`,
         configured: true,
         loadedYears: { ATP: [2026, 2027], WTA: [2026, 2027] },
         matchCount: local.matchCount,

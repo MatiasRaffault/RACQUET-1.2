@@ -20,6 +20,8 @@ import {
 } from '../engine/atenas';
 import type { LiveFeaturedMatch } from './liveTennisService';
 
+export const REMOTE_TENNISSTATS_URL =
+  'https://raw.githubusercontent.com/MatiasRaffault/RACQUET-1.2/main/public/data/tennisstats.json';
 export const LOCAL_TENNISSTATS_URL = '/data/tennisstats.json';
 export const UNRANKED_SENTINEL = 999;
 
@@ -115,6 +117,7 @@ export interface LocalTennisStatsSnapshot {
   singlesMatchCount: number;
   tournamentCount: number;
   playerStatsCount: number;
+  sourceOrigin?: 'remote' | 'local';
 }
 
 const EMPTY_STATS: PlayerMatchStats = {
@@ -1358,20 +1361,46 @@ export function parseTennisStatsSnapshot(
 
 export async function loadLocalTennisStats(
   fetchImpl: typeof fetch = fetch,
-  url: string = LOCAL_TENNISSTATS_URL
+  localUrl: string = LOCAL_TENNISSTATS_URL,
+  remoteUrl: string = REMOTE_TENNISSTATS_URL
 ): Promise<LocalTennisStatsSnapshot> {
-  const response = await fetchImpl(url, {
+  const cacheBustSep = remoteUrl.includes('?') ? '&' : '?';
+  const remoteWithBust = `${remoteUrl}${cacheBustSep}t=${Date.now()}`;
+
+  try {
+    const remoteRes = await fetchImpl(remoteWithBust, {
+      method: 'GET',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    });
+    if (!remoteRes.ok) {
+      throw new Error(
+        `HTTP ${remoteRes.status} ${remoteRes.statusText} al leer GitHub raw.`
+      );
+    }
+    const raw: unknown = await remoteRes.json();
+    const snapshot = parseTennisStatsSnapshot(raw, Date.now());
+    return { ...snapshot, sourceOrigin: 'remote' };
+  } catch (remoteErr) {
+    console.warn(
+      '[TennisStats] No se pudo descargar el JSON remoto, usando respaldo local:',
+      remoteErr instanceof Error ? remoteErr.message : remoteErr
+    );
+  }
+
+  const localRes = await fetchImpl(localUrl, {
     method: 'GET',
     cache: 'no-store',
     headers: { Accept: 'application/json' },
   });
 
-  if (!response.ok) {
+  if (!localRes.ok) {
     throw new Error(
-      `No se pudo leer ${url} (${response.status} ${response.statusText}).`
+      `No se pudo leer ${localUrl} (${localRes.status} ${localRes.statusText}).`
     );
   }
 
-  const raw: unknown = await response.json();
-  return parseTennisStatsSnapshot(raw, Date.now());
+  const raw: unknown = await localRes.json();
+  const snapshot = parseTennisStatsSnapshot(raw, Date.now());
+  return { ...snapshot, sourceOrigin: 'local' };
 }

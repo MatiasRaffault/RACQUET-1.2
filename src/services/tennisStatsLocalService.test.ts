@@ -1,7 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseTennisStatsSnapshot, UNRANKED_SENTINEL } from './tennisStatsLocalService';
+import {
+  LOCAL_TENNISSTATS_URL,
+  loadLocalTennisStats,
+  parseTennisStatsSnapshot,
+  REMOTE_TENNISSTATS_URL,
+  UNRANKED_SENTINEL,
+} from './tennisStatsLocalService';
 
 test('parseTennisStatsSnapshot parses real public/data/tennisstats.json with zero fabricated stats', () => {
   const raw = JSON.parse(fs.readFileSync('public/data/tennisstats.json', 'utf8'));
@@ -209,4 +215,41 @@ test('parseTennisStatsSnapshot maps playerStats (match.single.bo3.general + hard
 
 test('parseTennisStatsSnapshot throws on invalid root payload', () => {
   assert.throws(() => parseTennisStatsSnapshot(null), /formato JSON válido/);
+});
+
+test('loadLocalTennisStats fetches remote GitHub raw URL with cache-busting timestamp first', async () => {
+  const calls: string[] = [];
+  const fakeFetch: typeof fetch = async (input) => {
+    calls.push(String(input));
+    return new Response(
+      JSON.stringify({ updatedAt: '2026-12-31T05:00:00.000Z', overview: { data: [] } }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  };
+
+  const snap = await loadLocalTennisStats(fakeFetch);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].startsWith(`${REMOTE_TENNISSTATS_URL}?t=`));
+  assert.equal(snap.sourceOrigin, 'remote');
+});
+
+test('loadLocalTennisStats falls back to local /data/tennisstats.json when remote fails', async () => {
+  const calls: string[] = [];
+  const fakeFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    calls.push(url);
+    if (url.startsWith(REMOTE_TENNISSTATS_URL)) {
+      return new Response('Not Found', { status: 404, statusText: 'Not Found' });
+    }
+    return new Response(
+      JSON.stringify({ updatedAt: '2026-12-31T04:00:00.000Z', overview: { data: [] } }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  };
+
+  const snap = await loadLocalTennisStats(fakeFetch);
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].startsWith(`${REMOTE_TENNISSTATS_URL}?t=`));
+  assert.equal(calls[1], LOCAL_TENNISSTATS_URL);
+  assert.equal(snap.sourceOrigin, 'local');
 });
