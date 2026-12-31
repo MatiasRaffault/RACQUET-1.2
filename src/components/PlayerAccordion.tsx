@@ -1,16 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React from 'react';
 import type { ComputedPlayerRow, FilterState, MetricDefinition, PlayerRecord } from '../types/rapid';
 import type { TelemetryMatchScope } from '../engine/physicalTelemetry';
 import {
   TopIndexFeaturedPanel,
   type TopIndexChartVariant,
 } from './TopIndexFeaturedPanel';
-import { CompetitiveLoadDashboard } from './players/CompetitiveLoadDashboard';
-import {
-  computePlayerLoad,
-  type LoadFormatFilter,
-  type LoadWindowKey,
-} from './players/competitiveLoadData';
 
 interface PlayerAccordionProps {
   row: ComputedPlayerRow;
@@ -31,9 +25,8 @@ interface PlayerAccordionProps {
 
 /**
  * Unified Top Index expandable row accordion:
- * - Row 1: Exact same `TopIndexFeaturedPanel` (Curva/Barras + NeonTickRing + ADN) used by the podium.
- * - Row 2: Exact same ICC v2 `CompetitiveLoadDashboard` used by Players (unified physical load engine).
- * Note: "Comparar vs..." button intentionally removed.
+ * Displays `TopIndexFeaturedPanel` (Curva/Barras + NeonTickRing + ADN).
+ * Note: ICC CompetitiveLoadDashboard lives exclusively in Players.
  */
 export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
   row,
@@ -49,60 +42,24 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
   allPlayers = [],
   hideTopPair = false,
 }) => {
-  const [loadWindow, setLoadWindow] = useState<LoadWindowKey>('14D');
-  const [loadFormat, setLoadFormat] = useState<LoadFormatFilter>('MIXTO');
-
-  const { playerRecord, loadByWindow } = useMemo(() => {
-    const record = allPlayers.find((p) => p.identity.playerId === row.player.playerId) ?? null;
-    if (!record) return { playerRecord: null, loadByWindow: null };
-    const tourPlayers = allPlayers.filter((p) => p.identity.tour === record.identity.tour);
-    const now = new Date();
-    return {
-      playerRecord: record,
-      loadByWindow: {
-        '14D': computePlayerLoad(record, tourPlayers, '14D', loadFormat, now),
-        '30D': computePlayerLoad(record, tourPlayers, '30D', loadFormat, now),
-      },
-    };
-  }, [allPlayers, row.player.playerId, loadFormat]);
+  if (hideTopPair) return null;
 
   return (
-    <div className="relative space-y-3 w-full">
-      {/* ROW 1: Unified OPCIÓN 1 / Curva TopIndexFeaturedPanel */}
-      {!hideTopPair && (
-        <TopIndexFeaturedPanel
-          row={row}
-          metricDef={metricDef}
-          filters={filters}
-          top100Avg={top100Avg}
-          compareCandidates={compareCandidates}
-          chartVariant={chartVariant}
-          onChartVariantChange={onChartVariantChange}
-          onPeriodChange={onPeriodChange}
-          onOpenPropsForPlayer={onOpenPropsForPlayer}
-          onOpenDnaForPlayer={onOpenDnaForPlayer}
-          allPlayers={allPlayers}
-          variant="accordion"
-        />
-      )}
-
-      {/* ROW 2: Unified ICC v2 CompetitiveLoadDashboard (same engine & UI as Players) */}
-      {playerRecord && loadByWindow && (
-        <CompetitiveLoadDashboard
-          playerName={playerRecord.identity.officialName}
-          data={loadByWindow[loadWindow]}
-          windowKey={loadWindow}
-          formatFilter={loadFormat}
-          onChangeWindow={setLoadWindow}
-          onChangeFormat={setLoadFormat}
-          otherWindowMatchCount={
-            loadWindow === '14D' ? loadByWindow['30D'].matchesCount : loadByWindow['14D'].matchesCount
-          }
-          onClose={() => onOpenPropsForPlayer(row.player.playerId)}
-          embedded
-          onOpenInPlayers={() => onOpenPropsForPlayer(row.player.playerId)}
-        />
-      )}
+    <div className="relative w-full">
+      <TopIndexFeaturedPanel
+        row={row}
+        metricDef={metricDef}
+        filters={filters}
+        top100Avg={top100Avg}
+        compareCandidates={compareCandidates}
+        chartVariant={chartVariant}
+        onChartVariantChange={onChartVariantChange}
+        onPeriodChange={onPeriodChange}
+        onOpenPropsForPlayer={onOpenPropsForPlayer}
+        onOpenDnaForPlayer={onOpenDnaForPlayer}
+        allPlayers={allPlayers}
+        variant="accordion"
+      />
     </div>
   );
 };

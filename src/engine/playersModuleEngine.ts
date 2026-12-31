@@ -1238,9 +1238,11 @@ export function getPlayerRankPosition(
   const tourPeers = allPlayers.filter((p) => p.identity.tour === player.identity.tour);
   const scored = tourPeers.map((p) => {
     const { windowAvg } = getPlayerMetricSeries(p, metricKey, period, surface, 20);
+    const aggVal = resolvePlayerStatsAggregate(p, surface)?.metrics[metricKey] ?? null;
+    const effectiveVal = windowAvg ?? aggVal;
     return {
       id: p.identity.playerId,
-      val: windowAvg ?? (def.sortDir === 'asc' ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY),
+      val: effectiveVal ?? (def.sortDir === 'asc' ? Number.POSITIVE_INFINITY : Number.NEGATIVE_INFINITY),
     };
   });
   scored.sort((a, b) => (def.sortDir === 'asc' ? a.val - b.val : b.val - a.val));
@@ -1557,3 +1559,163 @@ export function buildPlayersTemporalBuckets(
     label: `Temporada ${seasonYear} por meses (Ene–Dic)`,
   };
 }
+
+export interface SurfaceBreakdownBarItem {
+  id: Exclude<LiveSurfaceKey, 'All'>;
+  label: string;
+  color: string;
+  avg: number | null;
+  sample: number;
+  source: 'matches' | 'l12' | 'none';
+  barPct: number;
+  deltaVsBase: number | null;
+}
+
+export interface RivalTierBreakdownBarItem {
+  id: RivalTierId;
+  label: string;
+  avg: number | null;
+  sample: number;
+  barPct: number;
+  deltaVsBase: number | null;
+}
+
+/**
+ * Computes real companion bar-chart series for Superficie (Dura, Arcilla, Césped)
+ * and Nivel del Rival (Top 10, Top 11-30, Top 31-50, 51+) using real match history
+ * and /player-stats surface splits (L12) only — never fabricating missing values.
+ */
+export function computeSurfaceAndRivalChartBreakdown(
+  player: PlayerRecord | null,
+  metricDef: MetricDefinition,
+  activeSurface: LiveSurfaceKey,
+  baselineAvg: number | null
+): {
+  surfaces: SurfaceBreakdownBarItem[];
+  rivalTiers: RivalTierBreakdownBarItem[];
+} {
+  if (!player) {
+    return { surfaces: [], rivalTiers: [] };
+  }
+
+  const finishedMatches = player.matches.filter((m) => m.status === 'Finished');
+  const surfaceDefs: Array<{
+    id: Exclude<LiveSurfaceKey, 'All'>;
+    label: string;
+    color: string;
+  }> = [
+    { id: 'Hard', label: 'Dura', color: '#38BDF8' },
+    { id: 'Clay', label: 'Arcilla', color: '#F59E0B' },
+    { id: 'Grass', label: 'Césped', color: '#10B981' },
+  ];
+
+  const rawSurfaces = surfaceDefs.map((s) => {
+    const vals = finishedMatches
+      .filter((m) => m.baseSurface === s.id)
+      .map((m) => extractMatchMetricValue(m, metricDef.key))
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+
+    if (vals.length > 0) {
+      const avg = round1(vals.reduce((sum, v) => sum + v, 0) / vals.length);
+      return {
+        ...s,
+        avg,
+        sample: vals.length,
+        source: 'matches' as const,
+        deltaVsBase: baselineAvg !== null && Number.isFinite(baselineAvg) ? round1(avg - baselineAvg) : null,
+      };
+    }
+
+    const l12 = player.playerStatsBySurface?.[s.id];
+    const l12Val = l12?.metrics[metricDef.key] ?? null;
+    if (l12Val !== null && Number.isFinite(l12Val)) {
+      const avg = round1(l12Val);
+      return {
+        ...s,
+        avg,
+        sample: l12?.sampleMatches ?? 0,
+        source: 'l12' as const,
+        deltaVsBase: baselineAvg !== null && Number.isFinite(baselineAvg) ? round1(avg - baselineAvg) : null,
+      };
+    }
+
+    return {
+      ...s,
+      avg: null,
+      sample: 0,
+      source: 'none' as const,
+      deltaVsBase: null,
+    };
+  });
+
+  const surfaceVals = rawSurfaces
+    .map((s) => s.avg)
+    .filter((v): v is number => v !== null && Number.isFinite(v));
+  const surfaceMax = surfaceVals.length > 0 ? Math.max(...surfaceVals.map((v) => Math.abs(v)), 1) : 1;
+  const surfaces: SurfaceBreakdownBarItem[] = rawSurfaces.map((s) => ({
+    ...s,
+    barPct:
+      s.avg === null
+        ? 0
+        : metricDef.isBinary
+        ? Math.max(8, Math.min(100, s.avg))
+        : Math.max(12, Math.min(100, (Math.abs(s.avg) / surfaceMax) * 100)),
+  }));
+
+  const surfaceFiltered = finishedMatches.filter(
+    (m) => activeSurface === 'All' || m.baseSurface === activeSurface
+  );
+  const tierDefs: Array<{
+    id: RivalTierId;
+    label: string;
+    match: (rank: number) => boolean;
+  }> = [
+    { id: 'TOP_1_10', label: 'Top 10', match: (r) => r >= 1 && r <= 10 },
+    { id: 'TOP_11_30', label: 'Top 11-30', match: (r) => r >= 11 && r <= 30 },
+    { id: 'TOP_31_50', label: 'Top 31-50', match: (r) => r >= 31 && r <= 50 },
+    { id: 'TOP_51_PLUS', label: '51+', match: (r) => r >= 51 },
+  ];
+
+  const rawTiers = tierDefs.map((t) => {
+    const vals = surfaceFiltered
+      .filter((m) => m.opponentRank !== null && Number.isFinite(m.opponentRank) && t.match(m.opponentRank))
+      .map((m) => extractMatchMetricValue(m, metricDef.key))
+      .filter((v): v is number => v !== null && Number.isFinite(v));
+
+    if (vals.length === 0) {
+      return {
+        id: t.id,
+        label: t.label,
+        avg: null,
+        sample: 0,
+        deltaVsBase: null,
+      };
+    }
+
+    const avg = round1(vals.reduce((sum, v) => sum + v, 0) / vals.length);
+    return {
+      id: t.id,
+      label: t.label,
+      avg,
+      sample: vals.length,
+      deltaVsBase: baselineAvg !== null && Number.isFinite(baselineAvg) ? round1(avg - baselineAvg) : null,
+    };
+  });
+
+  const tierVals = rawTiers
+    .map((t) => t.avg)
+    .filter((v): v is number => v !== null && Number.isFinite(v));
+  const tierMax = tierVals.length > 0 ? Math.max(...tierVals.map((v) => Math.abs(v)), 1) : 1;
+  const rivalTiers: RivalTierBreakdownBarItem[] = rawTiers.map((t) => ({
+    ...t,
+    barPct:
+      t.avg === null
+        ? 0
+        : metricDef.isBinary
+        ? Math.max(8, Math.min(100, t.avg))
+        : Math.max(12, Math.min(100, (Math.abs(t.avg) / tierMax) * 100)),
+  }));
+
+  return { surfaces, rivalTiers };
+}
+

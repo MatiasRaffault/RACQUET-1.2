@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   ChevronUp,
   Maximize2,
   Minimize2,
@@ -58,6 +60,9 @@ interface PlayersTableProps {
   onChartVariantChange?: (variant: TopIndexChartVariant) => void;
   allPlayers?: PlayerRecord[];
   hideAccordionTopPair?: boolean;
+  currentPage?: number;
+  pageSize?: number;
+  onPageChange?: (page: number) => void;
 }
 
 export const PlayersTable: React.FC<PlayersTableProps> = ({
@@ -72,6 +77,9 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
   onChartVariantChange,
   allPlayers = [],
   hideAccordionTopPair = false,
+  currentPage = 1,
+  pageSize = 50,
+  onPageChange,
 }) => {
   const [visibleKeys, setVisibleKeys] = useState<string[]>(() =>
     getDefaultVisibleColumnsForSubTab(filters.mode, filters.subTab)
@@ -124,16 +132,8 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
           .filter((m): m is MetricDefinition => Boolean(m))
   );
 
-  // Always ensure the active metric appears first in numeric columns if it belongs to current mode
-  const sortedMetricDefs = (() => {
-    const idx = displayedMetricDefs.findIndex((m) => m.key === filters.metricKey);
-    if (idx > 0) {
-      const copy = [...displayedMetricDefs];
-      const [picked] = copy.splice(idx, 1);
-      return [picked, ...copy];
-    }
-    return displayedMetricDefs;
-  })();
+  // Preserve natural column order: clicking a metric highlights it in place without moving it
+  const sortedMetricDefs = displayedMetricDefs;
 
   const handleToggleColumn = (key: string) => {
     setIsExpandedCols(false);
@@ -163,6 +163,13 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
   };
 
   const isWorst = filters.sortOrder === 'WORST';
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const safePage = Math.max(1, Math.min(currentPage, totalPages));
+  const startIndex = (safePage - 1) * pageSize;
+  const pageRows = rows.slice(startIndex, startIndex + pageSize);
+  const rangeStart = rows.length === 0 ? 0 : startIndex + 1;
+  const rangeEnd = Math.min(rows.length, startIndex + pageSize);
+
   const handleMetricHeaderClick = (colKey: string) => {
     if (colKey === filters.metricKey) {
       onFilterChange({ sortOrder: isWorst ? 'BEST' : 'WORST' });
@@ -421,16 +428,31 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                     : col.sortDir;
                 const glossary = getMetricGlossary(col.key, col);
                 return (
-                  <th key={col.key} className="py-2 px-1.5 text-right w-[86px] whitespace-nowrap">
+                  <th
+                    key={col.key}
+                    data-col-key={col.key}
+                    data-active-col={isActive ? 'true' : undefined}
+                    onClick={() => handleMetricHeaderClick(col.key)}
+                    className={`relative py-2 px-1.5 text-right w-[86px] whitespace-nowrap cursor-pointer transition-colors ${
+                      isActive
+                        ? isWorst
+                          ? 'bg-[#FF6B6B]/[0.13] border-x border-[#FF6B6B]/45 shadow-[inset_0_2px_0_#FF6B6B,0_0_16px_rgba(255,107,107,0.22)]'
+                          : 'bg-[#00F5B8]/[0.13] border-x border-[#00F5B8]/45 shadow-[inset_0_2px_0_#00F5B8,0_0_16px_rgba(0,245,184,0.22)]'
+                        : 'hover:bg-white/[0.03]'
+                    }`}
+                  >
                     <div className="inline-flex items-center justify-end gap-1 max-w-full">
                       <button
                         type="button"
-                        onClick={() => handleMetricHeaderClick(col.key)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleMetricHeaderClick(col.key);
+                        }}
                         className={`inline-flex items-center justify-end gap-0.5 transition-colors cursor-pointer ${
                           isActive
                             ? isWorst
-                              ? 'text-[#FF6B6B] font-bold'
-                              : 'text-[#00F5B8] font-bold'
+                              ? 'text-[#FF8A8A] font-extrabold'
+                              : 'text-[#00F5B8] font-extrabold'
                             : 'text-[#94A3B8] hover:text-white'
                         }`}
                         title={
@@ -448,13 +470,15 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                           </span>
                         )}
                       </button>
-                      <InfoTooltip
-                        title={glossary.title}
-                        description={glossary.description}
-                        formulaOrRule={glossary.formulaOrRule}
-                        marketsOrInsight={glossary.marketsOrInsight}
-                        iconClassName="w-3 h-3"
-                      />
+                      <span onClick={(e) => e.stopPropagation()} className="inline-flex">
+                        <InfoTooltip
+                          title={glossary.title}
+                          description={glossary.description}
+                          formulaOrRule={glossary.formulaOrRule}
+                          marketsOrInsight={glossary.marketsOrInsight}
+                          iconClassName="w-3 h-3"
+                        />
+                      </span>
                     </div>
                   </th>
                 );
@@ -493,9 +517,10 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                 </td>
               </tr>
             ) : (
-              rows.map((row, idx) => {
+              pageRows.map((row, idx) => {
+                const globalIdx = startIndex + idx;
                 const isExpanded = expandedPlayerId === row.player.playerId;
-                const podiumTheme = getPodiumContourTheme(idx, isWorst);
+                const podiumTheme = globalIdx < 3 ? getPodiumContourTheme(globalIdx, isWorst) : null;
                 const delta = row.activeMetricDelta;
                 const isDeltaPositive =
                   activeMetricDef.sortDir === 'asc' ? delta <= 0 : delta >= 0;
@@ -506,15 +531,15 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                   <React.Fragment key={row.player.playerId}>
                     <tr
                       ref={
-                        idx < 3
+                        globalIdx < 3
                           ? (el) => {
-                              top3RowRefs.current[idx] = el;
+                              top3RowRefs.current[globalIdx] = el;
                             }
                           : undefined
                       }
-                      data-top3-rank={idx < 3 ? idx + 1 : undefined}
-                      onMouseEnter={idx < 3 ? () => setHoveredTop3Idx(idx) : undefined}
-                      onMouseLeave={idx < 3 ? () => setHoveredTop3Idx(null) : undefined}
+                      data-top3-rank={globalIdx < 3 ? globalIdx + 1 : undefined}
+                      onMouseEnter={globalIdx < 3 ? () => setHoveredTop3Idx(globalIdx) : undefined}
+                      onMouseLeave={globalIdx < 3 ? () => setHoveredTop3Idx(null) : undefined}
                       onClick={() => onToggleExpandRow(row.player.playerId)}
                       style={
                         podiumTheme && !isExpanded
@@ -537,10 +562,10 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                           <span
                             className={`inline-flex items-center justify-center min-w-[26px] h-[22px] px-1 rounded-[6px] border text-[11.5px] font-black leading-none ${podiumTheme.rankPillClass}`}
                           >
-                            #{idx + 1}
+                            #{globalIdx + 1}
                           </span>
                         ) : (
-                          `#${idx + 1}`
+                          `#${globalIdx + 1}`
                         )}
                       </td>
 
@@ -595,6 +620,86 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                       <td className={`py-2.5 px-2.5 ${filters.period === 'U5' ? 'w-[224px]' : 'w-[260px]'}`}>
                         {(() => {
                           if (row.rachaU5.length === 0) {
+                            const windowLimit =
+                              filters.period === 'U5'
+                                ? 5
+                                : filters.period === 'U10'
+                                ? 10
+                                : filters.period === 'U15'
+                                ? 15
+                                : filters.period === 'U20'
+                                ? 20
+                                : 5;
+                            const finishedRecent = row.allMatches
+                              .filter((m) => m.status === 'Finished')
+                              .slice(0, windowLimit)
+                              .reverse();
+
+                            if (finishedRecent.length > 0) {
+                              const wins = finishedRecent.filter((m) => m.won).length;
+                              const isCompactWl = finishedRecent.length > 5;
+                              const winPct = (wins / finishedRecent.length) * 100;
+                              const wlDelta = winPct - 50;
+                              const wlPositive = wlDelta >= 0;
+                              return (
+                                <div className="flex items-center whitespace-nowrap">
+                                  <div
+                                    className={
+                                      isCompactWl
+                                        ? 'grid grid-cols-10 gap-[2px] shrink-0'
+                                        : 'flex items-center gap-1 shrink-0'
+                                    }
+                                    aria-label={`Racha G/P reciente: ${wins} victorias de ${finishedRecent.length}`}
+                                  >
+                                    {finishedRecent.map((m, idx) => {
+                                      const isNewest = idx === finishedRecent.length - 1;
+                                      const isOldest = idx === 0;
+                                      const orderTag = isNewest
+                                        ? 'Último partido · '
+                                        : isOldest
+                                        ? 'Más antiguo · '
+                                        : '';
+                                      return (
+                                        <span
+                                          key={m.matchId}
+                                          title={`${orderTag}${m.date} vs ${m.opponentName} (${m.baseSurface}) · ${m.won ? 'Victoria' : 'Derrota'} ${m.score} · Racha G/P (sin box score de ${activeMetricDef.shortLabel} aún; clic para ampliar)`}
+                                          className={`${
+                                            isCompactWl
+                                              ? 'w-[16px] h-[16px] rounded-[4px] text-[9.5px]'
+                                              : 'w-[22px] h-[22px] rounded-[5px] text-[11.5px]'
+                                          } flex items-center justify-center font-bold leading-none ${
+                                            m.won
+                                              ? 'bg-[#00F5B8] text-[#060912]'
+                                              : 'bg-[#FF4D4D] text-white'
+                                          } ${
+                                            isNewest
+                                              ? 'ring-1 ring-white/85 ring-offset-1 ring-offset-[#0B1120]'
+                                              : ''
+                                          }`}
+                                        >
+                                          {m.won ? '✓' : '✕'}
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                  <div className="ml-1.5 min-w-[48px] flex flex-col justify-center leading-tight">
+                                    <span
+                                      className={`font-mono tabular-nums text-[12px] font-semibold ${
+                                        wlPositive ? 'text-[#00F5B8]' : 'text-[#FF4D4D]'
+                                      }`}
+                                      title={`Racha real G/P: ${wins}/${finishedRecent.length} (${winPct.toFixed(0)}%) vs 50%`}
+                                    >
+                                      {wlPositive ? '▲' : '▼'} {wlDelta >= 0 ? '+' : ''}
+                                      {wlDelta.toFixed(0)}%
+                                    </span>
+                                    <span className="font-mono tabular-nums text-[9.5px] text-[#94A3B8]">
+                                      G/P · {wins}/{finishedRecent.length}
+                                    </span>
+                                  </div>
+                                </div>
+                              );
+                            }
+
                             const nextMatch = row.allMatches[0];
                             const formPts = row.player.formPointsLast12;
                             return (
@@ -688,13 +793,20 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                       {sortedMetricDefs.map((col) => {
                         const val = row.metrics[col.key] ?? null;
                         const isActive = col.key === filters.metricKey;
+                        const isLastRow = idx === pageRows.length - 1;
                         const tone = getRankingCellSemanticTone(col.key, val, filters.tour);
                         const toneClass = getSemanticToneColorClass(tone);
                         return (
                           <td
                             key={col.key}
-                            className={`py-2.5 px-1.5 w-[86px] text-right font-mono tabular-nums text-[13px] whitespace-nowrap ${
-                              isActive ? 'font-bold text-white' : `font-medium ${toneClass}`
+                            data-col-key={col.key}
+                            data-active-col={isActive ? 'true' : undefined}
+                            className={`py-2.5 px-1.5 w-[86px] text-right font-mono tabular-nums text-[13px] whitespace-nowrap transition-colors ${
+                              isActive
+                                ? isWorst
+                                  ? `font-bold text-[#FFE4E6] bg-[#FF6B6B]/[0.085] border-x border-[#FF6B6B]/30 shadow-[inset_0_0_14px_rgba(255,107,107,0.12)] ${isLastRow ? 'border-b border-b-[#FF6B6B]/45' : ''}`
+                                  : `font-bold text-[#ECFDF5] bg-[#00F5B8]/[0.085] border-x border-[#00F5B8]/30 shadow-[inset_0_0_14px_rgba(0,245,184,0.12)] ${isLastRow ? 'border-b border-b-[#00F5B8]/45' : ''}`
+                                : `font-medium ${toneClass}`
                             }`}
                           >
                             {formatRankingMetricValue(val, col.format, filters.mode)}
@@ -769,12 +881,74 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
         <Top3ListGlowOverlay
           containerRef={tableScrollRef}
           rowRefs={top3RowRefs}
-          rowCount={rows.length}
+          rowCount={safePage === 1 ? pageRows.length : 0}
           isWorst={isWorst}
           hoveredIndex={hoveredTop3Idx}
-          layoutKey={`${rows.slice(0, 3).map((r) => r.player.playerId).join('|')}|${expandedPlayerId ?? ''}|${isExpandedCols ? '1' : '0'}|${sortedMetricDefs.length}|${filters.period}|${filters.sortOrder}`}
+          layoutKey={`${safePage}|${pageRows.slice(0, 3).map((r) => r.player.playerId).join('|')}|${expandedPlayerId ?? ''}|${isExpandedCols ? '1' : '0'}|${sortedMetricDefs.length}|${filters.period}|${filters.sortOrder}`}
         />
       </div>
+
+      {/* Pagination Bar (50 players per page) */}
+      {rows.length > 0 && (
+        <div
+          data-testid="players-table-pagination"
+          className="px-4 py-3 border-t border-white/[0.08] bg-[#080D1A]/75 flex flex-wrap items-center justify-between gap-3 text-xs"
+        >
+          <span className="text-[#94A3B8] tabular-nums">
+            Mostrando{' '}
+            <strong className="text-white font-semibold">
+              {rangeStart}–{rangeEnd}
+            </strong>{' '}
+            de <strong className="text-white font-semibold">{rows.length}</strong> jugadores
+            {totalPages > 1 ? ` · Página ${safePage} de ${totalPages}` : ''}
+          </span>
+
+          {onPageChange && totalPages > 1 && (
+            <div className="inline-flex items-center gap-1.5" role="navigation" aria-label="Paginación de jugadores">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => onPageChange(safePage - 1)}
+                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-white/[0.12] bg-[#0B1120] text-[#E2E8F0] font-semibold hover:bg-white/[0.06] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Anterior</span>
+              </button>
+
+              <div className="inline-flex items-center gap-1">
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map((pageNum) => {
+                  const active = pageNum === safePage;
+                  return (
+                    <button
+                      key={pageNum}
+                      type="button"
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => onPageChange(pageNum)}
+                      className={`min-w-[32px] h-8 px-2 rounded-lg font-mono font-bold tabular-nums transition-all cursor-pointer ${
+                        active
+                          ? 'bg-[#00F5B8] text-[#050A14] shadow-[0_0_14px_rgba(0,245,184,0.3)]'
+                          : 'border border-white/[0.1] bg-[#0B1120] text-[#CBD5E1] hover:bg-white/[0.08] hover:text-white'
+                      }`}
+                    >
+                      {pageNum}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => onPageChange(safePage + 1)}
+                className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-white/[0.12] bg-[#0B1120] text-[#E2E8F0] font-semibold hover:bg-white/[0.06] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <span>Siguiente</span>
+                <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 };

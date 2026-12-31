@@ -3,12 +3,16 @@ import {
   Activity,
   Check,
   ChevronDown,
+  Code2,
+  Copy,
   Dna,
   Gauge,
   GitCompareArrows,
   Home,
   TrendingUp,
+  X,
 } from 'lucide-react';
+import type { RawPlayerJsonBundle } from '../../services/tennisStatsService';
 import type {
   FilterState,
   LiveSurfaceKey,
@@ -45,7 +49,10 @@ import { PlayersChartPanel } from './PlayersChartPanel';
 import { PlayersMedicalView } from './PlayersMedicalView';
 import { CompetitiveLoadDashboard } from './CompetitiveLoadDashboard';
 import { PlayerDnaBentoPanel } from '../PlayerDnaBentoPanel';
-import { sortAndFilterRankingPlayers } from '../../engine/analyticsEngine';
+import {
+  resolvePlayerStatsAggregate,
+  sortAndFilterRankingPlayers,
+} from '../../engine/analyticsEngine';
 import { analyzePlayerDNA } from '../../engine/playerDnaAnalysis';
 import { getPlayerMedicalProfile } from '../../engine/medicalTelemetry';
 import {
@@ -75,6 +82,8 @@ export interface PlayersViewProps {
     playerB: string;
   }>;
   onEnrichPlayer?: (playerId: string) => void;
+  getPlayerRawJson?: (playerId: string) => Promise<RawPlayerJsonBundle | null>;
+  historyLoadingIds?: string[];
 }
 
 const RIVAL_TIER_LABELS: Record<RivalTierId, string> = {
@@ -92,6 +101,8 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
   navNonce = 0,
   featuredMatches = [],
   onEnrichPlayer,
+  getPlayerRawJson,
+  historyLoadingIds = [],
 }) => {
   const tourPlayers = useMemo(
     () =>
@@ -134,6 +145,11 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
   const [rivalTierFilter, setRivalTierFilter] = useState<RivalTierId | null>(null);
   const [customLine, setCustomLine] = useState<number | null>(null);
   const [liveNow, setLiveNow] = useState<Date>(() => new Date());
+  const [rawJsonOpen, setRawJsonOpen] = useState<boolean>(false);
+  const [rawJsonTab, setRawJsonTab] = useState<'details' | 'stats'>('details');
+  const [rawJsonLoading, setRawJsonLoading] = useState<boolean>(false);
+  const [rawJsonBundle, setRawJsonBundle] = useState<RawPlayerJsonBundle | null>(null);
+  const [rawJsonCopied, setRawJsonCopied] = useState<boolean>(false);
 
   const rivalSelectRef = useRef<HTMLSelectElement | null>(null);
   const chartMenuRef = useRef<HTMLDivElement | null>(null);
@@ -194,6 +210,15 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isChartMenuOpen]);
+
+  useEffect(() => {
+    if (!rawJsonOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setRawJsonOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [rawJsonOpen]);
 
   useEffect(() => {
     if (initialPlayerId && tourPlayers.some((p) => p.identity.playerId === initialPlayerId)) {
@@ -282,9 +307,27 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     );
   }, [selectedPlayer, metricKey, period, surface, rivalTierFilter, h2hOnly, selectedRival]);
 
+  const activeStatsAgg = useMemo(
+    () => (selectedPlayer ? resolvePlayerStatsAggregate(selectedPlayer, surface) : null),
+    [selectedPlayer, surface]
+  );
+
+  const activeAggMetricVal = activeStatsAgg?.metrics[metricKey] ?? null;
+  const usingL12Aggregate =
+    seriesData.points.length === 0 && !h2hOnly && activeAggMetricVal !== null;
+  const effectiveWindowAvg = seriesData.windowAvg ?? (usingL12Aggregate ? activeAggMetricVal : null);
+  const effectiveBaselineAvg =
+    seriesData.baselineAvg ?? (usingL12Aggregate ? activeAggMetricVal : effectiveWindowAvg);
+  const effectiveMatchesInWindow =
+    seriesData.filteredMatches.length > 0
+      ? seriesData.filteredMatches.length
+      : usingL12Aggregate
+      ? activeStatsAgg?.sampleMatches ?? 0
+      : 0;
+
   const defaultLine = useMemo(
-    () => getDefaultLineValue(activeMetricDef, seriesData.windowAvg, tour),
-    [activeMetricDef, seriesData.windowAvg, tour]
+    () => getDefaultLineValue(activeMetricDef, effectiveWindowAvg, tour),
+    [activeMetricDef, effectiveWindowAvg, tour]
   );
 
   const activeLineRaw = customLine ?? defaultLine;
@@ -309,8 +352,8 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       activeMetricDef,
       period,
       surface,
-      seriesData.windowAvg,
-      seriesData.baselineAvg,
+      effectiveWindowAvg,
+      effectiveBaselineAvg,
       activeLineRaw
     );
   }, [
@@ -319,8 +362,8 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     activeMetricDef,
     period,
     surface,
-    seriesData.windowAvg,
-    seriesData.baselineAvg,
+    effectiveWindowAvg,
+    effectiveBaselineAvg,
     activeLineRaw,
   ]);
 
@@ -341,8 +384,9 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     [seriesData.points, lineValue, activeMetricDef]
   );
 
-  const activeMetricDelta =
-    (seriesData.windowAvg ?? 0) - (seriesData.baselineAvg ?? seriesData.windowAvg ?? 0);
+  const activeMetricDelta = usingL12Aggregate
+    ? 0
+    : (effectiveWindowAvg ?? 0) - (effectiveBaselineAvg ?? effectiveWindowAvg ?? 0);
 
   const accordionGroups = useMemo<AccordionModeGroup[]>(() => {
     if (!selectedPlayer) return [];
@@ -526,13 +570,16 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       <PlayersHeroBanner
         player={selectedPlayer.identity}
         matches={selectedPlayer.matches}
+        playerStatsBySurface={selectedPlayer.playerStatsBySurface}
+        isL12Aggregate={usingL12Aggregate}
+        l12SampleMatches={activeStatsAgg?.sampleMatches ?? null}
         kpis={heroKpis}
         activeMetricDef={activeMetricDef}
         activeMetricRankPos={activeMetricRankPos}
         activeMetricDelta={activeMetricDelta}
-        activeMetricSampleAvg={seriesData.windowAvg ?? 0}
-        activeMetricBaselineAvg={seriesData.baselineAvg ?? seriesData.windowAvg ?? 0}
-        activeMetricMatchesInWindow={seriesData.filteredMatches.length}
+        activeMetricSampleAvg={effectiveWindowAvg ?? 0}
+        activeMetricBaselineAvg={effectiveBaselineAvg ?? effectiveWindowAvg ?? 0}
+        activeMetricMatchesInWindow={effectiveMatchesInWindow}
         period={period}
         competitiveLoadByWindow={competitiveLoadByWindow}
         loadWindow={loadWindow}
@@ -807,6 +854,27 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               />
             )}
           </button>
+
+          {getPlayerRawJson && (
+            <button
+              type="button"
+              data-testid="btn-raw-json"
+              onClick={() => {
+                setRawJsonOpen(true);
+                setRawJsonCopied(false);
+                setRawJsonLoading(true);
+                setRawJsonBundle(null);
+                void getPlayerRawJson(selectedPlayer.identity.playerId)
+                  .then((bundle) => setRawJsonBundle(bundle))
+                  .finally(() => setRawJsonLoading(false));
+              }}
+              className="ml-auto h-[26px] px-2.5 rounded-[7px] bg-[#111B2E] border border-[#334155] hover:border-[#38BDF8]/60 hover:text-[#38BDF8] text-[#94A3B8] text-[11.5px] font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+              title="Ver respuesta cruda de /player-details y /player-stats"
+            >
+              <Code2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Ver JSON crudo</span>
+            </button>
+          )}
         </div>
 
         {/* Main Content Body */}
@@ -874,12 +942,16 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
               onLineChange={(val) => setCustomLine(val)}
               lineStats={lineStats}
               metricDelta={activeMetricDelta}
-              sampleAvg={seriesData.windowAvg ?? 0}
-              baselineAvg={seriesData.baselineAvg ?? seriesData.windowAvg ?? 0}
-              matchesInWindow={seriesData.filteredMatches.length}
+              sampleAvg={effectiveWindowAvg ?? 0}
+              baselineAvg={effectiveBaselineAvg ?? effectiveWindowAvg ?? 0}
+              matchesInWindow={effectiveMatchesInWindow}
               activeRivalTierLabel={activeRivalTierLabel}
               untrackedExhibitions={seriesData.untrackedExhibitions}
-              onQuickSwitchMetric={(key) => handleSelectMetric('DATA_BET', 'JUEGOS_HANDICAP', key)}
+              isHistoryLoading={historyLoadingIds.includes(selectedPlayer.identity.playerId)}
+              onQuickSwitchMetric={(key) => {
+                const targetDef = getMetricDef(key);
+                handleSelectMetric(targetDef.mode, targetDef.subTab, targetDef.key);
+              }}
               matchupFooter={matchupFooter}
             />
           </div>
@@ -950,6 +1022,111 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
           </div>
         )}
       </div>
+
+      {rawJsonOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="JSON crudo de TennisStats"
+          data-testid="raw-json-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+          onClick={() => setRawJsonOpen(false)}
+        >
+          <div
+            className="w-full max-w-3xl max-h-[85vh] rounded-2xl bg-[#0B1220] border border-[#334155] shadow-[0_24px_64px_rgba(0,0,0,0.85)] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 py-3 border-b border-[#1E293B] flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <h4 className="text-sm font-bold text-white truncate">
+                  JSON crudo · {selectedPlayer.identity.officialName}{' '}
+                  <span className="text-[#94A3B8] font-mono text-xs">
+                    ({selectedPlayer.identity.playerId})
+                  </span>
+                </h4>
+                <p className="text-[11px] text-[#64748B] mt-0.5">
+                  Respuesta real de TennisStats via proxy seguro /api/tennisstats/*
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const payload =
+                      rawJsonTab === 'details'
+                        ? rawJsonBundle?.details
+                        : rawJsonBundle?.stats;
+                    const text = JSON.stringify(payload ?? null, null, 2);
+                    void navigator.clipboard?.writeText(text).then(() => {
+                      setRawJsonCopied(true);
+                      window.setTimeout(() => setRawJsonCopied(false), 1800);
+                    });
+                  }}
+                  className="h-7 px-2.5 rounded-lg bg-[#111B2E] border border-[#334155] hover:border-[#00F5B8]/60 text-[11.5px] font-semibold text-[#CBD5E1] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {rawJsonCopied ? (
+                    <Check className="w-3.5 h-3.5 text-[#00F5B8]" aria-hidden="true" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  <span>{rawJsonCopied ? 'Copiado' : 'Copiar'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRawJsonOpen(false)}
+                  aria-label="Cerrar JSON crudo"
+                  className="h-7 w-7 rounded-lg bg-[#111B2E] border border-[#334155] hover:border-[#F43F5E]/60 text-[#94A3B8] hover:text-white flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            <div className="px-4 py-2 border-b border-[#1E293B] flex items-center gap-2 bg-[#070E1A]/60">
+              <button
+                type="button"
+                onClick={() => setRawJsonTab('details')}
+                className={`h-7 px-3 rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer ${
+                  rawJsonTab === 'details'
+                    ? 'bg-[#0EA5E9]/20 border border-[#0EA5E9]/60 text-[#7DD3FC]'
+                    : 'text-[#94A3B8] border border-transparent hover:text-white'
+                }`}
+              >
+                /player-details
+              </button>
+              <button
+                type="button"
+                onClick={() => setRawJsonTab('stats')}
+                className={`h-7 px-3 rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer ${
+                  rawJsonTab === 'stats'
+                    ? 'bg-[#00F5B8]/18 border border-[#00F5B8]/55 text-[#00F5B8]'
+                    : 'text-[#94A3B8] border border-transparent hover:text-white'
+                }`}
+              >
+                /player-stats
+              </button>
+            </div>
+
+            <div className="flex-1 min-h-0 overflow-auto p-4 bg-[#050A14]">
+              {rawJsonLoading ? (
+                <div className="py-12 text-center text-xs text-[#94A3B8]">
+                  Consultando /player-details y /player-stats...
+                </div>
+              ) : (
+                <pre className="text-[11.5px] leading-relaxed font-mono text-[#CBD5E1] whitespace-pre-wrap break-words">
+                  {JSON.stringify(
+                    (rawJsonTab === 'details'
+                      ? rawJsonBundle?.details
+                      : rawJsonBundle?.stats) ?? { message: 'Sin respuesta disponible.' },
+                    null,
+                    2
+                  )}
+                </pre>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

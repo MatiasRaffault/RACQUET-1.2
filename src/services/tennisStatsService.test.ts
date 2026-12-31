@@ -5,11 +5,14 @@ import {
   applyPlayerStatsToRecord,
   clearTennisStatsCache,
   extractRawTennisStatsId,
+  formatRankingKnownAs,
+  getCombinedPlayerProfile,
   getPlayerDetails,
   getPlayerList,
   getPlayerStats,
   getUpcomingMatches,
   mergePlayerListIntoRecords,
+  mergePlayerRankingsIntoRecords,
   TennisStatsApiError,
 } from './tennisStatsService';
 import type { PlayerRecord } from '../types/rapid';
@@ -151,3 +154,95 @@ test('tennisStatsService helpers merge player-list, player-details, and player-s
   // DR = 39.0 / (100 - 67.5) = 1.2
   assert.equal(enriched.playerStatsBySurface?.All?.metrics.dominanceRatio, 1.2);
 });
+
+test('mergePlayerRankingsIntoRecords maps Top 100 ATP & WTA with real player_id and guards united-nations', () => {
+  assert.equal(formatRankingKnownAs('Zverev Alexander'), 'Alexander Zverev');
+  assert.equal(formatRankingKnownAs('De Minaur Alex'), 'Alex De Minaur');
+
+  const merged = mergePlayerRankingsIntoRecords(
+    [],
+    {
+      success: true,
+      data: [
+        {
+          player_id: 1029,
+          known_as: 'Zverev Alexander',
+          atp_singles_rank: 1,
+          atp_singles_rank_previous: 2,
+          atp_singles_elo: 2150,
+          country_short: 'de',
+        },
+        {
+          player_id: 75,
+          known_as: 'Alcaraz Carlos',
+          atp_singles_rank: 3,
+          atp_singles_rank_previous: 3,
+          atp_singles_elo: 2120,
+          country_short: 'es',
+        },
+      ],
+    },
+    {
+      success: true,
+      data: [
+        {
+          player_id: 19575,
+          known_as: 'Rybakina Elena',
+          wta_singles_rank: 1,
+          wta_singles_rank_previous: 2,
+          wta_singles_elo: 2050,
+          country_short: 'kz',
+        },
+        {
+          player_id: 19573,
+          known_as: 'Sabalenka Aryna',
+          wta_singles_rank: 3,
+          wta_singles_rank_previous: 1,
+          wta_singles_elo: 2040,
+          country_short: 'united-nations',
+        },
+      ],
+    }
+  );
+
+  assert.equal(merged.length, 4);
+  const atp1 = merged.find((p) => p.identity.playerId === 'TS:ATP:1029');
+  assert.ok(atp1);
+  assert.equal(atp1.identity.officialName, 'Alexander Zverev');
+  assert.equal(atp1.identity.latestRank, 1);
+  assert.equal(atp1.identity.rankDelta, 1);
+  assert.equal(atp1.identity.nationality, 'DE');
+
+  const wta3 = merged.find((p) => p.identity.playerId === 'TS:WTA:19573');
+  assert.ok(wta3);
+  assert.equal(wta3.identity.officialName, 'Aryna Sabalenka');
+  assert.equal(wta3.identity.latestRank, 3);
+  assert.equal(wta3.identity.rankDelta, -2);
+  assert.equal(wta3.identity.nationality, '');
+});
+
+test('getCombinedPlayerProfile runs details and stats in parallel and caches combined result', async () => {
+  clearTennisStatsCache();
+  let calls = 0;
+  const fakeFetch: typeof fetch = async (input) => {
+    calls++;
+    const url = String(input);
+    if (url.includes('/player-details')) {
+      return new Response(
+        JSON.stringify({ success: true, data: { id: 75, player_name: 'Carlos Alcaraz' } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      );
+    }
+    return new Response(
+      JSON.stringify({ success: true, data: { match: { single: {} } } }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  };
+
+  const first = await getCombinedPlayerProfile(75, { fetchImpl: fakeFetch });
+  const second = await getCombinedPlayerProfile(75, { fetchImpl: fakeFetch });
+  assert.equal(calls, 2);
+  assert.equal(first.details?.data?.player_name, 'Carlos Alcaraz');
+  assert.equal(second.playerId, '75');
+});
+

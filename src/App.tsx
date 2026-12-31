@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react';
-import { RefreshCw, WifiOff } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { AlertCircle, CheckCircle2, RefreshCw, WifiOff } from 'lucide-react';
 import type { AppRoute, FilterState } from './types/rapid';
-import { TOURNAMENTS } from './data/seedData';
 import {
   useLiveTennisData,
   type LiveSyncStatus,
@@ -81,14 +80,18 @@ function LiveEmptyStateCard({
 
       <h2 className="text-base font-bold text-white tracking-tight">
         {isSyncing
-          ? 'Cargando datos locales (/data/tennisstats.json)...'
-          : 'Sin datos locales disponibles'}
+          ? 'Conectando con TennisStats...'
+          : isError
+          ? 'Error al conectar con TennisStats'
+          : 'Sin datos disponibles desde TennisStats'}
       </h2>
 
-      <p className="max-w-md text-xs text-[#94A3B8] leading-relaxed">
-        {isUnconfigured
-          ? 'No se encontró el archivo /data/tennisstats.json. Ejecutá el workflow de GitHub Actions (sync.js) para generar el snapshot local.'
-          : message}
+      <p
+        className={`max-w-lg text-xs leading-relaxed ${
+          isError ? 'text-[#FDA4AF] font-medium' : 'text-[#94A3B8]'
+        }`}
+      >
+        {message}
       </p>
 
       <div className="mt-1 flex items-center gap-2">
@@ -99,7 +102,7 @@ function LiveEmptyStateCard({
           className="inline-flex items-center gap-2 h-9 px-4 rounded-xl bg-[#00F5B8] text-[#060912] text-xs font-bold hover:brightness-110 transition disabled:opacity-60 cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin' : ''}`} aria-hidden="true" />
-          <span>{isSyncing ? 'Sincronizando...' : 'Actualizar ahora'}</span>
+          <span>{isSyncing ? 'Sincronizando...' : 'Reintentar conexión'}</span>
         </button>
       </div>
     </div>
@@ -111,13 +114,20 @@ export default function App() {
   const activePlayers = liveData.players;
   const activeNews = liveData.news;
   const activeFeaturedMatches = liveData.featuredMatches;
-  const activeTournaments =
-    liveData.tournaments.length > 0 ? liveData.tournaments : TOURNAMENTS;
+  const activeTournaments = liveData.tournaments;
 
   const [activeRoute, setActiveRoute] = useState<AppRoute>('topIndex');
   const [filters, setFilters] = useState<FilterState>(DEFAULT_FILTERS);
   const [expandedPlayerId, setExpandedPlayerId] = useState<string | null>(null);
   const [selectedPodiumPlayerId, setSelectedPodiumPlayerId] = useState<string | null>(null);
+  const [tablePage, setTablePage] = useState<number>(1);
+  const TABLE_PAGE_SIZE = 50;
+
+  useEffect(() => {
+    if (liveData.apiConnected && liveData.players.length > 0) {
+      liveData.ensureTourStatsLoaded(filters.tour);
+    }
+  }, [filters.tour, liveData.apiConnected, liveData.players.length > 0, liveData.ensureTourStatsLoaded]);
   const [topIndexChartVariant, setTopIndexChartVariant] = useState<TopIndexChartVariant>('spline');
   const [propsSelectedPlayerId, setPropsSelectedPlayerId] = useState<string | null>(null);
   const [propsInitialTab, setPropsInitialTab] = useState<'gauge' | 'medical' | 'load' | 'dna'>('gauge');
@@ -166,6 +176,44 @@ export default function App() {
     () => sortAndFilterRankingPlayers(activePlayers, filters),
     [activePlayers, filters]
   );
+
+  // Reset table pagination when core filters/sorting change
+  useEffect(() => {
+    setTablePage(1);
+  }, [
+    filters.tour,
+    filters.period,
+    filters.surface,
+    filters.tier,
+    filters.tournament,
+    filters.search,
+    filters.metricKey,
+    filters.mode,
+    filters.subTab,
+    filters.sortOrder,
+  ]);
+
+  // Ensure real /player-stats and match history (✓/✕ streaks + Δ) load automatically for ALL 50 players on the active page
+  const visiblePageIdsKey = useMemo(() => {
+    const start = (tablePage - 1) * TABLE_PAGE_SIZE;
+    return rows
+      .slice(start, start + TABLE_PAGE_SIZE)
+      .map((r) => r.player.playerId)
+      .join(',');
+  }, [rows, tablePage]);
+
+  useEffect(() => {
+    if (!liveData.apiConnected || !visiblePageIdsKey) return;
+    const ids = visiblePageIdsKey.split(',').filter(Boolean);
+    liveData.ensureVisibleStatsLoaded(filters.tour, ids);
+    liveData.ensureVisibleHistoryLoaded(filters.tour, ids);
+  }, [
+    filters.tour,
+    liveData.apiConnected,
+    visiblePageIdsKey,
+    liveData.ensureVisibleStatsLoaded,
+    liveData.ensureVisibleHistoryLoaded,
+  ]);
 
   const podium = useMemo(() => computeRankingTop3Podium(unfilteredSearchRows), [unfilteredSearchRows]);
   const fallbackFormRows = useMemo(() => {
@@ -301,30 +349,141 @@ export default function App() {
         />
 
         <main className={`flex-1 min-w-0 overflow-x-hidden ${activeRoute === 'topIndex' ? 'py-2.5 lg:py-3' : activeRoute === 'playerProps' ? 'px-4 py-2.5 lg:px-5 lg:py-3' : 'p-4 lg:p-6'}`}>
-          {liveData.apiWarning && activePlayers.length > 0 && (
-            <div
-              data-testid="tennisstats-api-warning"
-              className={`max-w-[1380px] mx-auto mb-2.5 px-4 py-2 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
-                liveData.apiWarningKind === 'cors'
-                  ? 'border-[#F43F5E]/40 bg-[#F43F5E]/[0.08] text-[#FECDD3]'
-                  : 'border-[#F59E0B]/35 bg-[#F59E0B]/[0.08] text-[#FDE68A]'
-              }`}
-            >
-              <span>
-                <strong className="font-semibold">
-                  {liveData.apiWarningKind === 'cors'
-                    ? 'Aviso CORS / Red:'
-                    : liveData.apiWarningKind === 'unconfigured'
-                    ? 'API directa pendiente de configurar:'
-                    : 'Respaldo activo:'}
-                </strong>{' '}
-                {liveData.apiWarning}
-              </span>
-              <span className="font-mono text-[10.5px] opacity-80 whitespace-nowrap">
-                Respaldo activo · {liveData.lastUpdatedTimeLabel}
-              </span>
-            </div>
-          )}
+          {/* Live TennisStats Status Panel (strict live mode: green connected or exact red error) */}
+          <div className="max-w-[1380px] mx-auto px-5 mb-2.5">
+            {liveData.status === 'error' || liveData.lastError ? (
+              <div
+                role="alert"
+                data-testid="tennisstats-status-panel"
+                className="px-4 py-3 rounded-xl border border-[#F43F5E]/50 bg-[#F43F5E]/15 text-[#FECDD3] flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="flex items-start gap-2.5 min-w-0">
+                  <AlertCircle className="w-4 h-4 text-[#FB7185] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div className="text-xs leading-snug min-w-0">
+                    <div className="font-bold text-[#FFE4E6]">
+                      Error al conectar con TennisStats (sin datos de respaldo)
+                    </div>
+                    <div className="mt-0.5 text-[#FECDD3] break-words">
+                      {liveData.lastError ?? liveData.statusMessage}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void liveData.refreshNow()}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#F43F5E] text-white text-[11px] font-bold hover:brightness-110 transition shrink-0 cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Reintentar</span>
+                </button>
+              </div>
+            ) : liveData.apiConnected ? (
+              <div
+                data-testid="tennisstats-status-panel"
+                className="px-4 py-2.5 rounded-xl border border-[#00F5B8]/35 bg-[#00F5B8]/[0.07] text-xs flex flex-wrap items-center justify-between gap-x-4 gap-y-2"
+              >
+                <div className="flex flex-wrap items-center gap-2 text-[#00F5B8] font-semibold">
+                  <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>Conectado a TennisStats</span>
+                  <span className="text-[#CBD5E1] font-normal tabular-nums">
+                    · {liveData.matchCount} partidos ({liveData.liveMatchCount ?? 0} en vivo) · {liveData.tournamentCount ?? activeTournaments.length} torneos · {liveData.lastUpdatedTimeLabel}
+                  </span>
+                  {liveData.statsBatchProgress && liveData.statsBatchProgress.total > 0 && (
+                    <span
+                      data-testid="stats-batch-progress"
+                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10.5px] font-mono tabular-nums ${
+                        liveData.statsBatchProgress.isLoading
+                          ? 'bg-[#0EA5E9]/15 border-[#0EA5E9]/40 text-[#7DD3FC]'
+                          : 'bg-[#00F5B8]/10 border-[#00F5B8]/30 text-[#00F5B8]'
+                      }`}
+                    >
+                      {liveData.statsBatchProgress.isLoading && (
+                        <RefreshCw className="w-3 h-3 animate-spin shrink-0" aria-hidden="true" />
+                      )}
+                      {liveData.statsBatchProgress.isLoading
+                        ? `Cargando stats: ${liveData.statsBatchProgress.completed}/${liveData.statsBatchProgress.total}`
+                        : `Stats L12: ${liveData.statsBatchProgress.completed}/${liveData.statsBatchProgress.total}`}
+                    </span>
+                  )}
+                  {liveData.historyBatchProgress && liveData.historyBatchProgress.total > 0 && (
+                    <span
+                      data-testid="history-batch-progress"
+                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[10.5px] font-mono tabular-nums ${
+                        liveData.historyBatchProgress.isLoading
+                          ? 'bg-[#0EA5E9]/15 border-[#0EA5E9]/40 text-[#7DD3FC]'
+                          : 'bg-[#00F5B8]/10 border-[#00F5B8]/30 text-[#00F5B8]'
+                      }`}
+                    >
+                      {liveData.historyBatchProgress.isLoading && (
+                        <RefreshCw className="w-3 h-3 animate-spin shrink-0" aria-hidden="true" />
+                      )}
+                      {`Rachas: ${liveData.historyBatchProgress.completed}/${liveData.historyBatchProgress.total}`}
+                    </span>
+                  )}
+                </div>
+                {liveData.spotlightPlayer && (
+                  <div
+                    data-testid="spotlight-player-strip"
+                    className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#E2E8F0]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleOpenPropsForPlayer(
+                          `TS:ATP:${liveData.spotlightPlayer!.id}`
+                        )
+                      }
+                      className="font-bold text-white hover:text-[#00F5B8] transition-colors cursor-pointer"
+                    >
+                      {liveData.spotlightPlayer.playerName} (ID {liveData.spotlightPlayer.id})
+                    </button>
+                    {liveData.spotlightPlayer.currentRank !== null && (
+                      <span className="font-mono text-[#00F5B8]">
+                        #{liveData.spotlightPlayer.currentRank}
+                      </span>
+                    )}
+                    {liveData.spotlightPlayer.careerHighestRank !== null && (
+                      <span className="text-[#94A3B8]">
+                        Mejor: #{liveData.spotlightPlayer.careerHighestRank}
+                      </span>
+                    )}
+                    {liveData.spotlightPlayer.country && (
+                      <span className="text-[#CBD5E1]">{liveData.spotlightPlayer.country}</span>
+                    )}
+                    {liveData.spotlightPlayer.height && liveData.spotlightPlayer.weight && (
+                      <span className="font-mono text-[#94A3B8]">
+                        {liveData.spotlightPlayer.height} m · {Math.round(Number(liveData.spotlightPlayer.weight))} kg
+                      </span>
+                    )}
+                    {liveData.spotlightPlayer.mainHand && (
+                      <span className="text-[#94A3B8]">
+                        {liveData.spotlightPlayer.mainHand}
+                        {liveData.spotlightPlayer.backhand ? ` / ${liveData.spotlightPlayer.backhand}` : ''}
+                      </span>
+                    )}
+                    {liveData.spotlightPlayer.prizeTotal !== null && (
+                      <span className="font-mono text-[#CBD5E1]">
+                        ${liveData.spotlightPlayer.prizeTotal.toLocaleString('en-US')}
+                      </span>
+                    )}
+                    {liveData.spotlightStats?.All?.metrics.dominanceRatio != null && (
+                      <span className="font-mono text-[#38BDF8]">
+                        DR {liveData.spotlightStats.All.metrics.dominanceRatio.toFixed(2)}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div
+                data-testid="tennisstats-status-panel"
+                className="px-4 py-2 rounded-xl border border-[#0EA5E9]/35 bg-[#0EA5E9]/[0.07] text-xs text-[#BAE6FD] flex items-center gap-2"
+              >
+                <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#38BDF8] shrink-0" aria-hidden="true" />
+                <span>Conectando con TennisStats...</span>
+              </div>
+            )}
+          </div>
           {activeRoute === 'topIndex' && (
             <div className="max-w-[1380px] w-full mx-auto px-5 space-y-3">
               {/* Module 3: Unified Horizontal Toolbar */}
@@ -396,6 +555,14 @@ export default function App() {
                         featuredTopIndexRow !== null &&
                         expandedPlayerId === featuredTopIndexRow.player.playerId
                       }
+                      currentPage={tablePage}
+                      pageSize={TABLE_PAGE_SIZE}
+                      onPageChange={(nextPage) => {
+                        setTablePage(nextPage);
+                        setExpandedPlayerId(null);
+                        const anchor = document.getElementById('top-index-table-anchor');
+                        anchor?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }}
                     />
                   </div>
                 </>
@@ -439,6 +606,8 @@ export default function App() {
                 navNonce={propsNavNonce}
                 featuredMatches={activeFeaturedMatches}
                 onEnrichPlayer={liveData.enrichPlayer}
+                getPlayerRawJson={liveData.getPlayerRawJson}
+                historyLoadingIds={liveData.historyLoadingIds}
               />
             )
           )}

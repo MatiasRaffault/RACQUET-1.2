@@ -342,20 +342,14 @@ export const Topbar: React.FC<TopbarProps> = ({
             <span className="tabular-nums">
               {liveStatus === 'live'
                 ? sourceMode === 'api'
-                  ? `TennisStats API${lastUpdatedTimeLabel && lastUpdatedTimeLabel !== '—' ? ` · ${lastUpdatedTimeLabel}` : ''}`
+                  ? `Conectado a TennisStats${lastUpdatedTimeLabel && lastUpdatedTimeLabel !== '—' ? ` · ${lastUpdatedTimeLabel}` : ''}`
                   : sourceMode === 'hybrid'
                   ? 'En vivo + Tennis Abstract'
                   : `En vivo · Actualizado hace ${secondsAgoLabel}`
-                : liveStatus === 'local'
-                ? liveStatusMessage?.includes('GitHub')
-                  ? `TennisStats · GitHub${lastUpdatedTimeLabel && lastUpdatedTimeLabel !== '—' ? ` · ${lastUpdatedTimeLabel}` : ''}`
-                  : `TennisStats · Respaldo${lastUpdatedTimeLabel && lastUpdatedTimeLabel !== '—' ? ` · ${lastUpdatedTimeLabel}` : ''}`
-                : liveStatus === 'sackmann'
-                ? 'Tennis Abstract · Datos reales'
                 : liveStatus === 'syncing'
-                ? 'Sincronizando...'
+                ? 'Conectando con TennisStats...'
                 : liveStatus === 'error'
-                ? 'Error de sincronización'
+                ? 'Error en TennisStats'
                 : 'Sin conexión API'}
             </span>
           </div>

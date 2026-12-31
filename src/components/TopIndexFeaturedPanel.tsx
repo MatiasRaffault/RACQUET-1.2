@@ -22,7 +22,6 @@ import { TopIndexNeonBarsChart } from './TopIndexNeonBarsChart';
 import { TopIndexSplineChart } from './TopIndexSplineChart';
 import { TopIndexRangeChart } from './TopIndexRangeChart';
 import { PlayerDnaBentoPanel } from './PlayerDnaBentoPanel';
-import { computePlayerLoad } from './players/competitiveLoadData';
 import {
   getMetricKpiUnit,
   getTraitBarTheme,
@@ -159,12 +158,6 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
       ),
     [row, compareCandidates, metricDef, filters]
   );
-  const load14d = useMemo(() => {
-    const record = allPlayers.find((p) => p.identity.playerId === row.player.playerId);
-    if (!record) return null;
-    const tourPlayers = allPlayers.filter((p) => p.identity.tour === record.identity.tour);
-    return computePlayerLoad(record, tourPlayers, '14D', 'MIXTO', new Date());
-  }, [allPlayers, row.player.playerId]);
 
   const effectiveTop100Avg =
     top100Avg !== null && top100Avg !== undefined ? top100Avg : row.baselineAvgForMetric;
@@ -864,9 +857,10 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
           period={filters.period}
           surface={filters.surface}
           activeMetricAvg={analytics.avg10}
-          load14dHours={load14d?.courtHours ?? row.physicalLoad.fat14dHours}
-          icc14d={load14d?.icc ?? row.physicalLoad.loadIndex}
-          icc14dLevel={load14d?.iccLevel ?? 'BAJA'}
+          load14dHours={0}
+          icc14d={0}
+          icc14dLevel="BAJA"
+          showIcc={false}
           showHeader
           onClose={() => setDnaAnalysisOpen(false)}
           onOpenInPlayers={() => {

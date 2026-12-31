@@ -41,6 +41,8 @@ export interface PlayerDnaBentoPanelProps {
   load14dHours: number;
   icc14d: number;
   icc14dLevel: IccLevel;
+  /** Shows ICC / Carga Física 14d metrics (enabled in Players, hidden in Top Index). */
+  showIcc?: boolean;
   /** Shows the compact top header bar with player identity and Close button (Top Index expanded view). */
   showHeader?: boolean;
   onClose?: () => void;
@@ -65,6 +67,7 @@ export const PlayerDnaBentoPanel: React.FC<PlayerDnaBentoPanelProps> = ({
   load14dHours,
   icc14d,
   icc14dLevel,
+  showIcc = true,
   showHeader = false,
   onClose,
   onOpenInPlayers,
@@ -846,9 +849,11 @@ export const PlayerDnaBentoPanel: React.FC<PlayerDnaBentoPanelProps> = ({
                           </span>
                         ))}
                       </div>
-                      <span className="text-[10.5px] text-slate-400 tabular-nums truncate">
-                        Carga 14d {loadSummary.hours14d.toFixed(1)}h · {loadSummary.label}
-                      </span>
+                      {showIcc && (
+                        <span className="text-[10.5px] text-slate-400 tabular-nums truncate">
+                          Carga 14d {loadSummary.hours14d.toFixed(1)}h · {loadSummary.label}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </>
@@ -935,44 +940,52 @@ export const PlayerDnaBentoPanel: React.FC<PlayerDnaBentoPanelProps> = ({
               })}
             </div>
 
-            {/* Footer: 14d Physical Load Bar + Solid Mint CTA */}
-            <div className="pt-2.5 border-t border-white/[0.06] flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
-              <div className="flex-1 min-w-[160px] space-y-1.5">
-                <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
-                  <span className="text-slate-300 font-medium whitespace-nowrap">
-                    Carga Física 14d:{' '}
-                    <strong className="text-white font-bold">
-                      {loadSummary.hours14d.toFixed(1)}h
-                    </strong>
-                    <span className="mx-1.5 text-slate-600">·</span>
-                    <span style={{ color: loadSummary.color }} className="font-bold">
-                      ICC {loadSummary.icc} ({loadSummary.label})
-                    </span>
-                  </span>
-                </div>
-                <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
-                  <div
-                    className="h-full rounded-full transition-all duration-500"
-                    style={{
-                      width: `${loadSummary.fillPct}%`,
-                      backgroundColor: loadSummary.color,
-                      boxShadow: `0 0 8px ${loadSummary.color}66`,
-                    }}
-                  />
-                </div>
-              </div>
+            {/* Footer: Optional 14d Physical Load / ICC Bar (Players only) + Solid Mint CTA */}
+            {(showIcc || onOpenInPlayers) && (
+              <div
+                className={`pt-2.5 border-t border-white/[0.06] flex flex-wrap sm:flex-nowrap items-center gap-3 ${
+                  showIcc ? 'justify-between' : 'justify-end'
+                }`}
+              >
+                {showIcc && (
+                  <div className="flex-1 min-w-[160px] space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                      <span className="text-slate-300 font-medium whitespace-nowrap">
+                        Carga Física 14d:{' '}
+                        <strong className="text-white font-bold">
+                          {loadSummary.hours14d.toFixed(1)}h
+                        </strong>
+                        <span className="mx-1.5 text-slate-600">·</span>
+                        <span style={{ color: loadSummary.color }} className="font-bold">
+                          ICC {loadSummary.icc} ({loadSummary.label})
+                        </span>
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${loadSummary.fillPct}%`,
+                          backgroundColor: loadSummary.color,
+                          boxShadow: `0 0 8px ${loadSummary.color}66`,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
 
-              {onOpenInPlayers && (
-                <button
-                  type="button"
-                  onClick={onOpenInPlayers}
-                  className="inline-flex items-center gap-1 bg-[#00F5B8] hover:bg-[#00e0a8] text-[#0B1120] font-bold text-xs px-3.5 py-2 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-[0_0_16px_rgba(0,245,184,0.22)]"
-                >
-                  <span>{openInPlayersLabel.replace(/\s*[→↗]$/, '')}</span>
-                  <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                </button>
-              )}
-            </div>
+                {onOpenInPlayers && (
+                  <button
+                    type="button"
+                    onClick={onOpenInPlayers}
+                    className="inline-flex items-center gap-1 bg-[#00F5B8] hover:bg-[#00e0a8] text-[#0B1120] font-bold text-xs px-3.5 py-2 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0 shadow-[0_0_16px_rgba(0,245,184,0.22)]"
+                  >
+                    <span>{openInPlayersLabel.replace(/\s*[→↗]$/, '')}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+            )}
           </article>
         </div>
       </div>

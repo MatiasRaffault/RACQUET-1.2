@@ -305,13 +305,22 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
                                 <div className="space-y-1 py-0.5">
                                   {sub.items.map((item) => {
                                     const isActive = item.def.key === activeMetricKey;
+                                    const isL12Agg = item.deltaFormatted === 'L12';
                                     const rawDelta =
                                       (item.windowAvg ?? 0) -
                                       (item.baselineAvg ?? item.windowAvg ?? 0);
-                                    const isDeltaNeg = rawDelta < -0.005;
-                                    const isDeltaPos = rawDelta > 0.005;
-                                    const deltaLabel = formatCompactDelta(rawDelta, item.def);
-                                    const arrow = isDeltaNeg ? '▾' : isDeltaPos ? '▴' : '·';
+                                    const isDeltaNeg = !isL12Agg && rawDelta < -0.005;
+                                    const isDeltaPos = !isL12Agg && rawDelta > 0.005;
+                                    const deltaLabel = isL12Agg
+                                      ? 'L12'
+                                      : formatCompactDelta(rawDelta, item.def);
+                                    const arrow = isL12Agg
+                                      ? ''
+                                      : isDeltaNeg
+                                      ? '▾'
+                                      : isDeltaPos
+                                      ? '▴'
+                                      : '·';
 
                                     return (
                                       <button
@@ -345,24 +354,30 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
                                         </span>
 
                                         <span className="flex items-center gap-1.5 shrink-0">
-                                          <span
-                                            className={`inline-flex items-center gap-0.5 rounded-[5px] px-1.5 py-[1px] text-[11.5px] font-bold tabular-nums whitespace-nowrap border ${
-                                              isActive
-                                                ? isDeltaNeg
-                                                  ? 'bg-[#F43F5E]/20 border-[#F43F5E]/55 text-[#FDA4AF]'
+                                          {item.windowAvg !== null && (
+                                            <span
+                                              className={`inline-flex items-center gap-0.5 rounded-[5px] px-1.5 py-[1px] font-bold tabular-nums whitespace-nowrap border ${
+                                                isL12Agg
+                                                  ? isActive
+                                                    ? 'text-[10px] bg-[#00F5B8]/15 border-[#00F5B8]/45 text-[#00F5B8] tracking-wide'
+                                                    : 'text-[10px] bg-[#0F172A]/80 border-[#1E293B] text-[#64748B] tracking-wide'
+                                                  : isActive
+                                                  ? isDeltaNeg
+                                                    ? 'text-[11.5px] bg-[#F43F5E]/20 border-[#F43F5E]/55 text-[#FDA4AF]'
+                                                    : isDeltaPos
+                                                    ? 'text-[11.5px] bg-[#10B981]/20 border-[#10B981]/50 text-[#6EE7B7]'
+                                                    : 'text-[11.5px] bg-[#111B2E] border-[#334155] text-[#CBD5E1]'
+                                                  : isDeltaNeg
+                                                  ? 'text-[11.5px] border-transparent text-[#FB7185]'
                                                   : isDeltaPos
-                                                  ? 'bg-[#10B981]/20 border-[#10B981]/50 text-[#6EE7B7]'
-                                                  : 'bg-[#111B2E] border-[#334155] text-[#CBD5E1]'
-                                                : isDeltaNeg
-                                                ? 'border-transparent text-[#FB7185]'
-                                                : isDeltaPos
-                                                ? 'border-transparent text-[#34D399]'
-                                                : 'border-transparent text-[#64748B]'
-                                            }`}
-                                          >
-                                            <span>{arrow}</span>
-                                            <span>{deltaLabel}</span>
-                                          </span>
+                                                  ? 'text-[11.5px] border-transparent text-[#34D399]'
+                                                  : 'text-[11.5px] border-transparent text-[#64748B]'
+                                              }`}
+                                            >
+                                              {arrow && <span>{arrow}</span>}
+                                              <span>{deltaLabel}</span>
+                                            </span>
+                                          )}
 
                                           <span
                                             className={`tabular-nums whitespace-nowrap min-w-[36px] text-right ${

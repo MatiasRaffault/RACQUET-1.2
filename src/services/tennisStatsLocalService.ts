@@ -810,35 +810,150 @@ function buildPlayerStatsAggregateForSurface(
     scaleUnitInterval: false,
   });
   const tpwExplicit = extractStatValue(getField('total_points_won'), pctOpts);
-  const breaksPerMatchRaw = extractStatValue(
-    getField('breaks_per_match') ?? getField('return_games_won_per_match'),
-    cntOpts
-  );
+  const rgwNode = getField('return_games_won');
+  const breaksPerMatchRaw =
+    extractStatValue(
+      getField('breaks_per_match') ?? getField('return_games_won_per_match'),
+      cntOpts
+    ) ??
+    (isPlainObject(rgwNode) ? toFiniteNumber(rgwNode.average_value_for) : null);
 
-  // Win/loss rate from form_json or active node when explicitly available
+  const surfaceKeyLower: string | null =
+    surface === 'Hard'
+      ? 'hard'
+      : surface === 'Clay'
+      ? 'clay'
+      : surface === 'Grass'
+      ? 'grass'
+      : null;
+
+  // Helper to read real BO3 surface slice from everything_json dicts
+  const pickEvSurfaceSlice = (
+    container: Record<string, unknown> | null
+  ): Record<string, unknown> | null => {
+    if (!container) return null;
+    if (surfaceKeyLower) {
+      const slice = container[surfaceKeyLower];
+      return isPlainObject(slice) ? slice : null;
+    }
+    return container;
+  };
+
+  // Real tiebreaks per match (`everything_json.tiebreak_dict.match.single.bo3`)
+  let tiebreaksPerMatchRaw: number | null = null;
+  if (everythingObj && isPlainObject(everythingObj.tiebreak_dict)) {
+    const tbMatch = isPlainObject(everythingObj.tiebreak_dict.match)
+      ? everythingObj.tiebreak_dict.match
+      : null;
+    const tbSingle = tbMatch && isPlainObject(tbMatch.single) ? tbMatch.single : null;
+    const tbBo3 = tbSingle && isPlainObject(tbSingle.bo3) ? tbSingle.bo3 : null;
+    const tbSlice = pickEvSurfaceSlice(tbBo3);
+    if (tbSlice) {
+      tiebreaksPerMatchRaw = toFiniteNumber(tbSlice.avg_per);
+    }
+  }
+
+  // Real total games per match (`everything_json.games_dict.match.single.bo3`)
+  let totalGamesPerMatchRaw: number | null = null;
+  if (everythingObj && isPlainObject(everythingObj.games_dict)) {
+    const gMatch = isPlainObject(everythingObj.games_dict.match)
+      ? everythingObj.games_dict.match
+      : null;
+    const gSingle = gMatch && isPlainObject(gMatch.single) ? gMatch.single : null;
+    const gBo3 = gSingle && isPlainObject(gSingle.bo3) ? gSingle.bo3 : null;
+    const gSlice = pickEvSurfaceSlice(gBo3);
+    if (gSlice) {
+      totalGamesPerMatchRaw = toFiniteNumber(gSlice.avg_per);
+    }
+  }
+
+  // Real average sets per BO3 match (`everything_json.correct_score_dict.single.bo3`)
+  let totalSetsPerMatchRaw: number | null = null;
+  if (everythingObj && isPlainObject(everythingObj.correct_score_dict)) {
+    const csSingle = isPlainObject(everythingObj.correct_score_dict.single)
+      ? everythingObj.correct_score_dict.single
+      : null;
+    const csBo3 = csSingle && isPlainObject(csSingle.bo3) ? csSingle.bo3 : null;
+    const csSlice = pickEvSurfaceSlice(csBo3);
+    if (csSlice) {
+      const totalG = toFiniteNumber(csSlice.total_games);
+      const forObj = isPlainObject(csSlice.for) ? csSlice.for : null;
+      const againstObj = isPlainObject(csSlice.against) ? csSlice.against : null;
+      const v20 =
+        forObj && isPlainObject(forObj['2-0']) ? toFiniteNumber(forObj['2-0'].value) ?? 0 : 0;
+      const v21 =
+        forObj && isPlainObject(forObj['2-1']) ? toFiniteNumber(forObj['2-1'].value) ?? 0 : 0;
+      const v02 =
+        againstObj && isPlainObject(againstObj['2-0'])
+          ? toFiniteNumber(againstObj['2-0'].value) ?? 0
+          : 0;
+      const v12 =
+        againstObj && isPlainObject(againstObj['2-1'])
+          ? toFiniteNumber(againstObj['2-1'].value) ?? 0
+          : 0;
+      const denom = totalG && totalG > 0 ? totalG : v20 + v21 + v02 + v12;
+      if (denom > 0 && v20 + v21 + v02 + v12 > 0) {
+        totalSetsPerMatchRaw = ((v20 + v02) * 2 + (v21 + v12) * 3) / denom;
+      }
+    }
+  }
+
+  // Real match outcome & set percentages (`everything_json.misc_dict.single`)
   let winRatePct: number | null =
     extractStatValue(getField('win_percent') ?? getField('win_rate'), pctOpts) ?? null;
+  let winASetPctRaw: number | null = null;
+  let winFirstSetPctRaw: number | null = null;
+  let winStraightSetsPctRaw: number | null = null;
+  let winFromBehindPctRaw: number | null = null;
+
+  if (everythingObj && isPlainObject(everythingObj.misc_dict)) {
+    const mSingle = isPlainObject(everythingObj.misc_dict.single)
+      ? everythingObj.misc_dict.single
+      : null;
+    const mSlice = pickEvSurfaceSlice(mSingle);
+    if (mSlice) {
+      if (winRatePct === null) {
+        winRatePct = toFiniteNumber(mSlice.match_win_percent);
+      }
+      winASetPctRaw = toFiniteNumber(mSlice.won_at_least_one_set_percent);
+      winStraightSetsPctRaw = toFiniteNumber(mSlice.won_in_straight_sets_percent);
+      winFromBehindPctRaw = toFiniteNumber(mSlice.win_from_behind_percent);
+      const setsObj = isPlainObject(mSlice.sets) ? mSlice.sets : null;
+      const set1Obj = setsObj && isPlainObject(setsObj.set1) ? setsObj.set1 : null;
+      if (set1Obj) {
+        winFirstSetPctRaw = toFiniteNumber(set1Obj.for_percentage);
+      }
+    }
+  }
+
+  // Fallback win rate from form_json (real TennisStats `form_json.single.match_won`)
   if (winRatePct === null && formObj) {
-    const formScope = extractNodeFromScope(formObj, surface) ?? formObj;
-    const w = toFiniteNumber(formScope.wins ?? formScope.won);
-    const l = toFiniteNumber(formScope.losses ?? formScope.lost);
-    const total = toFiniteNumber(formScope.matches ?? formScope.total);
-    if (w !== null && l !== null && w + l > 0) {
-      winRatePct = (w / (w + l)) * 100;
-    } else if (w !== null && total !== null && total > 0) {
-      winRatePct = (w / total) * 100;
-    } else if (Array.isArray(formScope.results) && formScope.results.length > 0) {
-      const winsCount = formScope.results.filter((r) => {
-        const s = String(r).toUpperCase();
-        return s === 'W' || s === '1' || s === 'WIN' || s === 'TRUE';
-      }).length;
-      winRatePct = (winsCount / formScope.results.length) * 100;
-    } else if (typeof formScope.form_string === 'string' && /^[WL]+$/i.test(formScope.form_string)) {
-      const str = formScope.form_string.toUpperCase();
-      const winsCount = [...str].filter((c) => c === 'W').length;
-      winRatePct = (winsCount / str.length) * 100;
-    } else {
-      winRatePct = extractStatValue(formScope.win_percent ?? formScope.win_rate, pctOpts);
+    if (surface === 'All' && isPlainObject(formObj.single)) {
+      const matchWon = toFiniteNumber(formObj.single.match_won);
+      if (matchWon !== null) winRatePct = matchWon;
+    }
+    if (winRatePct === null) {
+      const formScope = extractNodeFromScope(formObj, surface) ?? formObj;
+      const w = toFiniteNumber(formScope.wins ?? formScope.won);
+      const l = toFiniteNumber(formScope.losses ?? formScope.lost);
+      const total = toFiniteNumber(formScope.matches ?? formScope.total);
+      if (w !== null && l !== null && w + l > 0) {
+        winRatePct = (w / (w + l)) * 100;
+      } else if (w !== null && total !== null && total > 0) {
+        winRatePct = (w / total) * 100;
+      } else if (Array.isArray(formScope.results) && formScope.results.length > 0) {
+        const winsCount = formScope.results.filter((r) => {
+          const s = String(r).toUpperCase();
+          return s === 'W' || s === '1' || s === 'WIN' || s === 'TRUE';
+        }).length;
+        winRatePct = (winsCount / formScope.results.length) * 100;
+      } else if (typeof formScope.form_string === 'string' && /^[WL]+$/i.test(formScope.form_string)) {
+        const str = formScope.form_string.toUpperCase();
+        const winsCount = [...str].filter((c) => c === 'W').length;
+        winRatePct = (winsCount / str.length) * 100;
+      } else {
+        winRatePct = extractStatValue(formScope.win_percent ?? formScope.win_rate, pctOpts);
+      }
     }
   }
 
@@ -866,7 +981,9 @@ function buildPlayerStatsAggregateForSurface(
     bpConvertedPct1 !== null ||
     acesPerMatch !== null ||
     doubleFaultsPerMatch !== null ||
-    winRatePct !== null;
+    winRatePct !== null ||
+    tiebreaksPerMatchRaw !== null ||
+    totalGamesPerMatchRaw !== null;
 
   if (!hasAny) return null;
 
@@ -928,8 +1045,26 @@ function buildPlayerStatsAggregateForSurface(
     breaksPerMatch: breaksPerMatchRaw !== null ? round1(breaksPerMatchRaw) : null,
     firstBreakPct,
     firstPointPct,
+    totalGamesPerMatch:
+      totalGamesPerMatchRaw !== null ? round1(totalGamesPerMatchRaw) : null,
+    totalSetsPerMatch:
+      totalSetsPerMatchRaw !== null ? round2(totalSetsPerMatchRaw) : null,
     winRatePct: roundedWinRate,
     lossRatePct: roundedWinRate !== null ? 100 - roundedWinRate : null,
+    winASetPct:
+      winASetPctRaw !== null ? Math.round(clamp(winASetPctRaw, 0, 100)) : null,
+    winFirstSetPct:
+      winFirstSetPctRaw !== null ? Math.round(clamp(winFirstSetPctRaw, 0, 100)) : null,
+    winStraightSetsPct:
+      winStraightSetsPctRaw !== null
+        ? Math.round(clamp(winStraightSetsPctRaw, 0, 100))
+        : null,
+    winFromBehindPct:
+      winFromBehindPctRaw !== null
+        ? Math.round(clamp(winFromBehindPctRaw, 0, 100))
+        : null,
+    tiebreaksPerMatch:
+      tiebreaksPerMatchRaw !== null ? round2(tiebreaksPerMatchRaw) : null,
     spwPct,
     rpwPct,
     tpwPct,

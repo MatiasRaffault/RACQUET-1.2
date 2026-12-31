@@ -140,11 +140,11 @@ const ObsidianCapsule: React.FC<ObsidianCapsuleProps> = ({
       >
         {/* Línea 1: Título izquierda | % relativo derecha */}
         <div className="flex items-center justify-between gap-1 leading-none w-full min-w-0">
-          <span className="text-[11.5px] min-[1360px]:text-[12px] font-semibold text-[#CBD5E1] whitespace-nowrap leading-none">
+          <span className="text-[11px] font-semibold text-[#CBD5E1] truncate leading-none">
             {title}
           </span>
           <span
-            className="text-[11.5px] min-[1360px]:text-[12px] font-bold tabular-nums whitespace-nowrap leading-none shrink-0"
+            className="text-[11px] font-bold tabular-nums whitespace-nowrap leading-none shrink-0"
             style={{ color: accent }}
           >
             {hasSample ? `${pctOfMed}%` : '—'}
@@ -152,11 +152,11 @@ const ObsidianCapsule: React.FC<ObsidianCapsuleProps> = ({
         </div>
 
         {/* Línea 2: Valor principal izquierda | med derecha (0% recorte) */}
-        <div className="flex items-baseline justify-between gap-0.5 min-[1360px]:gap-1 min-w-0 leading-none w-full">
-          <span className="text-[15px] min-[1360px]:text-[16.5px] font-black text-white tabular-nums whitespace-nowrap shrink-0 leading-none">
+        <div className="flex items-baseline justify-between gap-0.5 min-w-0 leading-none w-full">
+          <span className="text-[14.5px] min-[1360px]:text-[15.5px] font-black text-white tabular-nums whitespace-nowrap shrink-0 leading-none">
             {valueText}
           </span>
-          <span className="text-[11.5px] font-semibold text-[#94A3B8] tabular-nums whitespace-nowrap shrink-0 leading-none">
+          <span className="text-[10.5px] font-semibold text-[#94A3B8] tabular-nums whitespace-nowrap truncate leading-none">
             {baselineText}
           </span>
         </div>

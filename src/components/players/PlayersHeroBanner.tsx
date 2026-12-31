@@ -3,6 +3,7 @@ import type {
   MetricDefinition,
   PlayerIdentity,
   PlayerMatchPerspective,
+  PlayerRecord,
   RankingStatsWindowKey,
 } from '../../types/rapid';
 import type { HeroKpiData } from '../../engine/playersModuleEngine';
@@ -20,6 +21,9 @@ import { WinRateCard } from './WinRateCard';
 interface PlayersHeroBannerProps {
   player: PlayerIdentity;
   matches: PlayerMatchPerspective[];
+  playerStatsBySurface?: PlayerRecord['playerStatsBySurface'];
+  isL12Aggregate?: boolean;
+  l12SampleMatches?: number | null;
   kpis: HeroKpiData;
   activeMetricDef: MetricDefinition;
   activeMetricRankPos: number;
@@ -50,6 +54,9 @@ const DIAGONAL_BANDS_BG =
 export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
   player,
   matches,
+  playerStatsBySurface,
+  isL12Aggregate = false,
+  l12SampleMatches = null,
   kpis,
   activeMetricDef,
   activeMetricRankPos,
@@ -167,14 +174,26 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
                 metricDef={activeMetricDef}
               />
               <div className="shrink-0">
-                <PodiumDeltaBadge
-                  delta={activeMetricDelta}
-                  sampleAvg={activeMetricSampleAvg}
-                  baselineAvg={activeMetricBaselineAvg}
-                  metricDef={activeMetricDef}
-                  period={period}
-                  matchesInWindow={activeMetricMatchesInWindow}
-                />
+                {isL12Aggregate ? (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-[7px] px-2.5 py-1 bg-[#00F5B8]/12 border border-[#00F5B8]/45 text-[11.5px] font-extrabold text-[#00F5B8] tabular-nums whitespace-nowrap"
+                    title="Estadística real de los últimos 12 meses (TennisStats)"
+                  >
+                    <span>L12</span>
+                    {l12SampleMatches != null && l12SampleMatches > 0 && (
+                      <span className="text-[#94A3B8] font-bold">· n={l12SampleMatches}</span>
+                    )}
+                  </span>
+                ) : (
+                  <PodiumDeltaBadge
+                    delta={activeMetricDelta}
+                    sampleAvg={activeMetricSampleAvg}
+                    baselineAvg={activeMetricBaselineAvg}
+                    metricDef={activeMetricDef}
+                    period={period}
+                    matchesInWindow={activeMetricMatchesInWindow}
+                  />
+                )}
               </div>
             </div>
           </div>
@@ -195,7 +214,10 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
 
           {/* Win Rate (Obsidian Neon — indicador único reactivo a ventana y superficie) */}
           <div className="min-w-0 h-full">
-            <WinRateCard matches={matches} />
+            <WinRateCard
+              matches={matches}
+              playerStatsBySurface={playerStatsBySurface}
+            />
           </div>
         </div>
       </div>

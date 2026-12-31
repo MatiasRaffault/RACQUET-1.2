@@ -8,6 +8,7 @@ import {
   computeLineStats,
   computeMetricProjection,
   computeRivalTierBreakdown,
+  computeSurfaceAndRivalChartBreakdown,
   getCategoryMetricItems,
   getDefaultLineValue,
   getHeroKpis,
@@ -201,5 +202,90 @@ test('getPlayerMetricSeries includes verified late-Nov official matches and Dec 
   const pegula = ALL_PLAYERS.find((p) => p.identity.playerId === 'WTA:PEGU1')!;
   assert.equal(pegula.exhibitionMatches?.length, 2);
   assert.equal(pegula.exhibitionMatches?.[1].date, '2026-12-01');
+});
+
+test('computeSurfaceAndRivalChartBreakdown returns Dura/Arcilla/Césped and Top 10/11-30/31-50/51+ breakdowns', () => {
+  const def = getMetricDef('acesPerMatch');
+  const makeMatch = (
+    matchId: string,
+    surface: 'Hard' | 'Clay' | 'Grass',
+    opponentRank: number,
+    aces: number
+  ) => ({
+    matchId,
+    date: '2026-10-01',
+    tournamentName: 'Test Open',
+    round: 'QF',
+    surface,
+    baseSurface: surface,
+    opponentId: `OPP:${matchId}`,
+    opponentName: `Opp ${matchId}`,
+    opponentRank,
+    won: true,
+    score: '6-4 6-4',
+    status: 'Finished' as const,
+    setsWon: 2,
+    setsLost: 0,
+    gamesWon: 12,
+    gamesLost: 8,
+    durationMinutes: 90,
+    playerStats: {
+      serviceGamesObserved: 10,
+      aces,
+      doubleFaults: 2,
+    },
+    opponentStats: {
+      serviceGamesObserved: 10,
+      aces: 4,
+      doubleFaults: 2,
+    },
+  });
+
+  const samplePlayer = {
+    identity: {
+      playerId: 'TS:ATP:1',
+      officialName: 'Test Player',
+      nationality: 'ES',
+      tour: 'ATP' as const,
+      latestRank: 5,
+      careerDistinctYears: 3,
+      hand: 'R' as const,
+    },
+    matches: [
+      makeMatch('m1', 'Hard', 4, 12),
+      makeMatch('m2', 'Hard', 18, 10),
+      makeMatch('m3', 'Hard', 38, 14),
+      makeMatch('m4', 'Hard', 72, 8),
+      makeMatch('m5', 'Grass', 9, 16),
+    ],
+    playerStatsBySurface: {
+      Clay: {
+        sampleMatches: 12,
+        metrics: { acesPerMatch: 6.5 },
+      },
+    },
+  } as unknown as Parameters<typeof computeSurfaceAndRivalChartBreakdown>[0];
+
+  const res = computeSurfaceAndRivalChartBreakdown(samplePlayer, def, 'All', 10);
+
+  assert.deepEqual(
+    res.surfaces.map((s) => ({ label: s.label, avg: s.avg, source: s.source, sample: s.sample })),
+    [
+      { label: 'Dura', avg: 11, source: 'matches', sample: 4 },
+      { label: 'Arcilla', avg: 6.5, source: 'l12', sample: 12 },
+      { label: 'Césped', avg: 16, source: 'matches', sample: 1 },
+    ]
+  );
+  assert.deepEqual(
+    res.rivalTiers.map((t) => ({ label: t.label, avg: t.avg, sample: t.sample })),
+    [
+      { label: 'Top 10', avg: 14, sample: 2 },
+      { label: 'Top 11-30', avg: 10, sample: 1 },
+      { label: 'Top 31-50', avg: 14, sample: 1 },
+      { label: '51+', avg: 8, sample: 1 },
+    ]
+  );
+  assert.ok(res.surfaces.every((s) => s.barPct >= 0 && s.barPct <= 100));
+  assert.ok(res.rivalTiers.every((t) => t.barPct >= 0 && t.barPct <= 100));
 });
 

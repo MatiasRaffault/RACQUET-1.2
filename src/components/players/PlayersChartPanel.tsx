@@ -22,9 +22,11 @@ import type {
 import {
   buildPlayersTemporalBuckets,
   clampLineValue,
+  computeSurfaceAndRivalChartBreakdown,
   formatLineValue,
 } from '../../engine/playersModuleEngine';
-import { formatRankingMetricValue } from '../../engine/metricsCatalog';
+import { formatRankingMetricValue, getMetricDef } from '../../engine/metricsCatalog';
+import { resolvePlayerStatsAggregate } from '../../engine/analyticsEngine';
 import { TopIndexTripleRingGauge } from '../TopIndexTripleRingGauge';
 import { TelemetrySplineChart } from './TelemetrySplineChart';
 import { TopIndexSplineChart } from '../TopIndexSplineChart';
@@ -65,6 +67,7 @@ interface PlayersChartPanelProps {
   matchesInWindow: number;
   activeRivalTierLabel?: string | null;
   untrackedExhibitions?: UntrackedExhibitionSlot[];
+  isHistoryLoading?: boolean;
   onQuickSwitchMetric?: (metricKey: string) => void;
   matchupFooter: React.ReactNode;
 }
@@ -90,6 +93,22 @@ const RIVAL_TIER_OPTIONS: Array<{ id: RivalTierId | null; label: string }> = [
   { id: 'TOP_1_10', label: 'Top 10' },
   { id: 'TOP_11_30', label: 'Top 11-30' },
   { id: 'TOP_31_50', label: 'Top 31-50' },
+  { id: 'TOP_51_PLUS', label: '51+' },
+];
+
+const L12_SUMMARY_METRIC_KEYS: readonly string[] = [
+  'dominanceRatio',
+  'spwPct',
+  'rpwPct',
+  'holdPct',
+  'breakPct',
+  'firstServeInPct',
+  'firstServeWonPct1',
+  'secondServeWonPct1',
+  'bpSavedPct',
+  'bpConvertedPct1',
+  'winRatePct',
+  'tiebreaksPerMatch',
 ];
 
 function formatHeaderDelta(delta: number, metricDef: MetricDefinition): string {
@@ -128,11 +147,23 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
   onLineChange,
   lineStats,
   metricDelta,
+  baselineAvg,
   activeRivalTierLabel = null,
   untrackedExhibitions = [],
+  isHistoryLoading = false,
   onQuickSwitchMetric,
   matchupFooter,
 }) => {
+  const chartBreakdowns = React.useMemo(
+    () =>
+      computeSurfaceAndRivalChartBreakdown(
+        player,
+        metricDef,
+        surface,
+        Number.isFinite(baselineAvg) && baselineAvg > 0 ? baselineAvg : null
+      ),
+    [player, metricDef, surface, baselineAvg]
+  );
   const chartAreaRef = useRef<HTMLDivElement | null>(null);
   const scrubberRef = useRef<HTMLDivElement | null>(null);
   const [draggingChart, setDraggingChart] = useState(false);
@@ -144,16 +175,37 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
   const hoveredGhost =
     hoveredGhostId ? untrackedExhibitions.find((g) => g.matchId === hoveredGhostId) ?? null : null;
 
+  const l12Agg =
+    points.length === 0 && !h2hOnly && player
+      ? resolvePlayerStatsAggregate(player, surface)
+      : null;
+  const l12ActiveVal = l12Agg?.metrics[metricDef.key] ?? null;
+  const isL12Fallback = points.length === 0 && !h2hOnly && l12Agg !== null;
+  const l12IsExactSurface = Boolean(
+    isL12Fallback &&
+      player?.playerStatsBySurface &&
+      (surface === 'All'
+        ? player.playerStatsBySurface.All
+        : player.playerStatsBySurface[surface])
+  );
+  const l12ActiveFormatted =
+    l12ActiveVal !== null
+      ? formatRankingMetricValue(l12ActiveVal, metricDef.format, metricDef.mode)
+      : 'N/D';
+  const l12SampleCount = l12Agg?.sampleMatches ?? null;
+
   const animTriggerKey = `${playerId}|${metricDef.key}|${period}|${surface}|${h2hOnly ? '1' : '0'}|${selectedRivalTier ?? 'ALL'}`;
   const lineFormatted = formatLineValue(lineValue, metricDef);
-  const avgFormatted = formatRankingMetricValue(lineStats.avg, metricDef.format, metricDef.mode);
+  const avgFormatted = isL12Fallback
+    ? l12ActiveFormatted
+    : formatRankingMetricValue(lineStats.avg, metricDef.format, metricDef.mode);
   const projFormatted = formatRankingMetricValue(projection.projectedValue, metricDef.format, metricDef.mode);
 
   const allBarValues = [...points.map((p) => p.value), projection.projectedValue, lineValue];
   const rawMax = allBarValues.length > 0 ? Math.max(...allBarValues, 1) : 10;
   const rawMin = allBarValues.length > 0 ? Math.min(...allBarValues, 0) : 0;
-  const yMin = rawMin < 0 ? Math.floor(rawMin - 1) : 0;
-  const yMax = Math.max(yMin + 2, Math.ceil(rawMax * 1.18));
+  const yMin = metricDef.isBinary ? 0 : rawMin < 0 ? Math.floor(rawMin - 1) : 0;
+  const yMax = metricDef.isBinary ? 115 : Math.max(yMin + 2, Math.ceil(rawMax * 1.18));
   const ySpan = Math.max(yMax - yMin, 1);
 
   const linePercentFromBottom = Math.max(6, Math.min(92, ((lineValue - yMin) / ySpan) * 100));
@@ -252,7 +304,9 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
   const stepDown = () => onLineChange(clampLineValue(lineValue - lineRange.step, lineRange));
   const stepUp = () => onLineChange(clampLineValue(lineValue + lineRange.step, lineRange));
 
-  const yTicks = [0, 0.33, 0.66, 1].map((t) => yMin + t * ySpan);
+  const yTicks = metricDef.isBinary
+    ? [0, 100]
+    : [0, 0.33, 0.66, 1].map((t) => yMin + t * ySpan);
   const hoveredPoint = hoveredIdx !== null ? points[hoveredIdx] : null;
   const isHitRatePositive = lineStats.hitRatePct >= 50;
   const pointRingBars = points.map((p) => ({ value: p.value, hasData: true }));
@@ -264,50 +318,103 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
     ? projection.projectedValue >= 50
     : projection.projectedValue >= lineValue;
 
-  const kpiCards = [
-    {
-      label: 'PROMEDIO',
-      value: avgFormatted,
-      accent: '#0EA5E9',
-      topTint: 'rgba(14,165,233,0.10)',
-      valueColor: '#F8FAFC',
-    },
-    {
-      label: 'ACIERTOS',
-      value: String(lineStats.hits),
-      accent: '#10B981',
-      topTint: 'rgba(16,185,129,0.10)',
-      valueColor: '#34D399',
-    },
-    {
-      label: 'FALLOS',
-      value: String(lineStats.misses),
-      accent: '#F43F5E',
-      topTint: 'rgba(244,63,94,0.10)',
-      valueColor: '#FB7185',
-    },
-    {
-      label: 'MUESTRA',
-      value: String(lineStats.sample),
-      accent: '#8B5CF6',
-      topTint: 'rgba(139,92,246,0.10)',
-      valueColor: '#F8FAFC',
-    },
-    {
-      label: 'FRECUENCIA',
-      value: lineStats.frequencyLabel,
-      accent: '#10B981',
-      topTint: 'rgba(16,185,129,0.10)',
-      valueColor: '#34D399',
-    },
-    {
-      label: 'LÍNEA',
-      value: lineFormatted,
-      accent: '#F59E0B',
-      topTint: 'rgba(245,158,11,0.10)',
-      valueColor: '#FBBF24',
-    },
-  ];
+  const kpiCards = isL12Fallback
+    ? [
+        {
+          label: 'PROMEDIO L12',
+          value: avgFormatted,
+          accent: '#0EA5E9',
+          topTint: 'rgba(14,165,233,0.10)',
+          valueColor: '#F8FAFC',
+        },
+        {
+          label: 'MUESTRA',
+          value: l12SampleCount != null && l12SampleCount > 0 ? String(l12SampleCount) : '—',
+          accent: '#8B5CF6',
+          topTint: 'rgba(139,92,246,0.10)',
+          valueColor: '#F8FAFC',
+        },
+        {
+          label: 'DR',
+          value:
+            l12Agg?.metrics.dominanceRatio != null
+              ? l12Agg.metrics.dominanceRatio.toFixed(2)
+              : 'N/D',
+          accent: '#10B981',
+          topTint: 'rgba(16,185,129,0.10)',
+          valueColor: '#34D399',
+        },
+        {
+          label: '% HOLD',
+          value:
+            l12Agg?.metrics.holdPct != null ? `${l12Agg.metrics.holdPct.toFixed(1)}%` : 'N/D',
+          accent: '#0EA5E9',
+          topTint: 'rgba(14,165,233,0.10)',
+          valueColor: '#38BDF8',
+        },
+        {
+          label: '% BREAK',
+          value:
+            l12Agg?.metrics.breakPct != null ? `${l12Agg.metrics.breakPct.toFixed(1)}%` : 'N/D',
+          accent: '#F59E0B',
+          topTint: 'rgba(245,158,11,0.10)',
+          valueColor: '#FBBF24',
+        },
+        {
+          label: 'GAN %',
+          value:
+            l12Agg?.metrics.winRatePct != null
+              ? `${Math.round(l12Agg.metrics.winRatePct)}%`
+              : 'N/D',
+          accent: '#10B981',
+          topTint: 'rgba(16,185,129,0.10)',
+          valueColor: '#34D399',
+        },
+      ]
+    : [
+        {
+          label: 'PROMEDIO',
+          value: avgFormatted,
+          accent: '#0EA5E9',
+          topTint: 'rgba(14,165,233,0.10)',
+          valueColor: '#F8FAFC',
+        },
+        {
+          label: 'ACIERTOS',
+          value: String(lineStats.hits),
+          accent: '#10B981',
+          topTint: 'rgba(16,185,129,0.10)',
+          valueColor: '#34D399',
+        },
+        {
+          label: 'FALLOS',
+          value: String(lineStats.misses),
+          accent: '#F43F5E',
+          topTint: 'rgba(244,63,94,0.10)',
+          valueColor: '#FB7185',
+        },
+        {
+          label: 'MUESTRA',
+          value: String(lineStats.sample),
+          accent: '#8B5CF6',
+          topTint: 'rgba(139,92,246,0.10)',
+          valueColor: '#F8FAFC',
+        },
+        {
+          label: 'FRECUENCIA',
+          value: lineStats.frequencyLabel,
+          accent: '#10B981',
+          topTint: 'rgba(16,185,129,0.10)',
+          valueColor: '#34D399',
+        },
+        {
+          label: 'LÍNEA',
+          value: lineFormatted,
+          accent: '#F59E0B',
+          topTint: 'rgba(245,158,11,0.10)',
+          valueColor: '#FBBF24',
+        },
+      ];
 
   // Dynamic short X-axis label budget so bars never collide at 1280px or 1440px
   const totalSlots = points.length + untrackedExhibitions.length + 1;
@@ -346,18 +453,27 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
               <h3 className="text-[20px] font-black text-[#F8FAFC] tracking-tight leading-none truncate">
                 {metricDef.label}
               </h3>
-              <span
-                className={`inline-flex items-center gap-0.5 rounded-[6px] px-2 py-[2px] text-[12px] font-bold tabular-nums whitespace-nowrap border ${
-                  isDeltaNeg
-                    ? 'bg-[#F43F5E]/20 border-[#F43F5E]/55 text-[#FDA4AF]'
-                    : isDeltaPos
-                    ? 'bg-[#10B981]/20 border-[#10B981]/50 text-[#6EE7B7]'
-                    : 'bg-[#111B2E] border-[#334155] text-[#CBD5E1]'
-                }`}
-              >
-                <span>{isDeltaNeg ? '▾' : isDeltaPos ? '▴' : '·'}</span>
-                <span>{headerDeltaText}</span>
-              </span>
+              {isL12Fallback ? (
+                <span className="inline-flex items-center gap-1 rounded-[6px] px-2 py-[2px] text-[11px] font-extrabold tabular-nums whitespace-nowrap border bg-[#00F5B8]/12 border-[#00F5B8]/45 text-[#00F5B8]">
+                  <span>L12</span>
+                  {l12SampleCount != null && l12SampleCount > 0 && (
+                    <span className="text-[#94A3B8] font-bold">· n={l12SampleCount}</span>
+                  )}
+                </span>
+              ) : (
+                <span
+                  className={`inline-flex items-center gap-0.5 rounded-[6px] px-2 py-[2px] text-[12px] font-bold tabular-nums whitespace-nowrap border ${
+                    isDeltaNeg
+                      ? 'bg-[#F43F5E]/20 border-[#F43F5E]/55 text-[#FDA4AF]'
+                      : isDeltaPos
+                      ? 'bg-[#10B981]/20 border-[#10B981]/50 text-[#6EE7B7]'
+                      : 'bg-[#111B2E] border-[#334155] text-[#CBD5E1]'
+                  }`}
+                >
+                  <span>{isDeltaNeg ? '▾' : isDeltaPos ? '▴' : '·'}</span>
+                  <span>{headerDeltaText}</span>
+                </span>
+              )}
               {activeRivalTierLabel && (
                 <span className="inline-flex items-center px-2 py-[2px] rounded-[6px] bg-[#0EA5E9]/15 border border-[#0EA5E9]/45 text-[11.5px] font-bold text-[#38BDF8] shrink-0 whitespace-nowrap">
                   {activeRivalTierLabel}
@@ -414,18 +530,34 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
             </div>
 
             <div className="text-left sm:text-right shrink-0">
-              <div
-                className={`text-[28px] font-black tabular-nums whitespace-nowrap leading-none ${
-                  isHitRatePositive
-                    ? 'text-[#10B981] drop-shadow-[0_0_12px_rgba(16,185,129,0.4)]'
-                    : 'text-[#F43F5E] drop-shadow-[0_0_12px_rgba(244,63,94,0.4)]'
-                }`}
-              >
-                {lineStats.hitRatePct.toFixed(1)}%
-              </div>
-              <div className="mt-1 text-[12px] text-[#94A3B8] tabular-nums whitespace-nowrap">
-                {lineStats.hits} / {lineStats.sample} · {lineStats.overSideLabel} {lineFormatted} · n={lineStats.sample}
-              </div>
+              {isL12Fallback ? (
+                <>
+                  <div className="text-[28px] font-black tabular-nums whitespace-nowrap leading-none text-[#00F5B8] drop-shadow-[0_0_12px_rgba(0,245,184,0.3)]">
+                    {l12ActiveFormatted}
+                  </div>
+                  <div className="mt-1 text-[12px] text-[#94A3B8] tabular-nums whitespace-nowrap">
+                    {l12IsExactSurface
+                      ? SURFACE_OPTIONS.find((s) => s.id === surface)?.label ?? 'Todas'
+                      : 'General'}{' '}
+                    · Últimos 12m{l12SampleCount != null && l12SampleCount > 0 ? ` · n=${l12SampleCount}` : ''}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div
+                    className={`text-[28px] font-black tabular-nums whitespace-nowrap leading-none ${
+                      isHitRatePositive
+                        ? 'text-[#10B981] drop-shadow-[0_0_12px_rgba(16,185,129,0.4)]'
+                        : 'text-[#F43F5E] drop-shadow-[0_0_12px_rgba(244,63,94,0.4)]'
+                    }`}
+                  >
+                    {lineStats.hitRatePct.toFixed(1)}%
+                  </div>
+                  <div className="mt-1 text-[12px] text-[#94A3B8] tabular-nums whitespace-nowrap">
+                    {lineStats.hits} / {lineStats.sample} · {lineStats.overSideLabel} {lineFormatted} · n={lineStats.sample}
+                  </div>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -512,16 +644,158 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
       {/* ROW 4: Chart & Triple Ring Gauge Stage (EXH notice relocated below Row 6 to prevent vertical jump) */}
       <div className="relative z-10 min-w-0 min-h-[236px]">
         {points.length === 0 ? (
-          <div className="h-[228px] rounded-[12px] bg-[#0D1526]/40 border border-[#1E293B]/60 flex flex-col items-center justify-center text-center px-4">
-            <p className="text-[14px] font-bold text-[#CBD5E1]">
-              {h2hOnly
-                ? 'Sin partidos H2H registrados contra este rival en los filtros activos.'
-                : 'Sin partidos registrados para esta superficie, nivel rival o período.'}
-            </p>
-            <p className="mt-1 text-[13px] text-[#64748B]">
-              Probá cambiar a «Todas», quitar el filtro de nivel rival o ampliar a «Histórico».
-            </p>
-          </div>
+          isL12Fallback && l12Agg ? (
+            <div
+              data-testid="players-l12-summary"
+              className="rounded-[12px] bg-[#0D1526]/70 border border-[#1E293B] p-3.5 flex flex-col gap-3"
+            >
+              {/* Header: Active L12 metric + Surface splits */}
+              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 pb-2.5 border-b border-white/[0.06]">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-[#00F5B8]">
+                      Resumen real · Últimos 12 meses
+                    </span>
+                    {isHistoryLoading && (
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[5px] bg-[#0EA5E9]/15 border border-[#0EA5E9]/45 text-[10.5px] font-semibold text-[#38BDF8]">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#38BDF8] animate-pulse" />
+                        Cargando últimos partidos reales...
+                      </span>
+                    )}
+                    {!l12IsExactSurface && surface !== 'All' && (
+                      <span className="px-2 py-0.5 rounded-[5px] bg-[#F59E0B]/12 border border-[#F59E0B]/35 text-[10.5px] font-semibold text-[#FBBF24]">
+                        Sin desglose en {SURFACE_OPTIONS.find((s) => s.id === surface)?.label}, mostrando General
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 flex items-baseline gap-2.5">
+                    <span className="text-[30px] font-black text-white tabular-nums leading-none">
+                      {l12ActiveFormatted}
+                    </span>
+                    <span className="text-[13px] font-semibold text-[#94A3B8]">
+                      {metricDef.label}
+                      {l12SampleCount != null && l12SampleCount > 0
+                        ? ` · ${l12SampleCount} partidos`
+                        : ''}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Surface split capsules */}
+                <div className="grid grid-cols-4 gap-1.5 shrink-0">
+                  {SURFACE_OPTIONS.map((opt) => {
+                    const surfStats = player?.playerStatsBySurface?.[opt.id];
+                    const surfVal = surfStats?.metrics[metricDef.key] ?? null;
+                    const surfFormatted =
+                      surfVal !== null
+                        ? formatRankingMetricValue(surfVal, metricDef.format, metricDef.mode)
+                        : '—';
+                    const isActive = surface === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => onSurfaceChange(opt.id)}
+                        className={`rounded-[8px] px-2.5 py-1.5 border text-left transition-colors cursor-pointer ${
+                          isActive
+                            ? 'bg-[#0EA5E9]/18 border-[#0EA5E9]/65'
+                            : 'bg-[#0B1220]/80 border-[#1E293B] hover:border-[#334155]'
+                        }`}
+                      >
+                        <div className="text-[10px] font-semibold uppercase tracking-wide text-[#94A3B8] leading-none">
+                          {opt.label}
+                        </div>
+                        <div
+                          className={`mt-1 text-[13.5px] font-extrabold tabular-nums leading-none ${
+                            surfVal !== null ? 'text-[#F8FAFC]' : 'text-[#475569]'
+                          }`}
+                        >
+                          {surfFormatted}
+                        </div>
+                        <div className="mt-0.5 text-[9.5px] text-[#64748B] tabular-nums leading-none">
+                          {surfStats?.sampleMatches ? `n=${surfStats.sampleMatches}` : 'Sin datos'}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Core real L12 serve / return / profile metrics grid */}
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2">
+                {L12_SUMMARY_METRIC_KEYS.map((key) => {
+                  const def = getMetricDef(key);
+                  const val = l12Agg.metrics[key] ?? null;
+                  const formatted = formatRankingMetricValue(val, def.format, def.mode);
+                  const isActive = key === metricDef.key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => onQuickSwitchMetric?.(key)}
+                      className={`rounded-[10px] px-3 py-2 border text-left transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-[#0EA5E9]/15 border-[#0EA5E9]/55'
+                          : 'bg-[#0B1220]/85 border-white/[0.06] hover:border-[#334155]'
+                      }`}
+                    >
+                      <div className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-[#94A3B8] truncate leading-none">
+                        {def.shortLabel}
+                      </div>
+                      <div
+                        className={`mt-1.5 text-[16px] font-extrabold tabular-nums leading-none ${
+                          val === null
+                            ? 'text-[#475569]'
+                            : key === 'dominanceRatio' || key === 'winRatePct'
+                            ? 'text-[#34D399]'
+                            : 'text-[#F8FAFC]'
+                        }`}
+                      >
+                        {formatted}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <p className="text-[11.5px] text-[#64748B] leading-snug">
+                Promedios reales de TennisStats (últimos 12 meses). La evolución partido a partido no se incluye en <span className="text-[#94A3B8] font-medium">/player-stats</span>.
+              </p>
+            </div>
+          ) : (
+            <div className="h-[228px] rounded-[12px] bg-[#0D1526]/40 border border-[#1E293B]/60 flex flex-col items-center justify-center text-center px-4 gap-2">
+              <p className="text-[14px] font-bold text-[#CBD5E1]">
+                {h2hOnly
+                  ? 'Sin partidos H2H registrados contra este rival en los filtros activos.'
+                  : 'Sin partidos registrados para esta superficie, nivel rival o período.'}
+              </p>
+              <p className="text-[13px] text-[#64748B]">
+                Probá cambiar a «Todas», quitar el filtro de nivel rival o ampliar a «Histórico».
+              </p>
+              {(surface !== 'All' || selectedRivalTier !== null) && (
+                <div className="mt-1 flex items-center gap-2">
+                  {surface !== 'All' && (
+                    <button
+                      type="button"
+                      onClick={() => onSurfaceChange('All')}
+                      className="h-7 px-3 rounded-lg bg-[#2563EB]/20 border border-[#38BDF8]/45 text-xs font-semibold text-[#7DD3FC] hover:bg-[#2563EB]/30 transition-colors cursor-pointer"
+                    >
+                      Ver Todas las superficies
+                    </button>
+                  )}
+                  {selectedRivalTier !== null && (
+                    <button
+                      type="button"
+                      onClick={() => onSelectRivalTier(null)}
+                      className="h-7 px-3 rounded-lg bg-white/[0.06] border border-white/[0.14] text-xs font-semibold text-white hover:bg-white/[0.1] transition-colors cursor-pointer"
+                    >
+                      Quitar filtro de rival
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )
         ) : (period === 'SEASON' || period === 'ALL') && !h2hOnly && player ? (
           (() => {
             const grouped = buildPlayersTemporalBuckets(
@@ -651,7 +925,7 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                 <div className="hidden sm:flex flex-col justify-between text-[11.5px] font-semibold tabular-nums text-[#64748B] pr-0.5 pb-0.5 select-none">
                   {[...yTicks].reverse().map((tk, i) => (
                     <span key={i} className="leading-none text-right">
-                      {Math.round(tk)}
+                      {metricDef.isBinary ? (tk >= 50 ? '1' : '0') : Math.round(tk)}
                     </span>
                   ))}
                 </div>
@@ -682,12 +956,16 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                     {/* Bars + EXH Ghosts + PROY. (inside pr-[58px] so amber pill NEVER overlaps) */}
                     <div className="absolute inset-y-0 left-0 right-[58px] flex items-end justify-between gap-[4px] xl:gap-[5px] px-0.5">
                       {points.map((pt, idx) => {
-                        const heightPct = Math.max(
-                          8,
-                          Math.min(86, ((pt.value - yMin) / ySpan) * 100)
-                        );
+                        const heightPct = metricDef.isBinary
+                          ? pt.value >= 50
+                            ? 78
+                            : 10
+                          : Math.max(
+                              8,
+                              Math.min(86, ((pt.value - yMin) / ySpan) * 100)
+                            );
                         const isOver = metricDef.isBinary
-                          ? pt.value >= 100
+                          ? pt.value >= 50
                           : pt.value > lineValue;
                         const isPush = !metricDef.isBinary && Math.abs(pt.value - lineValue) < 0.001;
                         const isHovered = hoveredIdx === idx;
@@ -722,7 +1000,11 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                               }}
                               className="relative z-30 text-[11.5px] xl:text-[12px] font-bold tabular-nums whitespace-nowrap mb-1 leading-none drop-shadow-[0_1px_3px_rgba(5,10,20,0.95)] player-bar-label-in"
                             >
-                              {metricDef.format === 'pct' || metricDef.isBinary
+                              {metricDef.isBinary
+                                ? pt.value >= 50
+                                  ? '1'
+                                  : '0'
+                                : metricDef.format === 'pct'
                                 ? Math.round(pt.value)
                                 : pt.value.toFixed(pt.value % 1 === 0 ? 0 : 1)}
                             </span>
@@ -857,13 +1139,17 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                           <span
                             className={`font-bold ${
                               (metricDef.isBinary
-                                ? hoveredPoint.value >= 100
+                                ? hoveredPoint.value >= 50
                                 : hoveredPoint.value >= lineValue)
                                 ? 'text-[#34D399]'
                                 : 'text-[#FB7185]'
                             }`}
                           >
-                            {formatRankingMetricValue(hoveredPoint.value, metricDef.format, metricDef.mode)}
+                            {metricDef.isBinary
+                              ? hoveredPoint.value >= 50
+                                ? '1 (Sí)'
+                                : '0 (No)'
+                              : formatRankingMetricValue(hoveredPoint.value, metricDef.format, metricDef.mode)}
                           </span>
                         </div>
                       </div>
@@ -1337,6 +1623,172 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
               Ver Total juegos →
             </button>
           )}
+        </div>
+      )}
+
+      {/* Paired Companion Breakdown Bar Charts: Superficie (Dura, Arcilla, Césped) + Nivel del Rival */}
+      {player && (
+        <div
+          data-testid="players-breakdown-bars"
+          className="relative z-10 grid grid-cols-1 md:grid-cols-2 gap-3"
+        >
+          {/* Surface Breakdown Bars */}
+          <div className="rounded-[12px] bg-[#0D1526]/80 border border-[#1E293B] px-3.5 py-2.5 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#CBD5E1]">
+                Superficie · {metricDef.shortLabel}
+              </span>
+              {surface !== 'All' ? (
+                <button
+                  type="button"
+                  onClick={() => onSurfaceChange('All')}
+                  className="text-[10.5px] font-semibold text-[#38BDF8] hover:text-[#7DD3FC] cursor-pointer"
+                >
+                  Ver Todas
+                </button>
+              ) : (
+                <span className="text-[10.5px] text-[#64748B]">Clic para filtrar</span>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              {chartBreakdowns.surfaces.map((item) => {
+                const isSelected = surface === item.id;
+                const valText =
+                  item.avg === null
+                    ? 'S/D'
+                    : formatRankingMetricValue(item.avg, metricDef.format, metricDef.mode);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-testid={`surface-bar-${item.id.toLowerCase()}`}
+                    aria-pressed={isSelected}
+                    onClick={() => onSurfaceChange(isSelected ? 'All' : item.id)}
+                    className={`group flex items-center gap-2.5 rounded-[8px] px-2 py-1.5 border text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#2563EB]/18 border-[#38BDF8]/60 shadow-[0_0_12px_rgba(56,189,248,0.18)]'
+                        : 'bg-[#090F1D]/70 border-white/[0.05] hover:border-white/[0.14]'
+                    }`}
+                  >
+                    <span className="w-[54px] text-[11.5px] font-bold text-[#E2E8F0] shrink-0">
+                      {item.label}
+                    </span>
+                    <div className="flex-1 h-[8px] rounded-full bg-[#1E293B] overflow-hidden">
+                      {item.avg !== null && (
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{
+                            width: `${item.barPct}%`,
+                            backgroundColor: item.color,
+                            boxShadow: `0 0 8px ${item.color}66`,
+                          }}
+                        />
+                      )}
+                    </div>
+                    <span
+                      className={`w-[46px] text-right font-mono tabular-nums text-[12px] font-extrabold shrink-0 ${
+                        item.avg !== null ? 'text-white' : 'text-[#475569]'
+                      }`}
+                    >
+                      {valText}
+                    </span>
+                    <span className="w-[46px] text-right font-mono tabular-nums text-[10px] text-[#64748B] shrink-0">
+                      {item.source === 'l12'
+                        ? item.sample > 0
+                          ? `L12·${item.sample}`
+                          : 'L12'
+                        : item.sample > 0
+                        ? `n=${item.sample}`
+                        : '—'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Rival Rank Tier Breakdown Bars */}
+          <div className="rounded-[12px] bg-[#0D1526]/80 border border-[#1E293B] px-3.5 py-2.5 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#CBD5E1]">
+                Nivel del Rival · {SURFACE_OPTIONS.find((s) => s.id === surface)?.label ?? 'Todas'}
+              </span>
+              {selectedRivalTier !== null ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectRivalTier(null)}
+                  className="text-[10.5px] font-semibold text-[#38BDF8] hover:text-[#7DD3FC] cursor-pointer"
+                >
+                  Ver Todos
+                </button>
+              ) : (
+                <span className="text-[10.5px] text-[#64748B]">Clic para filtrar</span>
+              )}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              {chartBreakdowns.rivalTiers.map((item) => {
+                const isSelected = selectedRivalTier === item.id;
+                const isPositive =
+                  item.deltaVsBase === null
+                    ? true
+                    : metricDef.sortDir === 'asc'
+                    ? item.deltaVsBase <= 0
+                    : item.deltaVsBase >= 0;
+                const barColor =
+                  item.avg === null
+                    ? '#334155'
+                    : isPositive
+                    ? '#10B981'
+                    : '#F43F5E';
+                const valText =
+                  item.avg === null
+                    ? 'S/D'
+                    : formatRankingMetricValue(item.avg, metricDef.format, metricDef.mode);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    data-testid={`rival-tier-bar-${item.id.toLowerCase()}`}
+                    aria-pressed={isSelected}
+                    onClick={() => onSelectRivalTier(isSelected ? null : item.id)}
+                    className={`group flex items-center gap-2.5 rounded-[8px] px-2 py-1 border text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#2563EB]/18 border-[#38BDF8]/60 shadow-[0_0_12px_rgba(56,189,248,0.18)]'
+                        : 'bg-[#090F1D]/70 border-white/[0.05] hover:border-white/[0.14]'
+                    }`}
+                  >
+                    <span className="w-[68px] text-[11px] font-bold text-[#E2E8F0] shrink-0 whitespace-nowrap">
+                      {item.label}
+                    </span>
+                    <div className="flex-1 h-[7px] rounded-full bg-[#1E293B] overflow-hidden">
+                      {item.avg !== null && (
+                        <div
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{
+                            width: `${item.barPct}%`,
+                            backgroundColor: barColor,
+                            boxShadow: `0 0 8px ${barColor}55`,
+                          }}
+                        />
+                      )}
+                    </div>
+                    <span
+                      className={`w-[46px] text-right font-mono tabular-nums text-[11.5px] font-extrabold shrink-0 ${
+                        item.avg !== null ? 'text-white' : 'text-[#475569]'
+                      }`}
+                    >
+                      {valText}
+                    </span>
+                    <span className="w-[38px] text-right font-mono tabular-nums text-[10px] text-[#64748B] shrink-0">
+                      {item.sample > 0 ? `n=${item.sample}` : '—'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 

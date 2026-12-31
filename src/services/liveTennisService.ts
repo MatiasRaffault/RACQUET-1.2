@@ -12,22 +12,43 @@ import type {
   TournamentInfo,
 } from '../types/rapid';
 import { buildCareerYearlyStats } from '../data/careerYearlyStats';
+import { parseTennisStatsSnapshot } from './tennisStatsLocalService';
 import {
-  loadLocalTennisStats,
-  parseTennisStatsSnapshot,
-} from './tennisStatsLocalService';
-import {
+  applyMatchHistoryToRecord,
   applyPlayerDetailsToRecord,
   applyPlayerStatsToRecord,
+  buildRecordFromPlayerDetails,
   clearTennisStatsCache,
   extractRawTennisStatsId,
+  extractSpotlightPlayer,
+  getCombinedPlayerProfile,
   getPlayerDetails,
-  getPlayerList,
+  getPlayerMatchHistory,
+  getPlayerRankings,
   getPlayerStats,
+  getRawPlayerJson,
   getUpcomingMatches,
-  mergePlayerListIntoRecords,
+  mergePlayerRankingsIntoRecords,
   TennisStatsApiError,
+  type RawPlayerJsonBundle,
+  type TennisStatsSpotlightPlayer,
 } from './tennisStatsService';
+
+export const SPOTLIGHT_PLAYER_ID = 75;
+export const STATS_BATCH_TARGET = 50;
+export const STATS_BATCH_CONCURRENCY = 2;
+export const HISTORY_PRELOAD_TARGET = 50;
+export const HISTORY_PRELOAD_CONCURRENCY = 2;
+export const MATCH_HISTORY_LIMIT = 25;
+const BATCH_CHUNK_DELAY_MS = 120;
+const sleepMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export interface StatsBatchProgress {
+  completed: number;
+  total: number;
+  isLoading: boolean;
+  tour: RapidTour;
+}
 
 export const LIVE_POLL_INTERVAL_MS = 60_000;
 const REQUEST_TIMEOUT_MS = 12_000;
@@ -71,6 +92,11 @@ export interface LiveDataSnapshot {
   apiConnected?: boolean;
   apiWarning?: string | null;
   apiWarningKind?: 'cors' | 'unconfigured' | 'http' | null;
+  spotlightPlayer?: TennisStatsSpotlightPlayer | null;
+  spotlightStats?: PlayerRecord['playerStatsBySurface'] | null;
+  statsBatchProgress?: StatsBatchProgress;
+  historyBatchProgress?: StatsBatchProgress;
+  historyLoadingIds?: string[];
   revision: number;
 }
 
@@ -600,6 +626,10 @@ export interface UseLiveTennisDataResult extends LiveDataSnapshot {
   lastUpdatedTimeLabel: string;
   refreshNow: () => Promise<void>;
   enrichPlayer: (playerId: string) => Promise<void>;
+  getPlayerRawJson: (playerId: string) => Promise<RawPlayerJsonBundle | null>;
+  ensureTourStatsLoaded: (tour: RapidTour) => void;
+  ensureVisibleStatsLoaded: (tour: RapidTour, playerIds: string[]) => void;
+  ensureVisibleHistoryLoaded: (tour: RapidTour, playerIds: string[]) => void;
   applyMatchUpdate: (update: IncomingMatchUpdate) => void;
 }
 
@@ -644,58 +674,386 @@ export function useLiveTennisData(): UseLiveTennisDataResult {
     apiConnected: false,
     apiWarning: null,
     apiWarningKind: null,
+    spotlightPlayer: null,
+    spotlightStats: null,
+    statsBatchProgress: { completed: 0, total: 0, isLoading: false, tour: 'ATP' },
+    historyBatchProgress: { completed: 0, total: 0, isLoading: false, tour: 'ATP' },
+    historyLoadingIds: [],
     revision: 0,
   }));
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const inFlightRef = useRef(false);
   const enrichedIdsRef = useRef<Set<string>>(new Set());
+  const statsLoadedIdsRef = useRef<Set<string>>(new Set());
+  const historyLoadedIdsRef = useRef<Set<string>>(new Set());
+  const fullHistoryLoadedIdsRef = useRef<Set<string>>(new Set());
+  const historyInFlightIdsRef = useRef<Set<string>>(new Set());
+  const batchRunIdRef = useRef(0);
+  const historyBatchRunIdRef = useRef(0);
   const apiAvailableRef = useRef(false);
+  const rateLimitedRef = useRef(false);
+  const snapshotPlayersRef = useRef<PlayerRecord[]>([]);
+
+  useEffect(() => {
+    snapshotPlayersRef.current = snapshot.players;
+  }, [snapshot.players]);
+
+  const runStatsBatch = useCallback(
+    async (
+      basePlayers: PlayerRecord[],
+      tour: RapidTour,
+      forceRefresh = false,
+      priorityPlayerIds: string[] = []
+    ) => {
+      const tourPlayers = basePlayers.filter((p) => p.identity.tour === tour);
+      const rankedTop = [...tourPlayers]
+        .sort((a, b) => a.identity.latestRank - b.identity.latestRank)
+        .slice(0, STATS_BATCH_TARGET);
+
+      const seen = new Set<string>();
+      const candidates: PlayerRecord[] = [];
+      for (const pid of priorityPlayerIds) {
+        if (seen.has(pid)) continue;
+        const found = tourPlayers.find((p) => p.identity.playerId === pid);
+        if (found) {
+          seen.add(pid);
+          candidates.push(found);
+        }
+      }
+      for (const p of rankedTop) {
+        if (seen.has(p.identity.playerId)) continue;
+        seen.add(p.identity.playerId);
+        candidates.push(p);
+      }
+
+      const capped = candidates.slice(0, Math.max(STATS_BATCH_TARGET, priorityPlayerIds.length));
+      const pending = capped.filter((p) => {
+        if (forceRefresh) return Boolean(extractRawTennisStatsId(p.identity.playerId));
+        return (
+          !p.playerStatsBySurface?.All &&
+          !statsLoadedIdsRef.current.has(p.identity.playerId) &&
+          Boolean(extractRawTennisStatsId(p.identity.playerId))
+        );
+      });
+
+      const total = capped.filter((p) => Boolean(extractRawTennisStatsId(p.identity.playerId))).length;
+      const alreadyLoaded = total - pending.length;
+      if (total === 0 || pending.length === 0) {
+        setSnapshot((prev) => ({
+          ...prev,
+          statsBatchProgress: { completed: total, total, isLoading: false, tour },
+        }));
+        return;
+      }
+
+      const runId = ++batchRunIdRef.current;
+      let completed = alreadyLoaded;
+
+      setSnapshot((prev) => ({
+        ...prev,
+        statsBatchProgress: { completed, total, isLoading: true, tour },
+      }));
+
+      for (let i = 0; i < pending.length; i += STATS_BATCH_CONCURRENCY) {
+        if (batchRunIdRef.current !== runId) return;
+
+        const chunk = pending.slice(i, i + STATS_BATCH_CONCURRENCY);
+        const results = await Promise.all(
+          chunk.map(async (player) => {
+            const rawId = extractRawTennisStatsId(player.identity.playerId);
+            if (!rawId) return { playerId: player.identity.playerId, res: null, rateLimited: false };
+            try {
+              const res = await getPlayerStats(rawId, { forceRefresh });
+              return { playerId: player.identity.playerId, res, rateLimited: false };
+            } catch (err) {
+              const rateLimited = err instanceof TennisStatsApiError && err.status === 429;
+              return { playerId: player.identity.playerId, res: null, rateLimited };
+            }
+          })
+        );
+
+        if (batchRunIdRef.current !== runId) return;
+
+        const updates = new Map<string, NonNullable<(typeof results)[number]['res']>>();
+        let hitRateLimit = false;
+        for (const item of results) {
+          if (item.rateLimited) hitRateLimit = true;
+          if (item.res) {
+            statsLoadedIdsRef.current.add(item.playerId);
+            updates.set(item.playerId, item.res);
+          }
+        }
+
+        completed += chunk.length;
+        const isDone = completed >= total || hitRateLimit;
+        if (!isDone) await sleepMs(BATCH_CHUNK_DELAY_MS);
+
+        setSnapshot((prev) => {
+          let changed = false;
+          let statsCount = 0;
+          const nextPlayers = prev.players.map((rec) => {
+            const statsRes = updates.get(rec.identity.playerId);
+            if (statsRes) {
+              const updated = applyPlayerStatsToRecord(rec, statsRes);
+              if (updated !== rec) changed = true;
+              if (updated.playerStatsBySurface?.All) statsCount++;
+              return updated;
+            }
+            if (rec.playerStatsBySurface?.All) statsCount++;
+            return rec;
+          });
+
+          return {
+            ...prev,
+            players: changed ? nextPlayers : prev.players,
+            playerStatsCount: statsCount,
+            statsBatchProgress: { completed, total, isLoading: !isDone, tour },
+            revision: changed ? prev.revision + 1 : prev.revision,
+          };
+        });
+
+        if (hitRateLimit) {
+          rateLimitedRef.current = true;
+          return;
+        }
+      }
+    },
+    []
+  );
+
+  const loadPlayerHistory = useCallback(
+    async (
+      playerId: string,
+      forceRefresh = false,
+      mode: 'lite' | 'full' = 'full'
+    ): Promise<'ok' | 'rate_limited' | 'skipped' | 'error'> => {
+      if (!apiAvailableRef.current) return 'skipped';
+      if (!forceRefresh) {
+        if (mode === 'full' && fullHistoryLoadedIdsRef.current.has(playerId)) return 'skipped';
+        if (mode === 'lite' && historyLoadedIdsRef.current.has(playerId)) return 'skipped';
+      }
+      if (historyInFlightIdsRef.current.has(playerId)) return 'skipped';
+      const rawId = extractRawTennisStatsId(playerId);
+      if (!rawId) return 'skipped';
+
+      historyInFlightIdsRef.current.add(playerId);
+      setSnapshot((prev) => ({
+        ...prev,
+        historyLoadingIds: prev.historyLoadingIds?.includes(playerId)
+          ? prev.historyLoadingIds
+          : [...(prev.historyLoadingIds ?? []), playerId],
+      }));
+
+      try {
+        const histRes = await getPlayerMatchHistory(rawId, MATCH_HISTORY_LIMIT, {
+          forceRefresh,
+          mode,
+        });
+        historyLoadedIdsRef.current.add(playerId);
+        if (mode === 'full') fullHistoryLoadedIdsRef.current.add(playerId);
+        setSnapshot((prev) => {
+          const knownNames = new Map<string, string>();
+          for (const p of prev.players) {
+            knownNames.set(p.identity.playerId, p.identity.officialName);
+          }
+          let changed = false;
+          const nextPlayers = prev.players.map((rec) => {
+            if (rec.identity.playerId !== playerId) return rec;
+            const updated = applyMatchHistoryToRecord(rec, histRes, knownNames);
+            if (updated !== rec) changed = true;
+            return updated;
+          });
+          const nextLoading = (prev.historyLoadingIds ?? []).filter((id) => id !== playerId);
+          return {
+            ...prev,
+            players: changed ? nextPlayers : prev.players,
+            historyLoadingIds: nextLoading,
+            revision: changed ? prev.revision + 1 : prev.revision,
+          };
+        });
+        return 'ok';
+      } catch (err) {
+        setSnapshot((prev) => ({
+          ...prev,
+          historyLoadingIds: (prev.historyLoadingIds ?? []).filter((id) => id !== playerId),
+        }));
+        if (err instanceof TennisStatsApiError && err.status === 429) {
+          return 'rate_limited';
+        }
+        return 'error';
+      } finally {
+        historyInFlightIdsRef.current.delete(playerId);
+      }
+    },
+    []
+  );
+
+  const runHistoryBatch = useCallback(
+    async (
+      basePlayers: PlayerRecord[],
+      tour: RapidTour,
+      forceRefresh = false,
+      priorityPlayerIds: string[] = []
+    ) => {
+      const tourPlayers = basePlayers.filter((p) => p.identity.tour === tour);
+      const rankedTop = [...tourPlayers]
+        .sort((a, b) => a.identity.latestRank - b.identity.latestRank)
+        .slice(0, HISTORY_PRELOAD_TARGET);
+
+      const seen = new Set<string>();
+      const candidates: PlayerRecord[] = [];
+      for (const pid of priorityPlayerIds) {
+        if (seen.has(pid)) continue;
+        const found = tourPlayers.find((p) => p.identity.playerId === pid);
+        if (found) {
+          seen.add(pid);
+          candidates.push(found);
+        }
+      }
+      for (const p of rankedTop) {
+        if (seen.has(p.identity.playerId)) continue;
+        seen.add(p.identity.playerId);
+        candidates.push(p);
+      }
+
+      const capped = candidates.slice(0, Math.max(HISTORY_PRELOAD_TARGET, priorityPlayerIds.length));
+      const pending = capped.filter((p) => {
+        if (!extractRawTennisStatsId(p.identity.playerId)) return false;
+        if (forceRefresh) return true;
+        return !historyLoadedIdsRef.current.has(p.identity.playerId);
+      });
+
+      const total = capped.filter((p) => Boolean(extractRawTennisStatsId(p.identity.playerId))).length;
+      let completed = total - pending.length;
+
+      if (total === 0 || pending.length === 0) {
+        setSnapshot((prev) => ({
+          ...prev,
+          historyBatchProgress: { completed: total, total, isLoading: false, tour },
+        }));
+        return;
+      }
+
+      const runId = ++historyBatchRunIdRef.current;
+      setSnapshot((prev) => ({
+        ...prev,
+        historyBatchProgress: { completed, total, isLoading: true, tour },
+      }));
+
+      for (let i = 0; i < pending.length; i += HISTORY_PRELOAD_CONCURRENCY) {
+        if (historyBatchRunIdRef.current !== runId) return;
+        const chunk = pending.slice(i, i + HISTORY_PRELOAD_CONCURRENCY);
+        const statuses = await Promise.all(
+          chunk.map((p) => loadPlayerHistory(p.identity.playerId, forceRefresh, 'lite'))
+        );
+        if (historyBatchRunIdRef.current !== runId) return;
+        const hitRateLimit = statuses.includes('rate_limited');
+        completed = Math.min(total, completed + chunk.length);
+        const isDone = completed >= total || hitRateLimit;
+        setSnapshot((prev) => ({
+          ...prev,
+          historyBatchProgress: { completed, total, isLoading: !isDone, tour },
+        }));
+        if (hitRateLimit) {
+          rateLimitedRef.current = true;
+          return;
+        }
+        if (!isDone) await sleepMs(BATCH_CHUNK_DELAY_MS);
+      }
+    },
+    [loadPlayerHistory]
+  );
 
   const syncData = useCallback(async (forceRefresh = false) => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
+    rateLimitedRef.current = false;
 
     if (forceRefresh) {
+      batchRunIdRef.current++;
+      historyBatchRunIdRef.current++;
       clearTennisStatsCache();
       enrichedIdsRef.current.clear();
+      statsLoadedIdsRef.current.clear();
+      historyLoadedIdsRef.current.clear();
+      fullHistoryLoadedIdsRef.current.clear();
+      historyInFlightIdsRef.current.clear();
     }
 
     setSnapshot((prev) => ({
       ...prev,
       status: 'syncing',
       lastError: null,
-      statusMessage: forceRefresh
-        ? 'Sincronizando datos con TennisStats...'
-        : prev.players.length > 0
-        ? prev.statusMessage
-        : 'Conectando con TennisStats...',
+      apiWarning: null,
+      apiWarningKind: null,
+      statusMessage: 'Conectando con TennisStats...',
     }));
 
-    let fallbackWarning: string | null = null;
-    let fallbackKind: 'cors' | 'unconfigured' | 'http' | null = null;
-
-    // 1. Try live TennisStats API through secure server proxy (no browser CORS, key stays server-side)
+    // Strict live-only mode: NO silent fallbacks or mock datasets.
     try {
-      const [upcomingRes, playerListRes] = await Promise.all([
+      const [
+        upcomingRes,
+        atpRankingsRes,
+        wtaRankingsRes,
+        spotlightDetailsRes,
+        spotlightStatsRes,
+      ] = await Promise.all([
         getUpcomingMatches({ forceRefresh }),
-        getPlayerList(1, { forceRefresh }).catch(() => null),
+        getPlayerRankings('atp', { forceRefresh }).catch(() => null),
+        getPlayerRankings('wta', { forceRefresh }).catch(() => null),
+        getPlayerDetails(SPOTLIGHT_PLAYER_ID, { forceRefresh }),
+        getPlayerStats(SPOTLIGHT_PLAYER_ID, { forceRefresh }).catch(() => null),
       ]);
 
       const parsed = parseTennisStatsSnapshot(
         { updatedAt: new Date().toISOString(), overview: upcomingRes },
         Date.now()
       );
-      const mergedPlayers = playerListRes
-        ? mergePlayerListIntoRecords(parsed.players, playerListRes)
-        : parsed.players;
+      let mergedPlayers = mergePlayerRankingsIntoRecords(
+        parsed.players,
+        atpRankingsRes,
+        wtaRankingsRes
+      );
 
+      const spotlightPlayer = extractSpotlightPlayer(spotlightDetailsRes);
+      let spotlightStats: PlayerRecord['playerStatsBySurface'] | null = null;
+      let spotlightRecord = buildRecordFromPlayerDetails(spotlightDetailsRes);
+
+      if (spotlightRecord) {
+        const existingIdx = mergedPlayers.findIndex(
+          (p) =>
+            p.identity.playerId === spotlightRecord!.identity.playerId ||
+            p.identity.officialName.toLowerCase() ===
+              spotlightRecord!.identity.officialName.toLowerCase()
+        );
+        if (existingIdx >= 0) {
+          let updated = applyPlayerDetailsToRecord(
+            mergedPlayers[existingIdx],
+            spotlightDetailsRes
+          );
+          if (spotlightStatsRes) {
+            updated = applyPlayerStatsToRecord(updated, spotlightStatsRes);
+          }
+          spotlightStats = updated.playerStatsBySurface ?? null;
+          mergedPlayers = mergedPlayers.map((p, idx) => (idx === existingIdx ? updated : p));
+          enrichedIdsRef.current.add(updated.identity.playerId);
+        } else {
+          if (spotlightStatsRes) {
+            spotlightRecord = applyPlayerStatsToRecord(spotlightRecord, spotlightStatsRes);
+          }
+          spotlightStats = spotlightRecord.playerStatsBySurface ?? null;
+          mergedPlayers = [spotlightRecord, ...mergedPlayers].sort(
+            (a, b) => a.identity.latestRank - b.identity.latestRank
+          );
+          enrichedIdsRef.current.add(spotlightRecord.identity.playerId);
+        }
+      }
+
+      const realStatsCount = mergedPlayers.filter((p) => Boolean(p.playerStatsBySurface?.All)).length;
       apiAvailableRef.current = true;
       const syncedAt = Date.now();
       setNowMs(syncedAt);
-      const statsLabel =
-        parsed.playerStatsCount > 0
-          ? ` · ${parsed.playerStatsCount} con stats L12`
-          : '';
+
       setSnapshot((prev) => ({
         status: 'live',
         sourceMode: 'api',
@@ -705,82 +1063,88 @@ export function useLiveTennisData(): UseLiveTennisDataResult {
         tournaments: parsed.tournaments,
         lastUpdatedAt: syncedAt,
         lastError: null,
-        statusMessage: `TennisStats API · ${parsed.matchCount} partidos (${parsed.liveMatchCount} en vivo) · ${parsed.tournamentCount} torneos${statsLabel}`,
+        statusMessage: `Conectado a TennisStats · ${parsed.matchCount} partidos (${parsed.liveMatchCount} en vivo) · ${parsed.tournamentCount} torneos`,
         configured: true,
         loadedYears: { ATP: [2026, 2027], WTA: [2026, 2027] },
         matchCount: parsed.matchCount,
         liveMatchCount: parsed.liveMatchCount,
         tournamentCount: parsed.tournamentCount,
-        playerStatsCount: parsed.playerStatsCount,
+        playerStatsCount: realStatsCount,
         apiConnected: true,
         apiWarning: null,
         apiWarningKind: null,
+        spotlightPlayer,
+        spotlightStats,
+        statsBatchProgress: {
+          completed: mergedPlayers.filter(
+            (p) => p.identity.tour === 'ATP' && Boolean(p.playerStatsBySurface?.All)
+          ).length,
+          total: Math.min(
+            STATS_BATCH_TARGET,
+            mergedPlayers.filter((p) => p.identity.tour === 'ATP').length
+          ),
+          isLoading: true,
+          tour: 'ATP',
+        },
+        historyBatchProgress: {
+          completed: mergedPlayers.filter(
+            (p) =>
+              p.identity.tour === 'ATP' &&
+              historyLoadedIdsRef.current.has(p.identity.playerId)
+          ).length,
+          total: Math.min(
+            HISTORY_PRELOAD_TARGET,
+            mergedPlayers.filter((p) => p.identity.tour === 'ATP').length
+          ),
+          isLoading: true,
+          tour: 'ATP',
+        },
         revision: prev.revision + 1,
       }));
-      inFlightRef.current = false;
-      return;
+
+      // Load spotlight player (Alcaraz) full 25-match history first so Players charts have full box scores,
+      // then run the 50-player stats batch, followed sequentially by the lite streak history batch
+      // (1 upstream call per player instead of ~45 — avoids triggering TennisStats rate limits).
+      const spotlightPlayerId = spotlightRecord?.identity.playerId ?? `TS:ATP:${SPOTLIGHT_PLAYER_ID}`;
+      void loadPlayerHistory(spotlightPlayerId, forceRefresh, 'full')
+        .then(() => runStatsBatch(mergedPlayers, 'ATP', forceRefresh))
+        .then(() => runHistoryBatch(mergedPlayers, 'ATP', forceRefresh));
     } catch (err) {
       apiAvailableRef.current = false;
-      if (err instanceof TennisStatsApiError) {
-        fallbackKind = err.kind === 'invalid_response' ? 'http' : err.kind;
-        fallbackWarning = err.message;
-      } else {
-        fallbackKind = 'http';
-        fallbackWarning =
-          err instanceof Error
-            ? err.message
-            : 'No se pudo conectar con la API de TennisStats.';
-      }
-    }
-
-    // 2. Safe fallback: GitHub raw JSON -> local /data/tennisstats.json
-    try {
-      const local = await loadLocalTennisStats();
-      const syncedAt = Date.now();
-      setNowMs(syncedAt);
-      const originLabel =
-        local.sourceOrigin === 'remote'
-          ? 'TennisStats GitHub raw'
-          : 'TennisStats JSON local';
-      const statsLabel =
-        local.playerStatsCount > 0
-          ? ` · ${local.playerStatsCount} con stats L12`
-          : '';
+      const kind: 'cors' | 'unconfigured' | 'http' =
+        err instanceof TennisStatsApiError
+          ? err.kind === 'invalid_response'
+            ? 'http'
+            : err.kind
+          : 'http';
+      const exactError =
+        err instanceof Error
+          ? err.message
+          : 'No se pudo conectar con la API de TennisStats.';
       setSnapshot((prev) => ({
-        status: 'local',
-        sourceMode: 'local',
-        players: local.players,
-        featuredMatches: local.featuredMatches,
-        news: local.news,
-        tournaments: local.tournaments,
-        lastUpdatedAt: local.fetchedAt,
-        lastError: null,
-        statusMessage: `${originLabel} · ${local.matchCount} partidos (${local.liveMatchCount} en vivo) · ${local.tournamentCount} torneos${statsLabel}`,
-        configured: fallbackKind !== 'unconfigured',
-        loadedYears: { ATP: [2026, 2027], WTA: [2026, 2027] },
-        matchCount: local.matchCount,
-        liveMatchCount: local.liveMatchCount,
-        tournamentCount: local.tournamentCount,
-        playerStatsCount: local.playerStatsCount,
-        apiConnected: false,
-        apiWarning: fallbackWarning,
-        apiWarningKind: fallbackKind,
-        revision: prev.revision + 1,
-      }));
-    } catch (fallbackErr) {
-      const msg =
-        fallbackErr instanceof Error
-          ? fallbackErr.message
-          : fallbackWarning ?? 'No se pudo cargar TennisStats ni el respaldo local.';
-      setSnapshot((prev) => ({
-        ...prev,
         status: 'error',
         sourceMode: 'none',
-        lastError: msg,
+        players: [],
+        featuredMatches: [],
+        news: [],
+        tournaments: [],
+        lastUpdatedAt: Date.now(),
+        lastError: exactError,
+        statusMessage: exactError,
+        configured: kind !== 'unconfigured',
+        loadedYears: { ATP: [], WTA: [] },
+        matchCount: 0,
+        liveMatchCount: 0,
+        tournamentCount: 0,
+        playerStatsCount: 0,
         apiConnected: false,
-        apiWarning: fallbackWarning ?? msg,
-        apiWarningKind: fallbackKind ?? 'http',
-        statusMessage: `Error de sincronización: ${msg}`,
+        apiWarning: exactError,
+        apiWarningKind: kind,
+        spotlightPlayer: null,
+        spotlightStats: null,
+        statsBatchProgress: { completed: 0, total: 0, isLoading: false, tour: 'ATP' },
+        historyBatchProgress: { completed: 0, total: 0, isLoading: false, tour: 'ATP' },
+        revision: prev.revision + 1,
       }));
     } finally {
       inFlightRef.current = false;
@@ -793,16 +1157,20 @@ export function useLiveTennisData(): UseLiveTennisDataResult {
 
   const enrichPlayer = useCallback(async (playerId: string) => {
     if (!apiAvailableRef.current) return;
-    if (enrichedIdsRef.current.has(playerId)) return;
     const rawId = extractRawTennisStatsId(playerId);
     if (!rawId) return;
 
+    // Always ensure the player's full 25-match history (box scores + rival ranks) is loaded when inspected
+    if (!fullHistoryLoadedIdsRef.current.has(playerId)) {
+      void loadPlayerHistory(playerId, false, 'full');
+    }
+
+    if (enrichedIdsRef.current.has(playerId)) return;
     enrichedIdsRef.current.add(playerId);
     try {
-      const [detailsRes, statsRes] = await Promise.all([
-        getPlayerDetails(rawId).catch(() => null),
-        getPlayerStats(rawId).catch(() => null),
-      ]);
+      const profile = await getCombinedPlayerProfile(rawId);
+      const detailsRes = profile.details;
+      const statsRes = profile.stats;
       if (!detailsRes && !statsRes) return;
 
       setSnapshot((prev) => {
@@ -831,7 +1199,16 @@ export function useLiveTennisData(): UseLiveTennisDataResult {
     } catch {
       enrichedIdsRef.current.delete(playerId);
     }
-  }, []);
+  }, [loadPlayerHistory]);
+
+  const fetchPlayerRawJson = useCallback(
+    async (playerId: string): Promise<RawPlayerJsonBundle | null> => {
+      const rawId = extractRawTennisStatsId(playerId);
+      if (!rawId) return null;
+      return getRawPlayerJson(rawId);
+    },
+    []
+  );
 
   const applyMatchUpdate = useCallback((update: IncomingMatchUpdate) => {
     setSnapshot((prev) => {
@@ -847,6 +1224,80 @@ export function useLiveTennisData(): UseLiveTennisDataResult {
     });
   }, []);
 
+  const ensureTourStatsLoaded = useCallback(
+    (tour: RapidTour) => {
+      if (!apiAvailableRef.current || rateLimitedRef.current) return;
+      const currentPlayers = snapshotPlayersRef.current;
+      if (currentPlayers.length === 0) return;
+      void runStatsBatch(currentPlayers, tour, false).then(() => {
+        if (!rateLimitedRef.current) {
+          return runHistoryBatch(currentPlayers, tour, false);
+        }
+      });
+    },
+    [runStatsBatch, runHistoryBatch]
+  );
+
+  const ensureVisibleStatsLoaded = useCallback(
+    (tour: RapidTour, playerIds: string[]) => {
+      if (!apiAvailableRef.current || rateLimitedRef.current) return;
+      const currentPlayers = snapshotPlayersRef.current;
+      if (currentPlayers.length === 0 || playerIds.length === 0) return;
+
+      const rankedTopIds = new Set(
+        currentPlayers
+          .filter((p) => p.identity.tour === tour)
+          .sort((a, b) => a.identity.latestRank - b.identity.latestRank)
+          .slice(0, STATS_BATCH_TARGET)
+          .map((p) => p.identity.playerId)
+      );
+
+      // Page 1 top-50 is owned sequentially by syncData / ensureTourStatsLoaded.
+      // Only trigger an explicit batch when viewing players outside the default top-50 (e.g. Page 2 or filtered).
+      const hasNonDefaultIds = playerIds.some((pid) => {
+        if (!extractRawTennisStatsId(pid)) return false;
+        if (statsLoadedIdsRef.current.has(pid)) return false;
+        const rec = currentPlayers.find((p) => p.identity.playerId === pid);
+        if (!rec || rec.playerStatsBySurface?.All) return false;
+        return !rankedTopIds.has(pid);
+      });
+      if (!hasNonDefaultIds) return;
+      void runStatsBatch(currentPlayers, tour, false, playerIds).then(() => {
+        if (!rateLimitedRef.current) {
+          return runHistoryBatch(currentPlayers, tour, false, playerIds);
+        }
+      });
+    },
+    [runStatsBatch, runHistoryBatch]
+  );
+
+  const ensureVisibleHistoryLoaded = useCallback(
+    (tour: RapidTour, playerIds: string[]) => {
+      if (!apiAvailableRef.current || rateLimitedRef.current) return;
+      const currentPlayers = snapshotPlayersRef.current;
+      if (currentPlayers.length === 0 || playerIds.length === 0) return;
+
+      const rankedTopIds = new Set(
+        currentPlayers
+          .filter((p) => p.identity.tour === tour)
+          .sort((a, b) => a.identity.latestRank - b.identity.latestRank)
+          .slice(0, HISTORY_PRELOAD_TARGET)
+          .map((p) => p.identity.playerId)
+      );
+
+      const missingOutsideDefault = playerIds.some((pid) => {
+        if (!extractRawTennisStatsId(pid)) return false;
+        if (historyLoadedIdsRef.current.has(pid) || historyInFlightIdsRef.current.has(pid)) {
+          return false;
+        }
+        return !rankedTopIds.has(pid);
+      });
+      if (!missingOutsideDefault) return;
+      void runHistoryBatch(currentPlayers, tour, false, playerIds);
+    },
+    [runHistoryBatch]
+  );
+
   useEffect(() => {
     void syncData(false);
   }, [syncData]);
@@ -858,6 +1309,10 @@ export function useLiveTennisData(): UseLiveTennisDataResult {
     lastUpdatedTimeLabel: formatTimeLabel(snapshot.lastUpdatedAt),
     refreshNow,
     enrichPlayer,
+    getPlayerRawJson: fetchPlayerRawJson,
+    ensureTourStatsLoaded,
+    ensureVisibleStatsLoaded,
+    ensureVisibleHistoryLoaded,
     applyMatchUpdate,
   };
 }
