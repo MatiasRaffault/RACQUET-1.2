@@ -19,6 +19,8 @@ interface TopbarProps {
   liveStatus?: LiveSyncStatus;
   sourceMode?: DataSourceMode;
   secondsAgoLabel?: string;
+  lastUpdatedTimeLabel?: string;
+  apiWarningKind?: 'cors' | 'unconfigured' | 'http' | null;
   liveStatusMessage?: string;
   onRefreshLive?: () => void;
 }
@@ -68,6 +70,8 @@ export const Topbar: React.FC<TopbarProps> = ({
   liveStatus = 'unconfigured',
   sourceMode = 'none',
   secondsAgoLabel = '—',
+  lastUpdatedTimeLabel = '—',
+  apiWarningKind = null,
   liveStatusMessage = 'Fuente real no configurada (requiere API Key)',
   onRefreshLive,
 }) => {
@@ -308,43 +312,51 @@ export const Topbar: React.FC<TopbarProps> = ({
         <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
           <div
             data-testid="live-data-status"
-            title={liveStatusMessage}
+            title={
+              lastUpdatedTimeLabel && lastUpdatedTimeLabel !== '—'
+                ? `${liveStatusMessage} · Última act.: ${lastUpdatedTimeLabel}`
+                : liveStatusMessage
+            }
             className={`hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-[11px] font-medium whitespace-nowrap ${
-              liveStatus === 'live' || liveStatus === 'sackmann' || liveStatus === 'local'
+              liveStatus === 'error' || apiWarningKind === 'cors'
+                ? 'bg-[#F43F5E]/10 border-[#F43F5E]/35 text-[#FB7185]'
+                : liveStatus === 'live' || liveStatus === 'sackmann' || liveStatus === 'local'
                 ? 'bg-[#00F5B8]/10 border-[#00F5B8]/35 text-[#00F5B8]'
                 : liveStatus === 'syncing'
                 ? 'bg-[#0EA5E9]/10 border-[#0EA5E9]/35 text-[#38BDF8]'
-                : liveStatus === 'error'
-                ? 'bg-[#F43F5E]/10 border-[#F43F5E]/35 text-[#FB7185]'
                 : 'bg-[#F59E0B]/10 border-[#F59E0B]/35 text-[#FBBF24]'
             }`}
           >
             <span
               className={`w-2 h-2 rounded-full shrink-0 ${
-                liveStatus === 'live' || liveStatus === 'sackmann' || liveStatus === 'local'
+                liveStatus === 'error' || apiWarningKind === 'cors'
+                  ? 'bg-[#F43F5E] shadow-[0_0_8px_rgba(244,63,94,0.85)]'
+                  : liveStatus === 'live' || liveStatus === 'sackmann' || liveStatus === 'local'
                   ? 'bg-[#00F5B8] shadow-[0_0_8px_rgba(0,245,184,0.85)]'
                   : liveStatus === 'syncing'
                   ? 'bg-[#38BDF8] animate-pulse'
-                  : liveStatus === 'error'
-                  ? 'bg-[#F43F5E]'
                   : 'bg-[#F59E0B] shadow-[0_0_8px_rgba(245,158,11,0.75)]'
               }`}
               aria-hidden="true"
             />
             <span className="tabular-nums">
-              {liveStatus === 'local'
-                ? 'TennisStats · JSON local'
-                : liveStatus === 'live'
-                ? sourceMode === 'hybrid'
+              {liveStatus === 'live'
+                ? sourceMode === 'api'
+                  ? `TennisStats API${lastUpdatedTimeLabel && lastUpdatedTimeLabel !== '—' ? ` · ${lastUpdatedTimeLabel}` : ''}`
+                  : sourceMode === 'hybrid'
                   ? 'En vivo + Tennis Abstract'
                   : `En vivo · Actualizado hace ${secondsAgoLabel}`
+                : liveStatus === 'local'
+                ? liveStatusMessage?.includes('GitHub')
+                  ? `TennisStats · GitHub${lastUpdatedTimeLabel && lastUpdatedTimeLabel !== '—' ? ` · ${lastUpdatedTimeLabel}` : ''}`
+                  : `TennisStats · Respaldo${lastUpdatedTimeLabel && lastUpdatedTimeLabel !== '—' ? ` · ${lastUpdatedTimeLabel}` : ''}`
                 : liveStatus === 'sackmann'
                 ? 'Tennis Abstract · Datos reales'
                 : liveStatus === 'syncing'
-                ? 'Sincronizando datos locales...'
+                ? 'Sincronizando...'
                 : liveStatus === 'error'
                 ? 'Error de sincronización'
-                : 'Fuente real no configurada (requiere API Key)'}
+                : 'Sin conexión API'}
             </span>
           </div>
 
@@ -355,13 +367,15 @@ export const Topbar: React.FC<TopbarProps> = ({
               disabled={liveStatus === 'syncing'}
               data-testid="live-refresh-button"
               className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg bg-[#0B1120] border border-white/[0.1] hover:border-[#00F5B8]/45 hover:text-white text-[11px] font-semibold text-[#CBD5E1] transition-colors whitespace-nowrap disabled:opacity-60 cursor-pointer"
-              title="Actualizar ahora desde la fuente real"
+              title="Sincronizar datos desde TennisStats (ignora caché de 15 min)"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 shrink-0 ${liveStatus === 'syncing' ? 'animate-spin text-[#38BDF8]' : ''}`}
                 aria-hidden="true"
               />
-              <span className="hidden xl:inline">Actualizar ahora</span>
+              <span className="hidden xl:inline">
+                {liveStatus === 'syncing' ? 'Sincronizando...' : 'Sincronizar datos'}
+              </span>
             </button>
           )}
 

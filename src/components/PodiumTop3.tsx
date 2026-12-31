@@ -57,7 +57,7 @@ export const PodiumTop3: React.FC<PodiumTop3Props> = ({
           className="rounded-xl border border-[#00F5B8]/30 bg-[#00F5B8]/[0.06] px-3.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs"
         >
           <span className="text-[#CBD5E1]">
-            <strong className="text-[#00F5B8] font-semibold">TennisStats JSON local cargado:</strong>{' '}
+            <strong className="text-[#00F5B8] font-semibold">TennisStats cargado:</strong>{' '}
             {localFeedNotice ??
               `El feed de próximos partidos no incluye box-score de "${metricDef.label}". Mostrando el Top 3 real por Forma U12 disponible.`}
           </span>

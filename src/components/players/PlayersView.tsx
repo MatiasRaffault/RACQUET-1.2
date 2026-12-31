@@ -74,6 +74,7 @@ export interface PlayersViewProps {
     playerA: string;
     playerB: string;
   }>;
+  onEnrichPlayer?: (playerId: string) => void;
 }
 
 const RIVAL_TIER_LABELS: Record<RivalTierId, string> = {
@@ -90,6 +91,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
   initialTab = 'gauge',
   navNonce = 0,
   featuredMatches = [],
+  onEnrichPlayer,
 }) => {
   const tourPlayers = useMemo(
     () =>
@@ -105,6 +107,12 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     }
     return tourPlayers[0]?.identity.playerId ?? '';
   });
+
+  useEffect(() => {
+    if (selectedId && onEnrichPlayer) {
+      onEnrichPlayer(selectedId);
+    }
+  }, [selectedId, onEnrichPlayer]);
 
   const [rivalId, setRivalId] = useState<string>('');
   const [mode, setMode] = useState<PlayerPropsMode>('DATA_BET');

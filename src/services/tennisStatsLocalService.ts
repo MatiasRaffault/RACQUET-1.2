@@ -176,7 +176,7 @@ const COUNTRY_NAME_TO_ISO2: Record<string, string> = {
   uae: 'AE',
 };
 
-const ISO2_TO_COUNTRY_NAME: Record<string, string> = {
+export const ISO2_TO_COUNTRY_NAME: Record<string, string> = {
   AR: 'Argentina',
   AT: 'Austria',
   AU: 'Australia',
@@ -232,7 +232,7 @@ const ISO2_TO_COUNTRY_NAME: Record<string, string> = {
   ZA: 'South Africa',
 };
 
-function normalizeCountryCode(raw: string | null | undefined): string {
+export function normalizeCountryCode(raw: string | null | undefined): string {
   if (!raw || typeof raw !== 'string') return '';
   const cleaned = raw.trim().toLowerCase();
   if (!cleaned) return '';
@@ -454,13 +454,31 @@ function extractStatValue(
 
   if (!isPlainObject(raw)) return null;
 
-  // Prefer explicit percentage/per-match/average fields
+  // Prefer explicit percentage/per-match/average fields (including TennisStats API v1 field names)
   if (opts.isPercent) {
-    for (const key of ['percent', 'percentage', 'pct', 'win_rate', 'rate', 'value', 'avg', 'average', 'mean']) {
+    for (const key of [
+      'average_percentage_for',
+      'percent',
+      'percentage',
+      'pct',
+      'win_rate',
+      'rate',
+      'average_value_for',
+      'value',
+      'value_avg',
+      'avg',
+      'average',
+      'mean',
+    ]) {
       if (key in raw) {
         const n = toFiniteNumber(raw[key]);
         if (n !== null) {
-          if ((key === 'rate' || opts.scaleUnitInterval) && n > 0 && n <= 1) {
+          if (
+            (key === 'rate' ||
+              (opts.scaleUnitInterval && key !== 'average_percentage_for' && key !== 'average_value_for')) &&
+            n > 0 &&
+            n <= 1
+          ) {
             return n * 100;
           }
           return n;
@@ -468,7 +486,7 @@ function extractStatValue(
       }
     }
   } else {
-    for (const key of ['per_match', 'avg', 'average', 'mean', 'value']) {
+    for (const key of ['value_avg', 'per_match', 'avg', 'average', 'mean', 'value']) {
       if (key in raw) {
         const n = toFiniteNumber(raw[key]);
         if (n !== null) return n;
@@ -617,7 +635,11 @@ function buildPlayerStatsAggregateForSurface(
   const top = maybeParseJsonObject(rawEntry);
   if (!top) return null;
 
-  const unwrapped = isPlainObject(top.data)
+  const unwrapped = Array.isArray(top.data)
+    ? isPlainObject(top.data[0])
+      ? top.data[0]
+      : top
+    : isPlainObject(top.data)
     ? top.data
     : isPlainObject(top.stats)
     ? top.stats
@@ -749,11 +771,16 @@ function buildPlayerStatsAggregateForSurface(
     return null;
   }
 
-  // Extract optional sample match count if present
+  // Extract optional sample match count if present (including per-metric `number_of_match_with_data`)
+  const spwNode = getField('service_points_won');
+  const acesNode = getField('aces');
   const sampleMatches =
+    toFiniteNumber(activeNode?.number_of_match_with_data) ??
     toFiniteNumber(activeNode?.matches) ??
     toFiniteNumber(activeNode?.matches_played) ??
     toFiniteNumber(activeNode?.total_matches) ??
+    (isPlainObject(spwNode) ? toFiniteNumber(spwNode.number_of_match_with_data) : null) ??
+    (isPlainObject(acesNode) ? toFiniteNumber(acesNode.number_of_match_with_data) : null) ??
     toFiniteNumber(unwrapped.matches_played) ??
     toFiniteNumber(unwrapped.matches) ??
     null;
@@ -934,7 +961,7 @@ function buildPlayerStatsAggregateForSurface(
   };
 }
 
-function buildPlayerStatsBySurface(
+export function buildPlayerStatsBySurface(
   rawEntry: unknown,
   tour: RapidTour
 ): Partial<Record<LiveSurfaceKey, PlayerStatsAggregateSummary>> | undefined {

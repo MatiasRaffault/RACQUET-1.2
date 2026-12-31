@@ -196,7 +196,11 @@ export default function App() {
   }, [rows]);
 
   const handleToggleExpandRow = (playerId: string) => {
-    setExpandedPlayerId((prev) => (prev === playerId ? null : playerId));
+    setExpandedPlayerId((prev) => {
+      const next = prev === playerId ? null : playerId;
+      if (next) void liveData.enrichPlayer(next);
+      return next;
+    });
   };
 
   const handleSelectPodiumPlayer = (playerId: string) => {
@@ -208,7 +212,10 @@ export default function App() {
   };
 
   const handleOpenPropsForPlayer = (playerId?: string) => {
-    if (playerId) setPropsSelectedPlayerId(playerId);
+    if (playerId) {
+      setPropsSelectedPlayerId(playerId);
+      void liveData.enrichPlayer(playerId);
+    }
     setPropsInitialTab('gauge');
     setPropsNavNonce((n) => n + 1);
     setActiveRoute('playerProps');
@@ -216,6 +223,7 @@ export default function App() {
 
   const handleOpenDnaForPlayer = (playerId: string) => {
     setPropsSelectedPlayerId(playerId);
+    void liveData.enrichPlayer(playerId);
     setPropsInitialTab('dna');
     setPropsNavNonce((n) => n + 1);
     setActiveRoute('playerProps');
@@ -265,6 +273,7 @@ export default function App() {
             }));
           }
           setPropsSelectedPlayerId(player.identity.playerId);
+          void liveData.enrichPlayer(player.identity.playerId);
           setPlayersSearch('');
           setActiveRoute('playerProps');
         }}
@@ -275,6 +284,8 @@ export default function App() {
         liveStatus={liveData.status}
         sourceMode={liveData.sourceMode}
         secondsAgoLabel={liveData.secondsAgoLabel}
+        lastUpdatedTimeLabel={liveData.lastUpdatedTimeLabel}
+        apiWarningKind={liveData.apiWarningKind}
         liveStatusMessage={liveData.statusMessage}
         onRefreshLive={() => void liveData.refreshNow()}
       />
@@ -290,6 +301,30 @@ export default function App() {
         />
 
         <main className={`flex-1 min-w-0 overflow-x-hidden ${activeRoute === 'topIndex' ? 'py-2.5 lg:py-3' : activeRoute === 'playerProps' ? 'px-4 py-2.5 lg:px-5 lg:py-3' : 'p-4 lg:p-6'}`}>
+          {liveData.apiWarning && activePlayers.length > 0 && (
+            <div
+              data-testid="tennisstats-api-warning"
+              className={`max-w-[1380px] mx-auto mb-2.5 px-4 py-2 rounded-xl border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                liveData.apiWarningKind === 'cors'
+                  ? 'border-[#F43F5E]/40 bg-[#F43F5E]/[0.08] text-[#FECDD3]'
+                  : 'border-[#F59E0B]/35 bg-[#F59E0B]/[0.08] text-[#FDE68A]'
+              }`}
+            >
+              <span>
+                <strong className="font-semibold">
+                  {liveData.apiWarningKind === 'cors'
+                    ? 'Aviso CORS / Red:'
+                    : liveData.apiWarningKind === 'unconfigured'
+                    ? 'API directa pendiente de configurar:'
+                    : 'Respaldo activo:'}
+                </strong>{' '}
+                {liveData.apiWarning}
+              </span>
+              <span className="font-mono text-[10.5px] opacity-80 whitespace-nowrap">
+                Respaldo activo · {liveData.lastUpdatedTimeLabel}
+              </span>
+            </div>
+          )}
           {activeRoute === 'topIndex' && (
             <div className="max-w-[1380px] w-full mx-auto px-5 space-y-3">
               {/* Module 3: Unified Horizontal Toolbar */}
@@ -320,7 +355,7 @@ export default function App() {
                       liveData.status === 'local'
                         ? (liveData.playerStatsCount ?? 0) > 0
                           ? `La métrica "${activeMetricDef.label}" no está incluida en playerStats (last12). Probá SPW, RPW, % Hold, % Break, DR, Aces, DF, BP Salv.% o BP Conv.%. Mostrando Top 3 por Forma U12.`
-                          : `${liveData.matchCount} partidos (${liveData.liveMatchCount ?? 0} en vivo) en ${liveData.tournamentCount ?? activeTournaments.length} torneos. El snapshot local aún no contiene playerStats (/player-stats last12), así que mostramos el Top 3 real por Forma U12.`
+                          : `${liveData.matchCount} partidos (${liveData.liveMatchCount ?? 0} en vivo) en ${liveData.tournamentCount ?? activeTournaments.length} torneos. El snapshot actual aún no contiene playerStats (/player-stats last12), así que mostramos el Top 3 real por Forma U12.`
                         : undefined
                     }
                   />
@@ -403,6 +438,7 @@ export default function App() {
                 initialTab={propsInitialTab}
                 navNonce={propsNavNonce}
                 featuredMatches={activeFeaturedMatches}
+                onEnrichPlayer={liveData.enrichPlayer}
               />
             )
           )}
