@@ -302,10 +302,63 @@ const WTA_HEADSHOT_URLS: Record<string, string> = {
     'https://photoresources.wtatennis.com/photo-resources/2026/04/08/8bbf347c-157b-46ad-8aae-9e3a60eb0be2/Osaka-Torso_319998.png?width=520', // Naomi Osaka (319998)
 };
 
+function normalizePortraitToken(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function buildNameCatalog(catalog: Record<number, string>): Array<{ key: string; tokens: string[]; url: string }> {
+  return Object.values(catalog).map((url) => {
+    const file = url.split('/').pop() ?? '';
+    const stripped = file
+      .replace(/^\d+_/, '')
+      .replace(/_[a-f0-9]{8}\.png$/i, '')
+      .replace(/_/g, ' ');
+    const key = normalizePortraitToken(stripped);
+    return { key, tokens: key.split(' ').filter(Boolean), url };
+  });
+}
+
+const ATP_PORTRAIT_BY_NAME = buildNameCatalog(LOCAL_ATP_PORTRAIT_CATALOG);
+const WTA_PORTRAIT_BY_NAME = buildNameCatalog(LOCAL_WTA_PORTRAIT_CATALOG);
+
+function findLocalPortraitByName(player: PlayerIdentity): string | null {
+  const catalog = player.tour === 'WTA' ? WTA_PORTRAIT_BY_NAME : ATP_PORTRAIT_BY_NAME;
+  const full = normalizePortraitToken(player.officialName);
+  const fullTokens = full.split(' ').filter(Boolean);
+  if (fullTokens.length === 0) return null;
+
+  // 1. Exact full name match
+  const exact = catalog.find((entry) => entry.key === full);
+  if (exact) return exact.url;
+
+  // 2. Match last name (+ first name initial/token if catalog has multiple words)
+  const last = fullTokens[fullTokens.length - 1];
+  const first = fullTokens[0];
+  const matchingLast = catalog.filter((entry) => entry.tokens[entry.tokens.length - 1] === last);
+  if (matchingLast.length === 1) {
+    const only = matchingLast[0];
+    if (only.tokens.length === 1 || only.tokens[0] === first) return only.url;
+  }
+  const fullContains = matchingLast.find((entry) =>
+    entry.tokens.every((t) => fullTokens.includes(t))
+  );
+  if (fullContains) return fullContains.url;
+  return null;
+}
+
 function getPlayerHeadshotInfo(player: PlayerIdentity): { url: string; isLocalCutout: boolean } | null {
   const localUrl = LOCAL_ATP_PORTRAITS[player.playerId] ?? LOCAL_WTA_PORTRAITS[player.playerId];
   if (localUrl) {
     return { url: localUrl, isLocalCutout: true };
+  }
+  const byName = findLocalPortraitByName(player);
+  if (byName) {
+    return { url: byName, isLocalCutout: true };
   }
   const atpId = ATP_HEADSHOT_IDS[player.playerId];
   if (atpId) {

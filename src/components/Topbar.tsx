@@ -273,7 +273,7 @@ export const Topbar: React.FC<TopbarProps> = ({
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           <span className="font-mono text-[11px] font-bold text-slate-400 tabular-nums w-7 shrink-0">
-                            #{p.identity.latestRank}
+                            {p.identity.latestRank >= 999 ? 'S/R' : `#${p.identity.latestRank}`}
                           </span>
                           <CountryFlag
                             code={p.identity.nationality}
@@ -310,7 +310,7 @@ export const Topbar: React.FC<TopbarProps> = ({
             data-testid="live-data-status"
             title={liveStatusMessage}
             className={`hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-[11px] font-medium whitespace-nowrap ${
-              liveStatus === 'live' || liveStatus === 'sackmann'
+              liveStatus === 'live' || liveStatus === 'sackmann' || liveStatus === 'local'
                 ? 'bg-[#00F5B8]/10 border-[#00F5B8]/35 text-[#00F5B8]'
                 : liveStatus === 'syncing'
                 ? 'bg-[#0EA5E9]/10 border-[#0EA5E9]/35 text-[#38BDF8]'
@@ -321,7 +321,7 @@ export const Topbar: React.FC<TopbarProps> = ({
           >
             <span
               className={`w-2 h-2 rounded-full shrink-0 ${
-                liveStatus === 'live' || liveStatus === 'sackmann'
+                liveStatus === 'live' || liveStatus === 'sackmann' || liveStatus === 'local'
                   ? 'bg-[#00F5B8] shadow-[0_0_8px_rgba(0,245,184,0.85)]'
                   : liveStatus === 'syncing'
                   ? 'bg-[#38BDF8] animate-pulse'
@@ -332,14 +332,16 @@ export const Topbar: React.FC<TopbarProps> = ({
               aria-hidden="true"
             />
             <span className="tabular-nums">
-              {liveStatus === 'live'
+              {liveStatus === 'local'
+                ? 'TennisStats · JSON local'
+                : liveStatus === 'live'
                 ? sourceMode === 'hybrid'
                   ? 'En vivo + Tennis Abstract'
                   : `En vivo · Actualizado hace ${secondsAgoLabel}`
                 : liveStatus === 'sackmann'
                 ? 'Tennis Abstract · Datos reales'
                 : liveStatus === 'syncing'
-                ? 'Sincronizando datos reales...'
+                ? 'Sincronizando datos locales...'
                 : liveStatus === 'error'
                 ? 'Error de sincronización'
                 : 'Fuente real no configurada (requiere API Key)'}

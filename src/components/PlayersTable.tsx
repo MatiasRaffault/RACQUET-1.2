@@ -575,9 +575,9 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                                     ? 'bg-[#008BFF]/22 border-[#38BDF8]/50 text-[#BAE6FD]'
                                     : 'bg-white/[0.08] border-white/20 text-[#E2E8F0]'
                                 }`}
-                                title={`Ranking oficial ${row.player.tour}: #${row.player.latestRank}`}
+                                title={`Ranking oficial ${row.player.tour}: ${row.player.latestRank >= 999 ? 'Sin ranking' : `#${row.player.latestRank}`}`}
                               >
-                                {row.player.tour} #{row.player.latestRank}
+                                {row.player.tour} {row.player.latestRank >= 999 ? 'S/R' : `#${row.player.latestRank}`}
                               </span>
                             </div>
                           </div>
@@ -587,6 +587,30 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                       {/* MANDATORY: Racha {period.short} (vs Media) · Δ — SOLID filled square badges */}
                       <td className={`py-2.5 px-2.5 ${filters.period === 'U5' ? 'w-[224px]' : 'w-[260px]'}`}>
                         {(() => {
+                          if (row.rachaU5.length === 0) {
+                            const nextMatch = row.allMatches[0];
+                            const formPts = row.player.formPointsLast12;
+                            return (
+                              <div className="flex items-center gap-2 whitespace-nowrap text-[11px]">
+                                {nextMatch?.status === 'Live' ? (
+                                  <span className="px-2 py-0.5 rounded bg-[#FF6800]/15 border border-[#FF6800]/40 text-[#FF6800] font-bold">
+                                    ● EN VIVO
+                                  </span>
+                                ) : formPts != null ? (
+                                  <span className="px-2 py-0.5 rounded bg-[#00F5B8]/12 border border-[#00F5B8]/30 text-[#00F5B8] font-mono font-semibold tabular-nums">
+                                    Forma {formPts.toFixed(1)}
+                                  </span>
+                                ) : (
+                                  <span className="text-[#64748B] font-mono">Próximo</span>
+                                )}
+                                {nextMatch && (
+                                  <span className="text-[#94A3B8] truncate max-w-[125px]" title={`${nextMatch.tournamentName} · ${nextMatch.score}`}>
+                                    vs {nextMatch.opponentName.split(' ').slice(-1)[0]}
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          }
                           const isCompactGrid = row.rachaU5.length > 5;
                           return (
                             <div className="flex items-center whitespace-nowrap">

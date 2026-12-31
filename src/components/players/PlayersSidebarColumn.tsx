@@ -444,7 +444,7 @@ export const PlayersSidebarColumn: React.FC<PlayersSidebarColumnProps> = ({
                   value={p.identity.playerId}
                   className="bg-[#0B1220] text-[#F8FAFC]"
                 >
-                  vs #{p.identity.latestRank} {p.identity.officialName}
+                  vs {p.identity.latestRank >= 999 ? 'S/R' : `#${p.identity.latestRank}`} {p.identity.officialName}
                 </option>
               ))}
             </select>

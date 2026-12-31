@@ -170,6 +170,10 @@ export interface PlayerIdentity {
   kitBrand: 'nike' | 'adidas' | 'lacoste' | 'yonex' | 'asics' | 'boss' | 'on' | 'nb';
   hasInjuryFlag?: boolean;
   injuryNote?: string;
+  /** Optional real form score (last 12 matches) from local TennisStats JSON */
+  formPointsLast12?: number | null;
+  /** Optional real calendar-year form score from local TennisStats JSON */
+  formPointsCalendar?: number | null;
 }
 
 export interface YearlyMetricDistribution {

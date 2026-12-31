@@ -152,14 +152,14 @@ export const PlayersHeroBanner: React.FC<PlayersHeroBannerProps> = ({
               <span
                 className="podium-chip-rank podium-chip-rank--gold inline-flex items-center justify-center px-3 py-1.5 pointer-events-none select-none shrink-0"
                 data-podium-badge="rank"
-                title={`Ranking oficial ${player.tour}: #${player.latestRank}`}
-                aria-label={`Ranking oficial ${player.tour} número ${player.latestRank}`}
+                title={`Ranking oficial ${player.tour}: ${player.latestRank >= 999 ? 'Sin ranking' : `#${player.latestRank}`}`}
+                aria-label={`Ranking oficial ${player.tour} ${player.latestRank >= 999 ? 'sin ranking' : `número ${player.latestRank}`}`}
               >
                 <span
                   className="whitespace-nowrap tabular-nums text-[13px] font-black tracking-[0.01em]"
                   style={{ transform: 'skewX(11deg)' }}
                 >
-                  {player.tour} #{player.latestRank}
+                  {player.tour} {player.latestRank >= 999 ? 'S/R' : `#${player.latestRank}`}
                 </span>
               </span>
               <PodiumPositionBadge

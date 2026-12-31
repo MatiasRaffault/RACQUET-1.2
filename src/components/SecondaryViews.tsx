@@ -60,12 +60,20 @@ export const HomeView: React.FC<{
   onGoProps: (playerId?: string) => void;
 }> = ({ tour, rows, featuredMatches, onGoTopIndex, onGoProps }) => {
   const tourMatches = featuredMatches.filter((m) => m.tour === tour);
+  const liveCount = tourMatches.filter((m) => m.status === 'live').length;
+  const hasBoxScoreStats = rows.some((r) => r.observedSample > 0);
+  const primaryTournament = tourMatches[0]?.tournament ?? 'Circuito activo';
+  const primarySurface = tourMatches[0]?.surface ?? 'Hard';
   const topMomentum = [...rows]
-    .sort((a, b) => b.activeMetricDelta - a.activeMetricDelta)
+    .sort((a, b) => {
+      if (hasBoxScoreStats) return b.activeMetricDelta - a.activeMetricDelta;
+      return (b.player.formPointsLast12 ?? -1) - (a.player.formPointsLast12 ?? -1);
+    })
     .slice(0, 4);
   const fatigueAlerts = [...rows]
     .sort((a, b) => b.physicalLoad.fat14dHours - a.physicalLoad.fat14dHours)
     .slice(0, 4);
+  const hasFatigueData = fatigueAlerts.some((r) => r.physicalLoad.fat14dHours > 0);
 
   return (
     <div className="space-y-5">
@@ -78,7 +86,7 @@ export const HomeView: React.FC<{
             </span>
           </div>
           <p className="text-sm text-[#94A3B8] mt-1">
-            Pulso diario del circuito {tour}, partidos destacados y alertas de carga física.
+            Pulso diario del circuito {tour}, partidos destacados y forma actual desde TennisStats.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -103,23 +111,33 @@ export const HomeView: React.FC<{
       {/* KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
-          { label: 'Jugadores analizados', value: `${rows.length}`, accent: 'text-white' },
+          { label: 'Jugadores cargados', value: `${rows.length}`, accent: 'text-white' },
           {
-            label: 'Líder Aces U5',
-            value: topMomentum[0] ? `${topMomentum[0].u5AvgForMetric.toFixed(1)}` : '—',
+            label: hasBoxScoreStats ? 'Líder Aces U5' : 'Líder Forma U12',
+            value: hasBoxScoreStats
+              ? topMomentum[0]
+                ? `${topMomentum[0].u5AvgForMetric.toFixed(1)}`
+                : '—'
+              : topMomentum[0]?.player.formPointsLast12 != null
+              ? `${topMomentum[0].player.formPointsLast12.toFixed(1)}`
+              : '—',
             sub: topMomentum[0]?.player.shortName,
             accent: 'text-[#00F5B8]',
           },
           {
             label: 'Partidos en vivo',
-            value: `${tourMatches.filter((m) => m.status === 'live').length}`,
-            sub: 'Mutua Madrid Open',
+            value: `${liveCount}`,
+            sub: liveCount > 0 ? primaryTournament : `${tourMatches.length} programados`,
             accent: 'text-[#FF6800]',
           },
           {
-            label: 'Mayor Fatiga 14d',
-            value: fatigueAlerts[0] ? `${fatigueAlerts[0].physicalLoad.fat14dHours.toFixed(1)}h` : '—',
-            sub: fatigueAlerts[0]?.player.shortName,
+            label: hasFatigueData ? 'Mayor Fatiga 14d' : 'Total partidos ' + tour,
+            value: hasFatigueData
+              ? fatigueAlerts[0]
+                ? `${fatigueAlerts[0].physicalLoad.fat14dHours.toFixed(1)}h`
+                : '—'
+              : `${tourMatches.length}`,
+            sub: hasFatigueData ? fatigueAlerts[0]?.player.shortName : `${primaryTournament}`,
             accent: 'text-[#CBFF00]',
           },
         ].map((k) => (
@@ -128,7 +146,7 @@ export const HomeView: React.FC<{
             <div className={`mt-1.5 font-mono tabular-nums text-2xl font-bold ${k.accent}`}>
               {k.value}
             </div>
-            {k.sub && <div className="mt-0.5 text-[11px] text-[#64748B]">{k.sub}</div>}
+            {k.sub && <div className="mt-0.5 text-[11px] text-[#64748B] truncate">{k.sub}</div>}
           </div>
         ))}
       </div>
@@ -137,16 +155,18 @@ export const HomeView: React.FC<{
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
         <div className="xl:col-span-7 rounded-2xl bg-[#0E1729] border border-white/[0.08] p-4">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-white">Partidos destacados · {tour}</h2>
-            <span className="text-xs text-[#94A3B8]">Madrid · Clay</span>
+            <h2 className="text-sm font-semibold text-white">Partidos en vivo y próximos · {tour}</h2>
+            <span className="text-xs text-[#94A3B8]">
+              {tourMatches.length > 0 ? `${primarySurface} · ${tourMatches.length} partidos` : 'Sin partidos'}
+            </span>
           </div>
-          <div className="space-y-3">
+          <div className="space-y-3 max-h-[540px] overflow-y-auto pr-1 scrollbar-thin-subtle">
             {tourMatches.length === 0 ? (
               <div className="rounded-xl bg-[#090E1A] border border-white/[0.06] p-6 text-center text-xs text-[#94A3B8]">
-                Sin dato en vivo / Esperando sincronización
+                Sin partidos registrados para {tour} en el snapshot local.
               </div>
             ) : (
-              tourMatches.map((m) => (
+              tourMatches.slice(0, 20).map((m) => (
                 <div
                   key={m.id}
                   className="rounded-xl bg-[#090E1A] border border-white/[0.06] p-3.5 flex flex-wrap items-center justify-between gap-3"
@@ -154,26 +174,39 @@ export const HomeView: React.FC<{
                   <div>
                     <div className="flex items-center gap-2 text-[11px] text-[#94A3B8]">
                       <span className={m.status === 'live' ? 'text-[#FF6800] font-semibold' : 'text-[#94A3B8]'}>
-                        {m.status === 'live' ? 'EN VIVO' : m.time}
+                        {m.status === 'live' ? '● EN VIVO' : m.time}
                       </span>
                       <span>·</span>
                       <span>{m.tournament}</span>
                       <span>·</span>
-                      <span>{m.round}</span>
+                      <span>{m.surface}</span>
                     </div>
                     <div className="mt-1 text-sm font-semibold text-white">
-                      {m.playerA} <span className="font-mono text-[#64748B]">#{m.rankA}</span>{' '}
+                      {m.playerA}{' '}
+                      <span className="font-mono text-[#64748B]">
+                        {m.rankA > 0 ? `#${m.rankA}` : 'S/R'}
+                      </span>{' '}
                       <span className="text-[#64748B] mx-1">vs</span> {m.playerB}{' '}
-                      <span className="font-mono text-[#64748B]">#{m.rankB}</span>
+                      <span className="font-mono text-[#64748B]">
+                        {m.rankB > 0 ? `#${m.rankB}` : 'S/R'}
+                      </span>
                     </div>
                     <div className="mt-1 text-xs font-mono text-[#CBD5E1]">{m.scoreSummary}</div>
                   </div>
                   <div className="text-right">
-                    <div className="text-[11px] text-[#94A3B8]">Prop sugerido</div>
-                    <div className="text-xs font-semibold text-[#00F5B8]">{m.suggestedProp}</div>
-                    <div className="mt-1 font-mono tabular-nums text-[11px] text-white">
-                      Modelo: {m.probPct !== null ? `${m.probPct}%` : '—'}
+                    <div className="text-[11px] text-[#94A3B8]">
+                      {m.probPct !== null ? 'Prop sugerido' : 'Referencia real'}
                     </div>
+                    <div className="text-xs font-semibold text-[#00F5B8]">{m.suggestedProp}</div>
+                    {m.probPct !== null ? (
+                      <div className="mt-1 font-mono tabular-nums text-[11px] text-white">
+                        Modelo: {m.probPct}%
+                      </div>
+                    ) : (
+                      <div className="mt-1 font-mono tabular-nums text-[11px] text-[#64748B]">
+                        {m.status === 'live' ? 'En juego' : m.round}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))
@@ -185,12 +218,12 @@ export const HomeView: React.FC<{
           <div className="rounded-2xl bg-[#0E1729] border border-white/[0.08] p-4">
             <h2 className="text-sm font-semibold text-white mb-3 flex items-center gap-2">
               <Flame className="w-4 h-4 text-[#00F5B8]" />
-              <span>Mayor Momentum U5 (Δ)</span>
+              <span>{hasBoxScoreStats ? 'Mayor Momentum U5 (Δ)' : 'Mayor Forma U12 (TennisStats)'}</span>
             </h2>
             <div className="space-y-2.5">
               {topMomentum.length === 0 ? (
                 <div className="p-4 rounded-xl bg-[#090E1A] border border-white/[0.06] text-center text-xs text-[#94A3B8]">
-                  Sin dato en vivo / Esperando sincronización
+                  Sin jugadores cargados para {tour}.
                 </div>
               ) : (
                 topMomentum.map((r) => (
@@ -207,13 +240,19 @@ export const HomeView: React.FC<{
                           {r.player.officialName}
                         </div>
                         <div className="text-[11px] text-[#94A3B8] font-mono">
-                          #{r.player.latestRank} · {r.dna.styleTag.split('/')[0].trim()}
+                          {r.player.latestRank >= 999 ? 'S/R' : `#${r.player.latestRank}`} ·{' '}
+                          {hasBoxScoreStats
+                            ? r.dna.styleTag.split('/')[0].trim()
+                            : r.allMatches[0]?.tournamentName ?? 'TennisStats'}
                         </div>
                       </div>
                     </div>
                     <span className="font-mono tabular-nums text-xs font-semibold text-[#00F5B8]">
-                      ▲ {r.activeMetricDelta >= 0 ? '+' : ''}
-                      {r.activeMetricDelta.toFixed(1)}
+                      {hasBoxScoreStats
+                        ? `▲ ${r.activeMetricDelta >= 0 ? '+' : ''}${r.activeMetricDelta.toFixed(1)}`
+                        : r.player.formPointsLast12 != null
+                        ? `${r.player.formPointsLast12.toFixed(1)} pts`
+                        : '—'}
                     </span>
                   </button>
                 ))
@@ -224,14 +263,10 @@ export const HomeView: React.FC<{
           <div className="rounded-2xl bg-[#0E1729] border border-white/[0.08] p-4">
             <h2 className="text-sm font-semibold text-white mb-3 flex items-center gap-2">
               <Activity className="w-4 h-4 text-[#FF6800]" />
-              <span>Alertas Fatiga 14d</span>
+              <span>{hasFatigueData ? 'Alertas Fatiga 14d' : 'Próximos duelos clave'}</span>
             </h2>
             <div className="space-y-2">
-              {fatigueAlerts.length === 0 ? (
-                <div className="p-4 rounded-xl bg-[#090E1A] border border-white/[0.06] text-center text-xs text-[#94A3B8]">
-                  —
-                </div>
-              ) : (
+              {hasFatigueData ? (
                 fatigueAlerts.map((r) => (
                   <div
                     key={r.player.playerId}
@@ -240,6 +275,24 @@ export const HomeView: React.FC<{
                     <span className="text-[#E2E8F0]">{r.player.officialName}</span>
                     <span className="font-mono tabular-nums text-[#FFB84D] font-semibold">
                       {r.physicalLoad.fat14dHours.toFixed(1)}h · {r.physicalLoad.marathonAlert}
+                    </span>
+                  </div>
+                ))
+              ) : tourMatches.length === 0 ? (
+                <div className="p-4 rounded-xl bg-[#090E1A] border border-white/[0.06] text-center text-xs text-[#94A3B8]">
+                  —
+                </div>
+              ) : (
+                tourMatches.slice(0, 4).map((m) => (
+                  <div
+                    key={`next-${m.id}`}
+                    className="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-white/[0.05] last:border-b-0"
+                  >
+                    <span className="text-[#E2E8F0] truncate">
+                      {m.playerA} vs {m.playerB}
+                    </span>
+                    <span className="font-mono tabular-nums text-[#FFB84D] font-semibold shrink-0">
+                      {m.status === 'live' ? 'EN VIVO' : m.time.split('·')[0].trim()}
                     </span>
                   </div>
                 ))
@@ -691,6 +744,7 @@ export const CalendarView: React.FC<{
     Hard: 'bg-[#008BFF]/15 text-[#38BDF8] border-[#008BFF]/30',
     Clay: 'bg-[#FF6800]/15 text-[#FFA15C] border-[#FF6800]/30',
     Grass: 'bg-[#00F5B8]/15 text-[#00F5B8] border-[#00F5B8]/30',
+    Unknown: 'bg-white/[0.06] text-[#CBD5E1] border-white/15',
   };
 
   return (
@@ -700,11 +754,11 @@ export const CalendarView: React.FC<{
           <div className="flex items-center gap-2.5">
             <h1 className="text-2xl font-bold text-white tracking-tight">Calendario</h1>
             <span className="px-2.5 py-0.5 rounded-full bg-[#F8FAFC]/15 border border-white/25 text-xs font-semibold text-white">
-              Temporada 2026 · {tour}
+              TennisStats · {tour} ({list.length})
             </span>
           </div>
           <p className="text-sm text-[#94A3B8] mt-1">
-            Grand Slams, Masters 1000 y torneos clave. Seleccioná cualquier evento para filtrar Top Index.
+            Torneos en curso y próximos eventos reales desde el JSON local. Seleccioná un evento para filtrar Top Index.
           </p>
         </div>
 
@@ -727,25 +781,45 @@ export const CalendarView: React.FC<{
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        {list.map((t) => (
+        {list.length === 0 ? (
+          <div className="md:col-span-2 xl:col-span-3 rounded-2xl bg-[#0E1729] border border-white/[0.08] p-10 text-center text-sm text-[#94A3B8]">
+            No hay torneos en {surfaceFilter} para {tour}.
+          </div>
+        ) : (
+        list.map((t) => (
           <article
             key={t.id}
             className="rounded-2xl bg-[#0E1729] border border-white/[0.08] p-4 flex flex-col justify-between gap-3"
           >
             <div>
               <div className="flex items-center justify-between gap-2">
-                <span className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${surfaceBadge[t.surface]}`}>
-                  {t.surface} {t.indoor ? '· Indoor' : ''}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${surfaceBadge[t.surface] ?? surfaceBadge.Unknown}`}>
+                    {t.surface} {t.indoor ? '· Indoor' : ''}
+                  </span>
+                  {t.status === 'live' && (
+                    <span className="px-2 py-0.5 rounded border border-[#FF6800]/45 bg-[#FF6800]/15 text-[10px] font-bold text-[#FF6800]">
+                      EN VIVO
+                    </span>
+                  )}
+                </div>
                 <span className="font-mono tabular-nums text-[11px] font-semibold text-[#CBD5E1]">
-                  {t.level === 'G' ? 'Grand Slam' : t.level === 'M' ? `${t.points}` : `ATP ${t.points}`}
+                  {t.level === 'G'
+                    ? 'Grand Slam'
+                    : /united cup/i.test(t.name)
+                    ? 'United Cup'
+                    : t.points > 0
+                    ? `ITF ${t.points}`
+                    : t.tour}
                 </span>
               </div>
               <h2 className="mt-2.5 text-base font-bold text-white">{t.name}</h2>
               <div className="mt-1 flex items-center gap-2 text-xs text-[#94A3B8]">
                 <MapPin className="w-3.5 h-3.5 shrink-0" />
                 <span>{t.city}</span>
-                <CountryFlag code={t.countryCode} className="w-3.5 h-2.5 rounded-[1px] overflow-hidden inline-block" />
+                {t.countryCode && (
+                  <CountryFlag code={t.countryCode} className="w-3.5 h-2.5 rounded-[1px] overflow-hidden inline-block" />
+                )}
               </div>
               <div className="mt-2 flex items-center gap-1.5 text-xs font-mono tabular-nums text-[#CBD5E1]">
                 <CalendarIcon className="w-3.5 h-3.5 text-[#64748B]" />
@@ -754,9 +828,9 @@ export const CalendarView: React.FC<{
                 </span>
               </div>
               <div className="mt-2 text-[11px] text-[#94A3B8]">
-                Campeón defensor:{' '}
-                <strong className="text-white">
-                  {tour === 'ATP' ? t.defendingChampAtp ?? 'Por definir' : t.defendingChampWta ?? 'Por definir'}
+                Estado:{' '}
+                <strong className={t.status === 'live' ? 'text-[#00F5B8]' : 'text-white'}>
+                  {t.status === 'live' ? 'Partidos en juego' : t.status === 'completed' ? 'Finalizado' : 'Próximo'}
                 </strong>
               </div>
             </div>
@@ -770,7 +844,8 @@ export const CalendarView: React.FC<{
               <span>Filtrar en Top Index</span>
             </button>
           </article>
-        ))}
+        ))
+        )}
       </div>
     </div>
   );

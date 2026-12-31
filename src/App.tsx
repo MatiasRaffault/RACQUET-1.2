@@ -81,13 +81,13 @@ function LiveEmptyStateCard({
 
       <h2 className="text-base font-bold text-white tracking-tight">
         {isSyncing
-          ? 'Cargando datos reales de Tennis Abstract...'
-          : 'Sin dato en vivo / Esperando sincronización'}
+          ? 'Cargando datos locales (/data/tennisstats.json)...'
+          : 'Sin datos locales disponibles'}
       </h2>
 
       <p className="max-w-md text-xs text-[#94A3B8] leading-relaxed">
         {isUnconfigured
-          ? 'Fuente real no configurada (requiere API Key). Definí VITE_TENNIS_API_URL y VITE_TENNIS_API_KEY (y opcionalmente VITE_TENNIS_API_HOST) en las variables de entorno para recibir partidos, estadísticas y métricas en tiempo real.'
+          ? 'No se encontró el archivo /data/tennisstats.json. Ejecutá el workflow de GitHub Actions (sync.js) para generar el snapshot local.'
           : message}
       </p>
 
@@ -168,6 +168,14 @@ export default function App() {
   );
 
   const podium = useMemo(() => computeRankingTop3Podium(unfilteredSearchRows), [unfilteredSearchRows]);
+  const fallbackFormRows = useMemo(() => {
+    if (podium.length > 0) return [];
+    const pool = rows.length > 0 ? rows : unfilteredSearchRows;
+    return [...pool]
+      .filter((r) => r.player.formPointsLast12 != null)
+      .sort((a, b) => (b.player.formPointsLast12 ?? -1) - (a.player.formPointsLast12 ?? -1))
+      .slice(0, 3);
+  }, [podium, rows, unfilteredSearchRows]);
   const activeMetricDef = useMemo(() => getMetricDef(filters.metricKey), [filters.metricKey]);
   const featuredTopIndexRow = useMemo(
     () =>
@@ -192,6 +200,10 @@ export default function App() {
   };
 
   const handleSelectPodiumPlayer = (playerId: string) => {
+    if (podium.length === 0) {
+      handleOpenPropsForPlayer(playerId);
+      return;
+    }
     setSelectedPodiumPlayerId((prev) => togglePodiumPlayerSelection(prev, playerId));
   };
 
@@ -213,6 +225,7 @@ export default function App() {
     setFilters((prev) => ({
       ...prev,
       tournament: tournamentId,
+      tier: 'ALL',
       period: 'ALL',
     }));
     setActiveRoute('topIndex');
@@ -302,10 +315,16 @@ export default function App() {
                     filters={filters}
                     selectedPlayerId={featuredTopIndexRow?.player.playerId ?? null}
                     onSelectPlayer={handleSelectPodiumPlayer}
+                    fallbackFormRows={fallbackFormRows}
+                    localFeedNotice={
+                      liveData.status === 'local'
+                        ? `${liveData.matchCount} partidos (${liveData.liveMatchCount ?? 0} en vivo) en ${liveData.tournamentCount ?? activeTournaments.length} torneos. El feed de próximos partidos no incluye box-score de "${activeMetricDef.label}", así que mostramos el Top 3 real por Forma U12.`
+                        : undefined
+                    }
                   />
 
                   {/* Module 4.5: OPCIÓN 3 Featured Analytical Panel */}
-                  {featuredTopIndexRow && (
+                  {featuredTopIndexRow && podium.length > 0 && (
                     <div key={featuredTopIndexRow.player.playerId} className="top-index-panel-enter">
                       <TopIndexFeaturedPanel
                         row={featuredTopIndexRow}
