@@ -25,9 +25,8 @@ function formatRangeVal(val: number, def: MetricDefinition): string {
 }
 
 /**
- * Broadcast-grade SVG range bar chart for Top Index "Temp" and "Hist" modes.
- * Matches TopIndexSplineChart styling: Y ticks, amber threshold pill & laser line,
- * glowing gradient average bars with bright crest caps, Mín–Máx whiskers, and PROY. column.
+ * Refined SVG range bar chart for "Temp" and "Hist" modes across Top Index & Players.
+ * Matches TopIndexSplineChart & TopIndexNeonBarsChart styling 1:1.
  */
 export const TopIndexRangeChart: React.FC<TopIndexRangeChartProps> = ({
   bars,
@@ -44,17 +43,15 @@ export const TopIndexRangeChart: React.FC<TopIndexRangeChartProps> = ({
   const uid = useId().replace(/:/g, '');
   const hitGradId = `tir-hit-${uid}`;
   const missGradId = `tir-miss-${uid}`;
-  const projGradId = `tir-proj-${uid}`;
 
-  const svgW = 740;
-  const svgH = 232;
-  const thresholdLabelText = `LÍNEA: ${threshold.toFixed(1)} ${metricDef.shortLabel}`;
-  const pillW = Math.max(88, Math.min(126, thresholdLabelText.length * 5.45 + 16));
-  const yAxisX = 22;
-  const pillX = 28;
-  const plotLeft = pillX + pillW + 10;
-  const padRight = 14;
-  const padTop = 44;
+  const svgW = 680;
+  const svgH = 228;
+  const thresholdBadgeText = `Línea ${threshold.toFixed(1)}`;
+  const badgeW = Math.max(58, Math.min(82, thresholdBadgeText.length * 5.8 + 14));
+  const yAxisX = 28;
+  const plotLeft = 38;
+  const padRight = badgeW + 14;
+  const padTop = 36;
   const padBottom = 30;
   const plotW = svgW - plotLeft - padRight;
   const plotH = svgH - padTop - padBottom;
@@ -85,42 +82,38 @@ export const TopIndexRangeChart: React.FC<TopIndexRangeChartProps> = ({
       >
         <defs>
           <linearGradient id={hitGradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#10B981" stopOpacity="0.82" />
-            <stop offset="55%" stopColor="#059669" stopOpacity="0.45" />
-            <stop offset="100%" stopColor="#064E3B" stopOpacity="0.16" />
+            <stop offset="0%" stopColor="#00F5B8" stopOpacity="0.86" />
+            <stop offset="65%" stopColor="#00F5B8" stopOpacity="0.3" />
+            <stop offset="100%" stopColor="#00F5B8" stopOpacity="0.06" />
           </linearGradient>
           <linearGradient id={missGradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#F43F5E" stopOpacity="0.82" />
-            <stop offset="55%" stopColor="#E11D48" stopOpacity="0.44" />
-            <stop offset="100%" stopColor="#4C0519" stopOpacity="0.16" />
-          </linearGradient>
-          <linearGradient id={projGradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.28" />
-            <stop offset="100%" stopColor="#0EA5E9" stopOpacity="0.04" />
+            <stop offset="0%" stopColor="#F43F5E" stopOpacity="0.86" />
+            <stop offset="65%" stopColor="#F43F5E" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#F43F5E" stopOpacity="0.06" />
           </linearGradient>
         </defs>
 
-        {/* Horizontal gridlines & Y ticks */}
-        {yTicks.map((tick, idx) => {
+        {/* Ultra-subtle dashed horizontal gridlines & Y ticks */}
+        {yTicks.map((tick) => {
           const y = valueToY(tick);
           return (
             <g key={`rtick-${tick}`}>
               <line
-                x1={plotLeft - 6}
-                x2={svgW - padRight}
+                x1={plotLeft}
+                x2={svgW - padRight + 4}
                 y1={y}
                 y2={y}
-                stroke={idx === 0 ? '#334155' : '#1E293B'}
-                strokeOpacity={idx === 0 ? 0.72 : 0.58}
+                stroke="rgba(255,255,255,0.05)"
+                strokeDasharray="3 3"
                 strokeWidth="1"
               />
               <text
                 x={yAxisX}
                 y={y + 3.5}
                 textAnchor="end"
-                fill="#94A3B8"
-                fontSize="10.5"
-                fontWeight="600"
+                fill="#64748B"
+                fontSize="10"
+                fontWeight="500"
                 className="tabular-nums"
               >
                 {tick}
@@ -140,16 +133,16 @@ export const TopIndexRangeChart: React.FC<TopIndexRangeChartProps> = ({
                   x2={cx + Math.min(8, barW * 0.45)}
                   y1={baselineBottomY - 2}
                   y2={baselineBottomY - 2}
-                  stroke="#334155"
+                  stroke="rgba(255,255,255,0.12)"
                   strokeWidth="2"
                   strokeLinecap="round"
                 />
                 <text
                   x={cx}
-                  y={baselineBottomY + 20}
+                  y={baselineBottomY + 19}
                   textAnchor="middle"
-                  fill="#64748B"
-                  fontSize="10"
+                  fill="#475569"
+                  fontSize="9.5"
                   fontWeight="500"
                 >
                   {bar.opponentShort}
@@ -168,8 +161,8 @@ export const TopIndexRangeChart: React.FC<TopIndexRangeChartProps> = ({
             Math.abs(bar.max - bar.min) > 0.05;
           const whiskerTopY = hasWhisker ? valueToY(bar.max!) : topY;
           const whiskerBotY = hasWhisker ? valueToY(bar.min!) : topY;
-          const crestColor = bar.isHit ? '#6EE7B7' : '#FDA4AF';
-          const valueLabelY = Math.max(14, (hasWhisker ? whiskerTopY : topY) - 10);
+          const crestColor = bar.isHit ? '#00F5B8' : '#F43F5E';
+          const valueLabelY = Math.max(15, (hasWhisker ? whiskerTopY : topY) - 8);
 
           return (
             <g
@@ -197,24 +190,13 @@ export const TopIndexRangeChart: React.FC<TopIndexRangeChartProps> = ({
             >
               <rect
                 x={cx - slotW / 2}
-                y={padTop}
+                y={padTop - 8}
                 width={slotW}
-                height={plotH + 26}
+                height={plotH + 34}
                 fill="transparent"
               />
 
-              {(isSelected || isHovered) && (
-                <rect
-                  x={cx - barW / 2 - 4}
-                  y={padTop - 2}
-                  width={barW + 8}
-                  height={plotH + 4}
-                  rx="6"
-                  fill={isSelected ? 'rgba(16,185,129,0.08)' : 'rgba(255,255,255,0.04)'}
-                />
-              )}
-
-              {/* Gradient average bar */}
+              {/* Rounded gradient column */}
               <rect
                 x={cx - barW / 2}
                 y={topY}
@@ -222,52 +204,53 @@ export const TopIndexRangeChart: React.FC<TopIndexRangeChartProps> = ({
                 height={barH}
                 rx="5"
                 fill={`url(#${bar.isHit ? hitGradId : missGradId})`}
-                stroke={isSelected ? crestColor : 'none'}
-                strokeWidth={isSelected ? 1.4 : 0}
+                stroke={isSelected || isHovered ? crestColor : 'none'}
+                strokeWidth={isSelected || isHovered ? 1.25 : 0}
+                opacity={selectedBarId && !isSelected ? 0.58 : 1}
               />
 
-              {/* Bright top crest */}
+              {/* Crisp top crest */}
               <line
                 x1={cx - barW / 2 + 2}
                 x2={cx + barW / 2 - 2}
                 y1={topY + 1}
                 y2={topY + 1}
                 stroke={crestColor}
-                strokeWidth="2.2"
+                strokeWidth="2"
                 strokeLinecap="round"
-                style={{
-                  filter: `drop-shadow(0 0 6px ${
-                    bar.isHit ? 'rgba(16,185,129,0.75)' : 'rgba(244,63,94,0.75)'
-                  })`,
-                }}
               />
 
               {/* Subtle Mín–Máx whisker */}
               {hasWhisker && (
-                <g opacity={isSelected || isHovered ? 0.95 : 0.65}>
+                <g opacity={isSelected || isHovered ? 0.92 : 0.52}>
                   <line
                     x1={cx}
                     x2={cx}
                     y1={whiskerTopY}
                     y2={whiskerBotY}
                     stroke="#E2E8F0"
-                    strokeWidth="1.4"
+                    strokeWidth="1.2"
                   />
-                  <circle cx={cx} cy={whiskerTopY} r="2.6" fill="#F8FAFC" />
-                  <circle cx={cx} cy={whiskerBotY} r="2.2" fill="#CBD5E1" />
+                  <circle cx={cx} cy={whiskerTopY} r="2.2" fill="#F8FAFC" />
+                  <circle cx={cx} cy={whiskerBotY} r="2" fill="#CBD5E1" />
                 </g>
               )}
 
-              {/* Crisp numeric label on active/hover or non-crowded bars */}
               {(bars.length <= 10 || isSelected || isHovered) && (
                 <text
                   x={cx}
                   y={valueLabelY}
                   textAnchor="middle"
-                  fill="#F8FAFC"
-                  fontSize="9.8"
-                  fontWeight="800"
+                  fill={isSelected ? crestColor : '#F1F5F9'}
+                  fontSize="10"
+                  fontWeight="700"
                   className="tabular-nums"
+                  style={{
+                    paintOrder: 'stroke',
+                    stroke: '#0B1220',
+                    strokeWidth: 3.5,
+                    strokeLinejoin: 'round',
+                  }}
                 >
                   {formatRangeVal(bar.value, metricDef)}
                 </text>
@@ -275,10 +258,10 @@ export const TopIndexRangeChart: React.FC<TopIndexRangeChartProps> = ({
 
               <text
                 x={cx}
-                y={baselineBottomY + 20}
+                y={baselineBottomY + 19}
                 textAnchor="middle"
-                fill={isSelected ? '#34D399' : isHovered ? '#FFFFFF' : '#94A3B8'}
-                fontSize={bars.length > 10 ? '9.2' : '10.2'}
+                fill={isSelected ? '#00F5B8' : isHovered ? '#FFFFFF' : '#64748B'}
+                fontSize={bars.length > 10 ? '9' : '10'}
                 fontWeight={isSelected ? '700' : '500'}
               >
                 {bar.opponentShort}
@@ -287,101 +270,81 @@ export const TopIndexRangeChart: React.FC<TopIndexRangeChartProps> = ({
           );
         })}
 
-        {/* Amber horizontal threshold line */}
+        {/* Fine dotted amber threshold line */}
         <line
-          x1={pillX + pillW - 2}
-          x2={svgW - padRight}
+          x1={plotLeft}
+          x2={svgW - padRight + 6}
           y1={yLine}
           y2={yLine}
-          stroke="#F59E0B"
-          strokeWidth="1.75"
-          strokeOpacity="0.96"
-          style={{ filter: 'drop-shadow(0 0 5px rgba(245,158,11,0.5))' }}
+          stroke="rgba(245,158,11,0.7)"
+          strokeWidth="1.25"
+          strokeDasharray="4 4"
         />
 
-        {/* Amber LÍNEA pill */}
-        <g transform={`translate(${pillX}, ${yLine - 10.5})`}>
+        {/* Compact right-aligned threshold micro-badge */}
+        <g transform={`translate(${svgW - badgeW - 2}, ${yLine - 9.5})`}>
           <rect
             x="0"
             y="0"
-            width={pillW}
-            height="21"
-            rx="10.5"
-            fill="#F59E0B"
-            style={{ filter: 'drop-shadow(0 0 9px rgba(245,158,11,0.48))' }}
+            width={badgeW}
+            height="19"
+            rx="5"
+            fill="rgba(245,158,11,0.15)"
+            stroke="rgba(245,158,11,0.4)"
+            strokeWidth="1"
           />
           <text
-            x={pillW / 2}
-            y="14"
+            x={badgeW / 2}
+            y="12.8"
             textAnchor="middle"
-            fill="#050A14"
-            fontSize="9.1"
-            fontWeight="800"
+            fill="#FBBF24"
+            fontSize="9.5"
+            fontWeight="600"
             className="tabular-nums"
           >
-            {thresholdLabelText}
+            {thresholdBadgeText}
           </text>
         </g>
 
-        {/* Dashed cyan PROY. column */}
+        {/* Dashed semi-transparent PROY. column */}
         <g>
           <rect
             x={projX - barW / 2}
             y={projY}
             width={barW}
             height={Math.max(8, baselineBottomY - projY)}
-            rx="6"
-            fill={`url(#${projGradId})`}
-            stroke="#38BDF8"
-            strokeOpacity="0.82"
+            rx="5"
+            fill="rgba(56,189,248,0.12)"
+            stroke="rgba(56,189,248,0.72)"
             strokeWidth="1.25"
             strokeDasharray="4 3"
           />
-          <g transform={`translate(${projX}, ${Math.max(14, projY - 30)})`}>
-            <rect
-              x="-21"
-              y="-10"
-              width="42"
-              height="27"
-              rx="6"
-              fill="#07131E"
-              fillOpacity="0.94"
-              stroke="#38BDF8"
-              strokeOpacity="0.55"
-              strokeWidth="1"
-            />
-            <text
-              x="0"
-              y="0.5"
-              textAnchor="middle"
-              fill="#38BDF8"
-              fontSize="8.5"
-              fontWeight="800"
-              letterSpacing="0.06em"
-            >
-              PROY.
-            </text>
-            <text
-              x="0"
-              y="12.5"
-              textAnchor="middle"
-              fill="#E0F2FE"
-              fontSize="11"
-              fontWeight="900"
-              className="tabular-nums"
-            >
-              {projectionValue.toFixed(1)}
-            </text>
-          </g>
           <text
             x={projX}
-            y={baselineBottomY + 20}
+            y={Math.max(15, projY - 8)}
             textAnchor="middle"
             fill="#38BDF8"
-            fontSize="10.2"
+            fontSize="10.5"
             fontWeight="700"
+            className="tabular-nums"
+            style={{
+              paintOrder: 'stroke',
+              stroke: '#0B1220',
+              strokeWidth: 3.5,
+              strokeLinejoin: 'round',
+            }}
           >
-            Proy.
+            {projectionValue.toFixed(1)}
+          </text>
+          <text
+            x={projX}
+            y={baselineBottomY + 19}
+            textAnchor="middle"
+            fill="#38BDF8"
+            fontSize="10"
+            fontWeight="600"
+          >
+            PROY.
           </text>
         </g>
       </svg>

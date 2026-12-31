@@ -61,12 +61,6 @@ function getHoverZoneMeta(crest: CrestAnnotation): {
   };
 }
 
-function getCrestPillTransform(align: CrestAnnotation['align']): string {
-  if (align === 'left') return 'translateX(-8px)';
-  if (align === 'right') return 'translateX(calc(-100% + 8px))';
-  return 'translateX(-50%)';
-}
-
 export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
   windowDays,
   windowMatches,
@@ -98,6 +92,17 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
     [hoveredMatchId, model.crests]
   );
 
+  const selectedCrest = useMemo(
+    () =>
+      selectedMatchId
+        ? model.crests.find((c) => c.match.matchId === selectedMatchId) ?? null
+        : null,
+    [selectedMatchId, model.crests]
+  );
+
+  const activeCrest = hoveredCrest ?? selectedCrest;
+  const isPinnedTooltip = hoveredCrest === null && selectedCrest !== null;
+
   const kpis = useMemo(() => {
     const count = windowMatches.length;
     const totalMinutes = windowMatches.reduce((acc, m) => acc + m.durationMinutes, 0);
@@ -127,15 +132,8 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
     onSelectMatch(selectedMatchId === matchId ? null : matchId);
   };
 
-  // Compute top clearance above plot so elevated pills sit cleanly inside container
-  const minPillTopPx = model.crests.reduce((mn, c) => Math.min(mn, c.pillAnchorYPx - 24), 0);
-  const topClearancePx = embedded
-    ? minPillTopPx < 0
-      ? Math.min(56, Math.abs(minPillTopPx) + 12)
-      : 14
-    : minPillTopPx < 0
-    ? Math.min(62, Math.abs(minPillTopPx) + 10)
-    : 16;
+  // Compact top clearance now that permanent floating crest labels are removed
+  const topClearancePx = embedded ? 12 : 14;
 
   // Key vertical gridline days for broadcast telemetry oscilloscope feel
   const gridDays = useMemo(
@@ -514,12 +512,11 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                   />
                 ))}
 
-              {/* Crest Nodes + TB Glow Halo + BO5 Diamond Accent */}
+              {/* Crest Nodes + TB Glow Halo (clean curve — details appear on hover or tap/click) */}
               {model.crests.map((crest) => {
                 const isSelected = selectedMatchId === crest.match.matchId;
                 const passesFilter = matchPassesLedgerFilter(crest.match, ledgerFilter);
                 const isDimmed = isFiltered && !passesFilter;
-                const badgeOnLeft = crest.xPct > 82;
 
                 return (
                   <div
@@ -560,87 +557,31 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                       }`}
                     />
 
-                    {crest.hasTiebreak && (
-                      <span
-                        className={`absolute top-1/2 -translate-y-1/2 bg-[#F97316] text-white text-[11px] font-extrabold px-2 py-0.5 rounded-full leading-none whitespace-nowrap tabular-nums pointer-events-none ${
-                          badgeOnLeft ? 'right-[16px]' : 'left-[16px]'
-                        }`}
-                      >
-                        +{crest.match.tiebreaksPlayed} TB
-                      </span>
-                    )}
                   </div>
                 );
               })}
 
-              {/* Floating Crest Labels (percentage-anchored to node Y so they never drift at any height) */}
-              {model.crests.map((crest) => {
-                const isSelected = selectedMatchId === crest.match.matchId;
-                const passesFilter = matchPassesLedgerFilter(crest.match, ledgerFilter);
-                const isDimmed = isFiltered && !passesFilter;
-                const showStem = crest.pillLiftPx > 8;
-
-                return (
-                  <React.Fragment key={`pill-wrap-${crest.match.matchId}`}>
-                    {showStem && (
-                      <span
-                        style={{
-                          left: `${crest.xPct}%`,
-                          top: `calc(${crest.yPct}% - ${crest.pillLiftPx}px)`,
-                          height: `${Math.max(0, crest.pillLiftPx - 6)}px`,
-                        }}
-                        className={`absolute -translate-x-1/2 w-px border-l border-dashed pointer-events-none z-10 ${
-                          isSelected
-                            ? 'border-[#38BDF8]'
-                            : 'border-[#64748B]'
-                        } ${isDimmed ? 'opacity-30' : 'opacity-90'}`}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <button
-                      type="button"
-                      data-testid={`wave-pill-${crest.match.matchId}`}
-                      style={{
-                        left: `${crest.xPct}%`,
-                        top: `${crest.yPct}%`,
-                        transform: `${getCrestPillTransform(crest.align)} translateY(calc(-100% - ${crest.pillLiftPx}px))`,
-                      }}
-                      onClick={() => toggleSelect(crest.match.matchId)}
-                      onMouseEnter={() => setHoveredMatchId(crest.match.matchId)}
-                      onMouseLeave={() => setHoveredMatchId((prev) => (prev === crest.match.matchId ? null : prev))}
-                      onFocus={() => setHoveredMatchId(crest.match.matchId)}
-                      onBlur={() => setHoveredMatchId((prev) => (prev === crest.match.matchId ? null : prev))}
-                      className={`absolute z-20 bg-[#0F172A] border rounded-full px-3 py-1 text-[11.5px] font-bold text-white shadow-lg whitespace-nowrap tabular-nums cursor-pointer transition-all duration-150 ${
-                        isSelected
-                          ? 'border-[#0EA5E9] ring-1 ring-[#0EA5E9]/60 z-40'
-                          : 'border-[#475569] hover:border-[#0EA5E9] hover:z-40'
-                      } ${isDimmed ? 'opacity-30' : 'opacity-100'}`}
-                    >
-                      {crest.pillText}
-                    </button>
-                  </React.Fragment>
-                );
-              })}
-
-              {/* High-Impact Readable Hover Match Card */}
-              {hoveredCrest && (() => {
-                const m = hoveredCrest.match;
-                const zoneMeta = getHoverZoneMeta(hoveredCrest);
-                const openLeft = hoveredCrest.xPct > 50;
-                const openBelow = hoveredCrest.yPct < 52;
+              {/* High-Impact Readable Match Card (on hover or tap/click of a curve node) */}
+              {activeCrest && (() => {
+                const m = activeCrest.match;
+                const zoneMeta = getHoverZoneMeta(activeCrest);
+                const openLeft = activeCrest.xPct > 50;
+                const openBelow = activeCrest.yPct < 52;
                 const restIsLow = m.restHoursBefore !== null && m.restHoursBefore < 36;
                 return (
                   <div
                     role="tooltip"
                     data-testid="wave-tooltip"
                     style={{
-                      left: `${hoveredCrest.xPct}%`,
-                      top: `${hoveredCrest.yPct}%`,
+                      left: `${activeCrest.xPct}%`,
+                      top: `${activeCrest.yPct}%`,
                       transform: `translate(${openLeft ? 'calc(-100% - 18px)' : '18px'}, ${
                         openBelow ? '16px' : 'calc(-100% - 16px)'
                       })`,
                     }}
-                    className={`absolute z-50 w-[312px] rounded-xl bg-[#070D1A]/98 border ${zoneMeta.borderClass} text-white shadow-[0_24px_60px_rgba(2,6,23,0.96)] backdrop-blur-md overflow-hidden pointer-events-none`}
+                    className={`absolute z-50 w-[312px] rounded-xl bg-[#070D1A]/98 border ${zoneMeta.borderClass} text-white shadow-[0_24px_60px_rgba(2,6,23,0.96)] backdrop-blur-md overflow-hidden ${
+                      isPinnedTooltip ? 'pointer-events-auto' : 'pointer-events-none'
+                    }`}
                   >
                     {/* Top semantic weight accent strip */}
                     <div
@@ -657,7 +598,7 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                             {m.tournamentName}
                           </div>
                           <div className="text-[11.5px] font-medium text-slate-300 leading-tight mt-0.5 tabular-nums">
-                            {hoveredCrest.dayLabel} · {m.date} · {m.surface} · {m.round}
+                            {activeCrest.dayLabel} · {m.date} · {m.surface} · {m.round}
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0 font-mono text-[11px] font-extrabold leading-none pt-0.5">
@@ -676,6 +617,19 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                           >
                             {m.won ? 'G' : 'P'}
                           </span>
+                          {isPinnedTooltip && (
+                            <button
+                              type="button"
+                              aria-label="Cerrar detalle del partido"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onSelectMatch(null);
+                              }}
+                              className="ml-0.5 p-0.5 rounded text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                            >
+                              <X className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          )}
                         </div>
                       </div>
 
@@ -727,7 +681,7 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                             Dur.
                           </div>
                           <div className="font-mono text-[16px] font-extrabold text-white mt-1 leading-none">
-                            {hoveredCrest.durationHours.toFixed(1)}h
+                            {activeCrest.durationHours.toFixed(1)}h
                           </div>
                         </div>
                       </div>
@@ -742,7 +696,7 @@ export const DailyLoadWaveCard: React.FC<DailyLoadWaveCardProps> = ({
                           <span className="text-slate-300 font-medium whitespace-nowrap">
                             Carga{' '}
                             <strong className="font-mono font-extrabold text-[#38BDF8]">
-                              {hoveredCrest.effectiveHours.toFixed(2)}h
+                              {activeCrest.effectiveHours.toFixed(2)}h
                             </strong>
                           </span>
                         </div>

@@ -316,10 +316,10 @@ export const CompetitiveLoadDashboard: React.FC<CompetitiveLoadDashboardProps> =
   return (
     <div
       data-testid="competitive-load-dashboard"
-      className={`lg:col-span-12 w-full overflow-x-hidden bg-[#040810] p-2 flex flex-col gap-2 text-[#F8FAFC] font-['Inter',system-ui,sans-serif] rounded-[16px] ${
+      className={`lg:col-span-12 w-full overflow-x-hidden bg-[#040810] p-3 flex flex-col gap-2.5 text-[#F8FAFC] font-['Inter',system-ui,sans-serif] rounded-[16px] ${
         embedded
           ? 'h-auto min-h-[456px] border border-[#1E293B]'
-          : 'h-auto min-[1360px]:h-[calc(100dvh-402px)] min-[1360px]:min-h-[494px] min-[1360px]:max-h-[536px]'
+          : 'h-auto min-h-[500px]'
       }`}
     >
       {/* 2. Barra Superior de Comando (h: 44px, shrink-0) */}

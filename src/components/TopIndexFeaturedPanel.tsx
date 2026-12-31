@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
-  ChevronDown,
   ChevronUp,
   Dna,
   X,
@@ -17,10 +16,14 @@ import { analyzePlayerDNA, type SummarySegmentTone } from '../engine/playerDnaAn
 import { formatRankingMetricValue } from '../engine/metricsCatalog';
 import { CountryFlag } from './CountryFlag';
 import { InfoTooltip } from './InfoTooltip';
-import { NeonTickRing, getHitRateRingTheme } from './players/NeonTickRing';
+import { getHitRateRingTheme } from './players/NeonTickRing';
+import { TopIndexTripleRingGauge } from './TopIndexTripleRingGauge';
 import { TopIndexNeonBarsChart } from './TopIndexNeonBarsChart';
 import { TopIndexSplineChart } from './TopIndexSplineChart';
 import { TopIndexRangeChart } from './TopIndexRangeChart';
+import { PlayerDnaBentoPanel } from './PlayerDnaBentoPanel';
+import { ALL_PLAYERS } from '../data/seedData';
+import { computePlayerLoad } from './players/competitiveLoadData';
 import {
   getMetricKpiUnit,
   getTraitBarTheme,
@@ -39,6 +42,7 @@ interface TopIndexFeaturedPanelProps {
   onChartVariantChange?: (variant: TopIndexChartVariant) => void;
   onPeriodChange?: (period: FilterState['period']) => void;
   onOpenPropsForPlayer?: (playerId: string) => void;
+  onOpenDnaForPlayer?: (playerId: string) => void;
   /** Subtle outer wrapper padding/backdrop when embedded inside a table row accordion. */
   variant?: 'standalone' | 'accordion';
 }
@@ -94,6 +98,8 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
   chartVariant,
   onChartVariantChange,
   onPeriodChange,
+  onOpenPropsForPlayer,
+  onOpenDnaForPlayer,
   variant = 'standalone',
 }) => {
   const [hoveredBar, setHoveredBar] = useState<AccordionBarPoint | null>(null);
@@ -152,12 +158,16 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
       ),
     [row, compareCandidates, metricDef, filters]
   );
+  const load14d = useMemo(() => {
+    const record = ALL_PLAYERS.find((p) => p.identity.playerId === row.player.playerId);
+    if (!record) return null;
+    const tourPlayers = ALL_PLAYERS.filter((p) => p.identity.tour === record.identity.tour);
+    return computePlayerLoad(record, tourPlayers, '14D', 'MIXTO', new Date());
+  }, [row.player.playerId]);
 
   const effectiveTop100Avg =
     top100Avg !== null && top100Avg !== undefined ? top100Avg : row.baselineAvgForMetric;
   const ringTheme = getHitRateRingTheme(analytics.hitRatePct);
-  const formattedPct =
-    analytics.hitRatePct >= 99.95 ? '100' : analytics.hitRatePct.toFixed(1);
   const missRatePct = Math.max(0, 100 - analytics.hitRatePct);
   const deltaVsTop100 = analytics.avg10 - effectiveTop100Avg;
   const kpiUnit = getMetricKpiUnit(metricDef);
@@ -213,14 +223,13 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
     pinnedBar ?? (hoveredBar && hoveredBar.hasData !== false ? hoveredBar : null);
 
   return (
+    <div className={`flex flex-col gap-3.5 w-full ${variant === 'accordion' ? 'p-3 bg-[#050A14]/60 rounded-xl' : ''}`}>
     <div
-      className={`grid grid-cols-1 xl:grid-cols-[63%_minmax(0,1fr)] gap-3.5 items-stretch w-full ${
-        variant === 'accordion' ? 'p-3 bg-[#050A14]/60 rounded-xl' : ''
-      }`}
+      className="grid grid-cols-1 xl:grid-cols-[63%_minmax(0,1fr)] gap-3.5 items-stretch w-full"
       data-testid="top-index-featured-panel"
     >
       {/* LEFT PANEL (~63%): OPCIÓN 1 — Neon Bars (or 2nd option Spline) + NeonTickRing 152px */}
-      <article className="relative overflow-hidden rounded-[16px] bg-[#0B1220] border border-[#1E293B] shadow-[0_14px_36px_rgba(0,0,0,0.55)] p-4 flex flex-col justify-between gap-3 min-w-0">
+      <article className="relative overflow-hidden rounded-[16px] bg-[#0B1220] border border-[#1E293B] shadow-[0_14px_36px_rgba(0,0,0,0.55)] p-4 flex flex-col justify-start gap-3 min-w-0">
         {/* Top specular emerald line */}
         <div
           className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-[#10B981]/50 to-transparent"
@@ -234,7 +243,7 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
 
         <div className="relative z-10 flex flex-col gap-3 min-w-0">
           {/* Row 1: Header — Metric · Player + Flag/Rank | Chart Switcher + Period Selector */}
-          <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 min-w-0">
+          <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 min-w-0 lg:h-[30px]">
             <div className="flex items-center gap-1.5 min-w-0">
               <Activity className="w-4 h-4 text-[#10B981] shrink-0" aria-hidden="true" />
               <h2 className="text-[14.5px] font-bold text-[#F8FAFC] leading-tight tracking-tight truncate">
@@ -253,12 +262,12 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {/* 2nd Graphic Option Switcher: Barras (OPCIÓN 1) | Curva (OPCIÓN 3 Spline) */}
+              {/* Segmented Control: Curva | Barras */}
               {!isRangeMode && (
                 <div
                   role="group"
                   aria-label="Tipo de gráfico en Top Index"
-                  className="rounded-[8px] bg-[#111B2E] border border-[#1E293B] p-[2px] flex items-center"
+                  className="rounded-lg bg-[#0B1120] border border-white/[0.08] p-0.5 flex items-center"
                 >
                   <button
                     type="button"
@@ -267,12 +276,12 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
                       e.stopPropagation();
                       handleSelectChartVariant('spline');
                     }}
-                    className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-[6px] text-[10.5px] transition-all whitespace-nowrap cursor-pointer ${
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-[6px] text-[10.5px] transition-all whitespace-nowrap cursor-pointer ${
                       activeChartVariant === 'spline'
-                        ? 'bg-[#1E293B] text-[#38BDF8] font-extrabold shadow-[inset_0_0_0_1px_rgba(14,165,233,0.45)]'
-                        : 'text-[#94A3B8] hover:text-white font-semibold'
+                        ? 'bg-[#2563EB] text-white font-bold shadow-[0_1px_6px_rgba(37,99,235,0.35)]'
+                        : 'text-slate-400 hover:text-white font-medium'
                     }`}
-                    title="Vista principal: Curva spline bicolor"
+                    title="Vista principal: Curva spline"
                   >
                     <Activity className="w-3 h-3 shrink-0" aria-hidden="true" />
                     <span>Curva</span>
@@ -284,12 +293,12 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
                       e.stopPropagation();
                       handleSelectChartVariant('bars');
                     }}
-                    className={`inline-flex items-center gap-1 px-1.5 py-1 rounded-[6px] text-[10.5px] transition-all whitespace-nowrap cursor-pointer ${
+                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-[6px] text-[10.5px] transition-all whitespace-nowrap cursor-pointer ${
                       activeChartVariant === 'bars'
-                        ? 'bg-[#1E293B] text-[#34D399] font-extrabold shadow-[inset_0_0_0_1px_rgba(16,185,129,0.45)]'
-                        : 'text-[#94A3B8] hover:text-white font-semibold'
+                        ? 'bg-[#2563EB] text-white font-bold shadow-[0_1px_6px_rgba(37,99,235,0.35)]'
+                        : 'text-slate-400 hover:text-white font-medium'
                     }`}
-                    title="Segunda opción gráfica: Barras verticales neón"
+                    title="Segunda opción gráfica: Barras verticales"
                   >
                     <BarChart3 className="w-3 h-3 shrink-0" aria-hidden="true" />
                     <span>Barras</span>
@@ -301,7 +310,7 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
                 <div
                   role="group"
                   aria-label="Selector rápido de muestra"
-                  className="rounded-[8px] bg-[#111B2E] border border-[#1E293B] p-[2px] flex items-center"
+                  className="rounded-lg bg-[#0B1120] border border-white/[0.08] p-0.5 flex items-center"
                 >
                   {QUICK_PERIOD_OPTIONS.map((opt) => {
                     const active = filters.period === opt.key;
@@ -314,10 +323,10 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
                           e.stopPropagation();
                           onPeriodChange(opt.key);
                         }}
-                        className={`px-1.5 py-1 rounded-[6px] text-[10.5px] transition-all whitespace-nowrap cursor-pointer ${
+                        className={`px-2 py-1 rounded-[6px] text-[10.5px] transition-all whitespace-nowrap cursor-pointer ${
                           active
-                            ? 'bg-gradient-to-r from-[#10B981] to-[#0EA5E9] text-[#050A14] font-extrabold shadow-[0_0_10px_rgba(16,185,129,0.4)]'
-                            : 'text-[#94A3B8] hover:text-white font-semibold'
+                            ? 'bg-[#00F5B8] text-[#050A14] font-extrabold shadow-[0_1px_8px_rgba(0,245,184,0.3)]'
+                            : 'text-slate-400 hover:text-white font-medium'
                         }`}
                       >
                         {opt.label}
@@ -330,8 +339,8 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
           </div>
 
           {/* Row 2: Subheader — Hit Rate + OVER/UNDER + Probability Pill + Window Subtitle */}
-          <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums whitespace-nowrap">
+          <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 min-w-0 lg:h-[26px] overflow-hidden">
+            <div className="flex flex-wrap lg:flex-nowrap items-center gap-x-2 gap-y-1 tabular-nums whitespace-nowrap min-w-0">
               <span
                 className="text-[20px] font-black leading-none tracking-tight"
                 style={{ color: ringTheme.color }}
@@ -347,135 +356,102 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
                   {analytics.threshold.toFixed(1)}
                 </strong>
               </span>
-              <span className="rounded-md border border-[#0EA5E9]/45 bg-[#0EA5E9]/12 px-2 py-0.5 text-[11px] font-semibold text-[#38BDF8]">
+              <span className="bg-sky-500/10 border border-sky-400/25 text-sky-300 text-[11px] font-medium px-2.5 py-0.5 rounded-full">
                 {analytics.probabilityLabel}
               </span>
             </div>
-            <span className="text-[11px] text-[#94A3B8] whitespace-nowrap">
+            <span className="text-[11px] text-slate-400 whitespace-nowrap min-w-0 truncate">
               ({analytics.windowSubtitle})
             </span>
           </div>
 
-          {/* Row 3: 4 KPI Obsidian Neon Capsules (left-aligned stack + glowing 2.5px bottom laser) */}
+          {/* Row 3: 4 Refined Fintech KPI Capsules */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 min-w-0">
             {/* PROMEDIO */}
-            <div className="relative overflow-hidden h-[66px] rounded-[10px] border border-[#1E293B] bg-gradient-to-b from-[#131E33] to-[#0D1526] px-3 pt-2 pb-[10px] flex flex-col justify-between shadow-[0_6px_14px_rgba(0,0,0,0.35)]">
-              <span className="text-[10px] font-bold uppercase tracking-[0.06em] text-[#94A3B8] whitespace-nowrap">
+            <div className="bg-[#0F172A]/70 border border-white/[0.06] rounded-xl px-4 py-3 h-[72px] flex flex-col justify-between gap-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400 whitespace-nowrap leading-none">
                 {promKpiTitle}
               </span>
               <div className="flex flex-col leading-none">
-                <span className="text-[20px] font-black text-[#F8FAFC] tabular-nums whitespace-nowrap leading-none">
+                <span className="text-[22px] font-bold text-[#F8FAFC] tabular-nums whitespace-nowrap leading-none">
                   {formatRankingMetricValue(analytics.avg10, metricDef.format)}
                 </span>
-                <span className="mt-1 text-[10px] font-medium text-[#94A3B8] whitespace-nowrap leading-none">
+                <span className="mt-1 text-[11px] font-medium text-slate-400 whitespace-nowrap leading-none">
                   {kpiUnit}
                 </span>
               </div>
-              <span
-                className="absolute inset-x-0 bottom-0 h-[2.5px]"
-                style={{ backgroundColor: '#0EA5E9', boxShadow: '0 0 10px #0EA5E9' }}
-              />
             </div>
 
             {/* ACIERTOS */}
-            <div className="relative overflow-hidden h-[66px] rounded-[10px] border border-[#1E293B] bg-gradient-to-b from-[#131E33] to-[#0D1526] px-3 pt-2 pb-[10px] flex flex-col justify-between shadow-[0_6px_14px_rgba(0,0,0,0.35)]">
-              <span className="text-[10px] font-bold uppercase tracking-[0.06em] text-[#94A3B8] whitespace-nowrap">
+            <div className="bg-[#0F172A]/70 border border-white/[0.06] rounded-xl px-4 py-3 h-[72px] flex flex-col justify-between gap-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400 whitespace-nowrap leading-none">
                 Aciertos
               </span>
               <div className="flex flex-col leading-none">
                 <div className="flex items-baseline gap-1 tabular-nums whitespace-nowrap leading-none">
-                  <span className="text-[20px] font-black text-[#34D399]">
+                  <span className="text-[22px] font-bold text-[#00F5B8]">
                     {analytics.hits}
                   </span>
-                  <span className="text-[13px] font-bold text-[#94A3B8]">
+                  <span className="text-[13px] font-semibold text-slate-500">
                     / {analytics.activeBarsCount}
                   </span>
                 </div>
-                <span className="mt-1 text-[10px] font-semibold text-[#34D399] tabular-nums whitespace-nowrap leading-none">
+                <span className="mt-1 text-[11px] font-medium text-[#00F5B8]/90 tabular-nums whitespace-nowrap leading-none">
                   {analytics.hitRatePct.toFixed(0)}% Over {analytics.threshold.toFixed(1)}
                 </span>
               </div>
-              <span
-                className="absolute inset-x-0 bottom-0 h-[2.5px]"
-                style={{ backgroundColor: '#10B981', boxShadow: '0 0 10px #10B981' }}
-              />
             </div>
 
             {/* FALLOS */}
-            <div className="relative overflow-hidden h-[66px] rounded-[10px] border border-[#1E293B] bg-gradient-to-b from-[#131E33] to-[#0D1526] px-3 pt-2 pb-[10px] flex flex-col justify-between shadow-[0_6px_14px_rgba(0,0,0,0.35)]">
-              <span className="text-[10px] font-bold uppercase tracking-[0.06em] text-[#94A3B8] whitespace-nowrap">
+            <div className="bg-[#0F172A]/70 border border-white/[0.06] rounded-xl px-4 py-3 h-[72px] flex flex-col justify-between gap-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400 whitespace-nowrap leading-none">
                 Fallos
               </span>
               <div className="flex flex-col leading-none">
                 <div className="flex items-baseline gap-1 tabular-nums whitespace-nowrap leading-none">
-                  <span className="text-[20px] font-black text-[#FB7185]">
+                  <span className="text-[22px] font-bold text-[#F43F5E]">
                     {analytics.misses}
                   </span>
-                  <span className="text-[13px] font-bold text-[#94A3B8]">
+                  <span className="text-[13px] font-semibold text-slate-500">
                     / {analytics.activeBarsCount}
                   </span>
                 </div>
-                <span className="mt-1 text-[10px] font-semibold text-[#FB7185] tabular-nums whitespace-nowrap leading-none">
+                <span className="mt-1 text-[11px] font-medium text-[#FB7185]/90 tabular-nums whitespace-nowrap leading-none">
                   {missRatePct.toFixed(0)}% Under
                 </span>
               </div>
-              <span
-                className="absolute inset-x-0 bottom-0 h-[2.5px]"
-                style={{ backgroundColor: '#F43F5E', boxShadow: '0 0 10px #F43F5E' }}
-              />
             </div>
 
             {/* MEDIA TOP 100 */}
-            <div className="relative overflow-hidden h-[66px] rounded-[10px] border border-[#1E293B] bg-gradient-to-b from-[#131E33] to-[#0D1526] px-3 pt-2 pb-[10px] flex flex-col justify-between shadow-[0_6px_14px_rgba(0,0,0,0.35)]">
-              <span className="text-[10px] font-bold uppercase tracking-[0.06em] text-[#94A3B8] whitespace-nowrap">
+            <div className="bg-[#0F172A]/70 border border-white/[0.06] rounded-xl px-4 py-3 h-[72px] flex flex-col justify-between gap-1.5">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400 whitespace-nowrap leading-none">
                 Media Top 100
               </span>
               <div className="flex flex-col leading-none">
-                <span className="text-[20px] font-black text-[#FBBF24] tabular-nums whitespace-nowrap leading-none">
+                <span className="text-[22px] font-bold text-[#FBBF24] tabular-nums whitespace-nowrap leading-none">
                   {formatRankingMetricValue(effectiveTop100Avg, metricDef.format)}
                 </span>
-                <span className="mt-1 text-[10px] font-semibold text-[#FBBF24]/90 tabular-nums whitespace-nowrap leading-none">
+                <span className="mt-1 text-[11px] font-medium text-[#FBBF24]/85 tabular-nums whitespace-nowrap leading-none">
                   {deltaVsTop100 >= 0 ? '+' : ''}
                   {deltaVsTop100.toFixed(1)} Δ vs Media
                 </span>
               </div>
-              <span
-                className="absolute inset-x-0 bottom-0 h-[2.5px]"
-                style={{ backgroundColor: '#F59E0B', boxShadow: '0 0 10px #F59E0B' }}
-              />
             </div>
           </div>
 
-          {/* Row 4: Visual Stage — NeonTickRing (152px) left + Vertical Bars / Spline right */}
+          {/* Row 4: Visual Stage — Velocímetro Triple aligned tight left + Expanded Chart */}
           <div ref={chartContainerRef} className="min-w-0">
-            <div className="flex flex-col sm:flex-row items-center gap-4 min-h-[210px] min-w-0">
-              <div className="w-[164px] shrink-0 flex items-center justify-center">
-                <NeonTickRing
-                  value={analytics.hitRatePct}
-                  size={152}
-                  color={ringTheme.color}
-                  secondaryColor={ringTheme.secondaryColor}
-                  ariaLabel={`${analytics.hitRatePct.toFixed(1)}% ${ringTheme.direction} ${analytics.threshold.toFixed(1)}`}
-                  testId="top-index-hit-rate-ring"
-                >
-                  <span className="inline-flex items-baseline justify-center leading-none whitespace-nowrap">
-                    <span className="text-[24px] font-black text-[#F8FAFC] tracking-[-0.03em] tabular-nums leading-none">
-                      {formattedPct}
-                    </span>
-                    <span className="text-[14px] font-extrabold text-[#CBD5E1] ml-0.5 leading-none">
-                      %
-                    </span>
-                  </span>
-                  <span
-                    className="mt-1 text-[11px] font-extrabold uppercase tracking-[0.12em] leading-none whitespace-nowrap"
-                    style={{ color: ringTheme.secondaryColor }}
-                  >
-                    {ringTheme.direction}
-                  </span>
-                  <span className="mt-1 text-[11px] font-semibold text-[#94A3B8] tabular-nums leading-none whitespace-nowrap">
-                    {analytics.hits} / {analytics.activeBarsCount}
-                  </span>
-                </NeonTickRing>
+            <div className="grid grid-cols-1 md:grid-cols-[206px_minmax(0,1fr)] items-center gap-2 min-h-[236px] md:h-[236px] min-w-0">
+              <div className="flex items-center justify-center md:justify-start md:-ml-1.5">
+                <TopIndexTripleRingGauge
+                  bars={analytics.bars}
+                  avg={analytics.avg10}
+                  metricDef={metricDef}
+                  period={filters.period}
+                  size={212}
+                  animationKey={`${row.player.playerId}|${metricDef.key}|${filters.period}|${filters.surface}`}
+                  testId="top-index-triple-ring-gauge"
+                />
               </div>
 
               <div className="flex-1 min-w-0 w-full">
@@ -599,7 +575,7 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
         </div>
 
         {/* Row 5: Footer — micro-hint + surface breakdown */}
-        <div className="relative z-10 pt-2.5 border-t border-[#1E293B]/80 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
+        <div className="relative z-10 mt-auto pt-2.5 border-t border-[#1E293B]/80 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 text-[11px] text-[#94A3B8]">
           <span className="whitespace-nowrap">
             Toca una columna para ver detalle.
           </span>
@@ -833,21 +809,20 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
             ))}
           </p>
 
-          <div className="flex items-center justify-between gap-2 pt-0.5">
-            <span className="text-[10.5px] text-[#94A3B8] truncate">
-              {dnaAnalysis.archetype.primary.label}
-              {dnaAnalysis.archetype.secondary.length > 0
-                ? ` · ${dnaAnalysis.archetype.secondary.map((s) => s.shortLabel).join(' · ')}`
-                : ''}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
             <button
               type="button"
               aria-expanded={dnaAnalysisOpen}
+              data-testid="top-index-toggle-dna-bento"
               onClick={(e) => {
                 e.stopPropagation();
                 setDnaAnalysisOpen((prev) => !prev);
               }}
-              className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#38BDF8] hover:underline transition whitespace-nowrap shrink-0 cursor-pointer"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                dnaAnalysisOpen
+                  ? 'bg-[#00F5B8]/15 border-[#00F5B8]/40 text-[#00F5B8]'
+                  : 'bg-white/[0.04] border-white/[0.1] text-slate-200 hover:bg-white/[0.08]'
+              }`}
             >
               {dnaAnalysisOpen ? (
                 <>
@@ -855,63 +830,54 @@ export const TopIndexFeaturedPanel: React.FC<TopIndexFeaturedPanelProps> = ({
                   <ChevronUp className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 </>
               ) : (
-                <span>Ver análisis completo →</span>
+                <span>Ver análisis</span>
               )}
             </button>
+
+            <button
+              type="button"
+              data-testid="top-index-open-dna-players"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (onOpenDnaForPlayer) {
+                  onOpenDnaForPlayer(row.player.playerId);
+                } else {
+                  onOpenPropsForPlayer?.(row.player.playerId);
+                }
+              }}
+              className="inline-flex items-center gap-1 text-[11.5px] font-bold text-[#00F5B8] hover:underline transition whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <span>ADN Jugador →</span>
+            </button>
           </div>
-
-          {dnaAnalysisOpen && (
-            <div className="pt-2.5 mt-1 border-t border-[#1E293B] space-y-2.5">
-              {dnaAnalysis.detailed.sections.map((section) => {
-                const accentClass =
-                  section.code === '02'
-                    ? 'text-[#34D399]'
-                    : section.code === '03'
-                    ? 'text-[#FBBF24]'
-                    : section.code === '04'
-                    ? 'text-[#38BDF8]'
-                    : 'text-[#CBD5E1]';
-                return (
-                  <div key={section.code} className="space-y-1">
-                    <div className={`text-[10.5px] font-extrabold uppercase tracking-wider ${accentClass}`}>
-                      {section.code}. {section.title}
-                    </div>
-                    {section.paragraphs.map((p, idx) => (
-                      <p key={idx} className="text-[11.5px] text-[#E2E8F0] leading-relaxed">
-                        {p}
-                      </p>
-                    ))}
-                    {section.bullets.length > 0 && (
-                      <ul className="space-y-1 pl-3 list-disc marker:text-[#475569]">
-                        {section.bullets.map((b, idx) => (
-                          <li key={idx} className="text-[11.5px] text-[#E2E8F0] leading-relaxed">
-                            {b}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-                );
-              })}
-
-              <div className="pt-2 border-t border-[#1E293B] flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1 text-[10.5px] text-[#94A3B8]">
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
-                  <span>Muestra: {dnaAnalysis.detailed.footer.sampleLabel}</span>
-                  <span>·</span>
-                  <span>Sup.: {dnaAnalysis.detailed.footer.surfaceLabel}</span>
-                  <span>·</span>
-                  <span>n={dnaAnalysis.detailed.footer.validMatchesCount}</span>
-                </div>
-                <InfoTooltip
-                  title={`Metodología (${dnaAnalysis.detailed.footer.tourLabel} · n=${dnaAnalysis.detailed.footer.peerPoolSize})`}
-                  description={dnaAnalysis.detailed.footer.methodologyNote}
-                  iconClassName="w-3 h-3"
-                />
-              </div>
-            </div>
-          )}
         </div>
       </article>
+    </div>
+
+    {dnaAnalysisOpen && (
+      <div className="top-index-panel-enter w-full">
+        <PlayerDnaBentoPanel
+          row={row}
+          analysis={dnaAnalysis}
+          metricDef={metricDef}
+          period={filters.period}
+          surface={filters.surface}
+          activeMetricAvg={analytics.avg10}
+          load14dHours={load14d?.courtHours ?? row.physicalLoad.fat14dHours}
+          icc14d={load14d?.icc ?? row.physicalLoad.loadIndex}
+          icc14dLevel={load14d?.iccLevel ?? 'BAJA'}
+          showHeader
+          onClose={() => setDnaAnalysisOpen(false)}
+          onOpenInPlayers={() => {
+            if (onOpenDnaForPlayer) {
+              onOpenDnaForPlayer(row.player.playerId);
+            } else {
+              onOpenPropsForPlayer?.(row.player.playerId);
+            }
+          }}
+        />
+      </div>
+    )}
     </div>
   );
 };

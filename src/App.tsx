@@ -52,6 +52,8 @@ export default function App() {
   const [selectedPodiumPlayerId, setSelectedPodiumPlayerId] = useState<string | null>(null);
   const [topIndexChartVariant, setTopIndexChartVariant] = useState<TopIndexChartVariant>('spline');
   const [propsSelectedPlayerId, setPropsSelectedPlayerId] = useState<string | null>(null);
+  const [propsInitialTab, setPropsInitialTab] = useState<'gauge' | 'medical' | 'load' | 'dna'>('gauge');
+  const [propsNavNonce, setPropsNavNonce] = useState<number>(0);
   const [playersSearch, setPlayersSearch] = useState<string>('');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -126,6 +128,15 @@ export default function App() {
 
   const handleOpenPropsForPlayer = (playerId?: string) => {
     if (playerId) setPropsSelectedPlayerId(playerId);
+    setPropsInitialTab('gauge');
+    setPropsNavNonce((n) => n + 1);
+    setActiveRoute('playerProps');
+  };
+
+  const handleOpenDnaForPlayer = (playerId: string) => {
+    setPropsSelectedPlayerId(playerId);
+    setPropsInitialTab('dna');
+    setPropsNavNonce((n) => n + 1);
     setActiveRoute('playerProps');
   };
 
@@ -224,6 +235,7 @@ export default function App() {
                     onChartVariantChange={setTopIndexChartVariant}
                     onPeriodChange={(period) => handleFilterChange({ period })}
                     onOpenPropsForPlayer={handleOpenPropsForPlayer}
+                    onOpenDnaForPlayer={handleOpenDnaForPlayer}
                   />
                 </div>
               )}
@@ -237,6 +249,7 @@ export default function App() {
                   onToggleExpandRow={handleToggleExpandRow}
                   onFilterChange={handleFilterChange}
                   onOpenPropsForPlayer={handleOpenPropsForPlayer}
+                  onOpenDnaForPlayer={handleOpenDnaForPlayer}
                   chartVariant={topIndexChartVariant}
                   onChartVariantChange={setTopIndexChartVariant}
                   hideAccordionTopPair={
@@ -271,6 +284,8 @@ export default function App() {
               tour={filters.tour}
               players={ALL_PLAYERS}
               initialPlayerId={propsSelectedPlayerId}
+              initialTab={propsInitialTab}
+              navNonce={propsNavNonce}
               featuredMatches={FEATURED_MATCHES_TODAY}
             />
           )}

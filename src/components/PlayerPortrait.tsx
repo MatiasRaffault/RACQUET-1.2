@@ -302,21 +302,6 @@ const WTA_HEADSHOT_URLS: Record<string, string> = {
     'https://photoresources.wtatennis.com/photo-resources/2026/04/08/8bbf347c-157b-46ad-8aae-9e3a60eb0be2/Osaka-Torso_319998.png?width=520', // Naomi Osaka (319998)
 };
 
-/**
- * High-contrast dark-studio portraits used exclusively inside the "Perfil" tab in Players.
- * Kept separate from LOCAL_ATP_PORTRAITS so transparent podium/hero cutouts stay untouched.
- */
-export const LOCAL_PROFILE_PORTRAITS: Record<string, string> = {
-  'ATP:ZVER1': '/assets/aistudio/Retrato_serio_de_Alexander_Zverev-1_c0d273d6.png',
-  'ATP:SINN1': '/assets/aistudio/Jannik_Sinner__retrato_de_intensidad-2_df62a7d1.png',
-};
-
-export interface ProfilePortraitInfo {
-  url: string;
-  isNewStudioPortrait: boolean;
-  isLocalCutout: boolean;
-}
-
 function getPlayerHeadshotInfo(player: PlayerIdentity): { url: string; isLocalCutout: boolean } | null {
   const localUrl = LOCAL_ATP_PORTRAITS[player.playerId] ?? LOCAL_WTA_PORTRAITS[player.playerId];
   if (localUrl) {
@@ -334,24 +319,6 @@ function getPlayerHeadshotInfo(player: PlayerIdentity): { url: string; isLocalCu
     return { url: wtaUrl, isLocalCutout: false };
   }
   return null;
-}
-
-/**
- * Resolves the best portrait for the Players Profile view, prioritizing dedicated
- * dark-studio portraits before falling back to local transparent cutouts and tour headshots.
- */
-export function getPlayerProfilePortrait(player: PlayerIdentity): ProfilePortraitInfo | null {
-  const studioUrl = LOCAL_PROFILE_PORTRAITS[player.playerId];
-  if (studioUrl) {
-    return { url: studioUrl, isNewStudioPortrait: true, isLocalCutout: true };
-  }
-  const headshot = getPlayerHeadshotInfo(player);
-  if (!headshot) return null;
-  return {
-    url: headshot.url,
-    isNewStudioPortrait: false,
-    isLocalCutout: headshot.isLocalCutout,
-  };
 }
 
 interface PortraitSnapshot {

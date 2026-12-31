@@ -3,14 +3,14 @@ import {
   Activity,
   Check,
   ChevronDown,
-  ChevronRight,
+  Dna,
   Gauge,
   GitCompareArrows,
   Home,
   TrendingUp,
-  User,
 } from 'lucide-react';
 import type {
+  FilterState,
   LiveSurfaceKey,
   PlayerPropsMode,
   PlayerRecord,
@@ -43,8 +43,10 @@ import {
 } from './PlayersSidebarColumn';
 import { PlayersChartPanel } from './PlayersChartPanel';
 import { PlayersMedicalView } from './PlayersMedicalView';
-import { PlayersProfileView } from './PlayersProfileView';
 import { CompetitiveLoadDashboard } from './CompetitiveLoadDashboard';
+import { PlayerDnaBentoPanel } from '../PlayerDnaBentoPanel';
+import { sortAndFilterRankingPlayers } from '../../engine/analyticsEngine';
+import { analyzePlayerDNA } from '../../engine/playerDnaAnalysis';
 import { getPlayerMedicalProfile } from '../../engine/medicalTelemetry';
 import {
   computePlayerLoad,
@@ -62,6 +64,8 @@ export interface PlayersViewProps {
   tour: RapidTour;
   players: PlayerRecord[];
   initialPlayerId?: string | null;
+  initialTab?: 'gauge' | 'medical' | 'load' | 'dna';
+  navNonce?: number;
   featuredMatches?: Array<{
     tour: RapidTour;
     tournament: string;
@@ -83,6 +87,8 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
   tour,
   players,
   initialPlayerId,
+  initialTab = 'gauge',
+  navNonce = 0,
   featuredMatches = [],
 }) => {
   const tourPlayers = useMemo(
@@ -108,8 +114,8 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
   const [surface, setSurface] = useState<LiveSurfaceKey>('All');
   const [h2hOnly, setH2hOnly] = useState<boolean>(false);
   const [activeCardTab, setActiveCardTab] = useState<
-    'gauge' | 'split' | 'telemetry-curve' | 'index-curve' | 'medical' | 'profile' | 'load'
-  >('gauge');
+    'gauge' | 'split' | 'telemetry-curve' | 'index-curve' | 'medical' | 'load' | 'dna'
+  >(initialTab);
   const [lastChartTab, setLastChartTab] = useState<
     'gauge' | 'split' | 'telemetry-curve' | 'index-curve'
   >('gauge');
@@ -201,6 +207,12 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     }
   }, [tour, initialPlayerId, tourPlayers, selectedId]);
 
+  useEffect(() => {
+    if (navNonce > 0) {
+      setActiveCardTab(initialTab);
+    }
+  }, [navNonce, initialTab]);
+
   const selectedPlayer =
     tourPlayers.find((p) => p.identity.playerId === selectedId) ?? tourPlayers[0];
   const selectedRival =
@@ -256,7 +268,7 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       metricKey,
       period,
       surface,
-      15,
+      20,
       rivalTierFilter,
       h2hOnly && selectedRival ? selectedRival.identity.officialName : null
     );
@@ -397,6 +409,44 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
     return getPlayerRankPosition(players, selectedPlayer, metricKey, period, surface);
   }, [players, selectedPlayer, metricKey, period, surface]);
 
+  const dnaBundle = useMemo(() => {
+    if (!selectedPlayer || activeCardTab !== 'dna') return null;
+    const dnaFilters: FilterState = {
+      tour,
+      period,
+      surface,
+      tier: 'TOP_100',
+      tournament: 'ALL',
+      metricKey,
+      mode,
+      subTab: subTab as FilterState['subTab'],
+      search: '',
+      sortOrder: 'BEST',
+    };
+    const rankedRows = sortAndFilterRankingPlayers(tourPlayers, dnaFilters);
+    const targetRow =
+      rankedRows.find((r) => r.player.playerId === selectedPlayer.identity.playerId) ?? null;
+    if (!targetRow) return null;
+    const analysis = analyzePlayerDNA(
+      targetRow,
+      rankedRows.length > 0 ? rankedRows : [targetRow],
+      activeMetricDef,
+      dnaFilters
+    );
+    return { row: targetRow, analysis };
+  }, [
+    activeCardTab,
+    selectedPlayer,
+    tour,
+    period,
+    surface,
+    metricKey,
+    mode,
+    subTab,
+    tourPlayers,
+    activeMetricDef,
+  ]);
+
   const focusRivalPicker = () => {
     if (rivalSelectRef.current) {
       rivalSelectRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -418,6 +468,15 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       : medicalProfile.clinicalStatus === 'PRECAUCIÓN'
       ? '#F5B700'
       : '#FF4D4D';
+
+  const iccDotColor =
+    competitiveLoadByWindow[loadWindow].iccLevel === 'CRÍTICA'
+      ? '#F43F5E'
+      : competitiveLoadByWindow[loadWindow].iccLevel === 'ALTA'
+      ? '#F59E0B'
+      : competitiveLoadByWindow[loadWindow].iccLevel === 'MEDIA'
+      ? '#38BDF8'
+      : '#00F5B8';
 
   const matchupFooter = (
     <div className="h-[40px] rounded-[10px] bg-[#111B2E]/90 border border-[#1E293B] px-3 flex items-center justify-between gap-2">
@@ -452,23 +511,6 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
       </button>
     </div>
   );
-
-  if (activeCardTab === 'profile') {
-    return (
-      <div className="max-w-[1440px] w-full mx-auto">
-        <PlayersProfileView
-          player={selectedPlayer}
-          tourPlayers={tourPlayers}
-          competitiveLoad={competitiveLoadByWindow[loadWindow]}
-          medicalProfile={medicalProfile}
-          onBackToPlayers={() => {
-            setIsChartMenuOpen(false);
-            setActiveCardTab(lastChartTab);
-          }}
-        />
-      </div>
-    );
-  }
 
   return (
     <div className="max-w-[1440px] w-full mx-auto">
@@ -693,20 +735,69 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             )}
           </button>
 
-          {/* Adjacent Tab: Perfil */}
+          {/* Adjacent Tab: ICC (Carga Competitiva) */}
           <button
             type="button"
             role="tab"
-            data-testid="tab-player-profile"
-            aria-selected={false}
+            data-testid="tab-icc-load"
+            aria-selected={activeCardTab === 'load'}
             onClick={() => {
               setIsChartMenuOpen(false);
-              setActiveCardTab('profile');
+              setActiveCardTab('load');
             }}
-            className="relative h-full px-3.5 flex items-center gap-1.5 text-[13.5px] whitespace-nowrap transition-colors cursor-pointer font-semibold text-[#94A3B8] hover:text-[#F8FAFC]"
+            className={`relative h-full px-3.5 flex items-center gap-1.5 text-[13.5px] whitespace-nowrap transition-colors cursor-pointer ${
+              activeCardTab === 'load'
+                ? 'font-bold text-[#F8FAFC] bg-[#111B2E]/70'
+                : 'font-semibold text-[#94A3B8] hover:text-[#F8FAFC]'
+            }`}
           >
-            <User className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Perfil</span>
+            <span>ICC</span>
+            <span
+              className="w-2 h-2 rounded-full shrink-0"
+              style={{
+                backgroundColor: iccDotColor,
+                boxShadow: `0 0 8px ${iccDotColor}`,
+              }}
+              aria-hidden="true"
+            />
+            <span
+              className="text-[11px] font-bold tabular-nums leading-none"
+              style={{ color: iccDotColor }}
+            >
+              {competitiveLoadByWindow[loadWindow].icc}
+            </span>
+            {activeCardTab === 'load' && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-gradient-to-r from-[#0EA5E9] to-[#10B981] shadow-[0_0_10px_#0EA5E9]"
+              />
+            )}
+          </button>
+
+          {/* Adjacent Tab: ADN Jugador (Bento v2.7) */}
+          <button
+            type="button"
+            role="tab"
+            data-testid="tab-player-dna"
+            aria-selected={activeCardTab === 'dna'}
+            onClick={() => {
+              setIsChartMenuOpen(false);
+              setActiveCardTab('dna');
+            }}
+            className={`relative h-full px-3.5 flex items-center gap-1.5 text-[13.5px] whitespace-nowrap transition-colors cursor-pointer ${
+              activeCardTab === 'dna'
+                ? 'font-bold text-[#F8FAFC] bg-[#111B2E]/70'
+                : 'font-semibold text-[#94A3B8] hover:text-[#F8FAFC]'
+            }`}
+          >
+            <Dna className="w-3.5 h-3.5 shrink-0 text-[#00F5B8]" aria-hidden="true" />
+            <span>ADN Jugador</span>
+            {activeCardTab === 'dna' && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-1 bottom-0 h-[2px] rounded-full bg-gradient-to-r from-[#00F5B8] to-[#0EA5E9] shadow-[0_0_10px_#00F5B8]"
+              />
+            )}
           </button>
         </div>
 
@@ -789,8 +880,8 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
             data-testid="players-main-card"
             data-aura-active="false"
             className={`relative grid grid-cols-1 lg:grid-cols-12 ${
-              activeCardTab === 'load'
-                ? 'gap-0 p-2 pt-[10px]'
+              activeCardTab === 'load' || activeCardTab === 'dna'
+                ? 'gap-0 p-0 pt-[3px] overflow-hidden'
                 : 'gap-4 px-3.5 pb-3.5 pt-[17px]'
             } bg-[#0B1324] rounded-2xl border border-white/10 backdrop-blur-md transition-[border-color,box-shadow] duration-300`}
           >
@@ -814,6 +905,26 @@ export const PlayersView: React.FC<PlayersViewProps> = ({
                 tour={tour}
                 countryCode={selectedPlayer.identity.nationality}
               />
+            ) : activeCardTab === 'dna' ? (
+              <div className="lg:col-span-12 w-full">
+                {dnaBundle ? (
+                  <PlayerDnaBentoPanel
+                    row={dnaBundle.row}
+                    analysis={dnaBundle.analysis}
+                    metricDef={activeMetricDef}
+                    period={period}
+                    surface={surface}
+                    activeMetricAvg={seriesData.windowAvg ?? dnaBundle.row.activeMetricValue ?? 0}
+                    load14dHours={competitiveLoadByWindow['14D'].courtHours}
+                    icc14d={competitiveLoadByWindow['14D'].icc}
+                    icc14dLevel={competitiveLoadByWindow['14D'].iccLevel}
+                  />
+                ) : (
+                  <div className="rounded-2xl bg-[#0F172A]/70 border border-white/[0.06] p-8 text-center text-sm text-slate-400">
+                    Sin datos suficientes para construir el mapa táctico de este jugador.
+                  </div>
+                )}
+              </div>
             ) : (
               <CompetitiveLoadDashboard
                 playerName={selectedPlayer.identity.officialName}

@@ -25,11 +25,7 @@ import {
   formatLineValue,
 } from '../../engine/playersModuleEngine';
 import { formatRankingMetricValue } from '../../engine/metricsCatalog';
-import {
-  NeonTickRing,
-  formatHitRateRingLabel,
-  getHitRateRingTheme,
-} from './NeonTickRing';
+import { TopIndexTripleRingGauge } from '../TopIndexTripleRingGauge';
 import { TelemetrySplineChart } from './TelemetrySplineChart';
 import { TopIndexSplineChart } from '../TopIndexSplineChart';
 import { TopIndexRangeChart } from '../TopIndexRangeChart';
@@ -259,13 +255,7 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
   const yTicks = [0, 0.33, 0.66, 1].map((t) => yMin + t * ySpan);
   const hoveredPoint = hoveredIdx !== null ? points[hoveredIdx] : null;
   const isHitRatePositive = lineStats.hitRatePct >= 50;
-  const hitRateRingTheme = getHitRateRingTheme(lineStats.hitRatePct);
-  const hitRateRingPrimary = formatHitRateRingLabel(lineStats.hitRatePct);
-  const hitRateRingSecondary = metricDef.isBinary
-    ? hitRateRingTheme.direction === 'OVER'
-      ? 'SI'
-      : 'NO'
-    : hitRateRingTheme.direction;
+  const pointRingBars = points.map((p) => ({ value: p.value, hasData: true }));
   const isDeltaNeg = metricDelta < -0.005;
   const isDeltaPos = metricDelta > 0.005;
   const headerDeltaText = formatHeaderDelta(metricDelta, metricDef);
@@ -321,12 +311,12 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
 
   // Dynamic short X-axis label budget so bars never collide at 1280px or 1440px
   const totalSlots = points.length + untrackedExhibitions.length + 1;
-  const maxChars = totalSlots >= 15 ? 4 : totalSlots >= 12 ? 5 : 8;
+  const maxChars = totalSlots >= 18 ? 3 : totalSlots >= 15 ? 4 : totalSlots >= 12 ? 5 : 8;
   const compactName = (raw: string) =>
     raw.length > maxChars ? raw.slice(0, maxChars) : raw;
 
   return (
-    <div className="relative overflow-hidden rounded-[16px] bg-[#0B1220] border border-[#1E293B] p-4 flex flex-col justify-between gap-3 shadow-[0_14px_36px_rgba(0,0,0,0.6)] min-w-0 h-full">
+    <div className="relative overflow-hidden rounded-[16px] bg-[#0B1220] border border-[#1E293B] p-4 flex flex-col justify-start gap-3 shadow-[0_14px_36px_rgba(0,0,0,0.6)] min-w-0 h-full">
       {/* 1px centered top specular hairline */}
       <div
         aria-hidden="true"
@@ -352,7 +342,7 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
         <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5">
           {/* Left: Title + Delta Pill + Subtitle */}
           <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-2 flex-nowrap overflow-hidden h-[28px]">
               <h3 className="text-[20px] font-black text-[#F8FAFC] tracking-tight leading-none truncate">
                 {metricDef.label}
               </h3>
@@ -374,7 +364,7 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                 </span>
               )}
             </div>
-            <p className="mt-1 text-[13px] text-[#94A3B8] leading-snug truncate">
+            <p className="mt-1 h-[18px] text-[13px] text-[#94A3B8] leading-snug truncate">
               {metricDef.description}
             </p>
           </div>
@@ -384,7 +374,7 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
             <div
               role="group"
               aria-label="Período de análisis"
-              className="inline-flex flex-wrap items-center min-h-[32px] rounded-[8px] bg-[#111B2E] border border-[#1E293B] p-[2px] gap-[1px]"
+              className="inline-flex flex-wrap items-center min-h-[32px] rounded-lg bg-[#0B1120] border border-white/[0.08] p-0.5 gap-[1px]"
             >
               {PERIOD_OPTIONS.map((opt) => {
                 const active = period === opt.id;
@@ -396,8 +386,8 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                     aria-pressed={active}
                     className={`h-[26px] px-2.5 rounded-[6px] text-[12px] xl:text-[12.5px] whitespace-nowrap transition-all cursor-pointer tabular-nums ${
                       active
-                        ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-[#F8FAFC] font-bold shadow-[0_0_12px_rgba(14,165,233,0.4)]'
-                        : 'text-[#94A3B8] font-semibold hover:text-[#F8FAFC]'
+                        ? 'bg-[#00F5B8] text-[#050A14] font-extrabold shadow-[0_1px_8px_rgba(0,245,184,0.3)]'
+                        : 'text-slate-400 font-medium hover:text-white'
                     }`}
                   >
                     {opt.label}
@@ -415,8 +405,8 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                 }
                 className={`h-[26px] px-2.5 rounded-[6px] text-[12px] xl:text-[12.5px] whitespace-nowrap transition-all cursor-pointer ${
                   h2hOnly
-                    ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-[#F8FAFC] font-bold shadow-[0_0_12px_rgba(14,165,233,0.4)]'
-                    : 'text-[#94A3B8] font-semibold hover:text-[#F8FAFC]'
+                    ? 'bg-[#2563EB] text-white font-bold shadow-[0_1px_6px_rgba(37,99,235,0.35)]'
+                    : 'text-slate-400 font-medium hover:text-white'
                 }`}
               >
                 H2H
@@ -445,7 +435,7 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
           <div
             role="group"
             aria-label="Superficie"
-            className="inline-flex items-center h-[30px] rounded-[8px] bg-[#111B2E] border border-[#1E293B] p-[2px] gap-[1px]"
+            className="inline-flex items-center h-[30px] rounded-lg bg-[#0B1120] border border-white/[0.08] p-0.5 gap-[1px]"
           >
             {SURFACE_OPTIONS.map((opt) => {
               const active = surface === opt.id;
@@ -457,8 +447,8 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                   aria-pressed={active}
                   className={`h-full px-2.5 rounded-[6px] text-[12.5px] whitespace-nowrap transition-all cursor-pointer ${
                     active
-                      ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-[#F8FAFC] font-bold shadow-[0_0_10px_rgba(14,165,233,0.35)]'
-                      : 'text-[#94A3B8] font-semibold hover:text-[#F8FAFC]'
+                      ? 'bg-[#2563EB] text-white font-bold shadow-[0_1px_6px_rgba(37,99,235,0.35)]'
+                      : 'text-slate-400 font-medium hover:text-white'
                   }`}
                 >
                   {opt.label}
@@ -468,13 +458,13 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[12.5px] font-semibold text-[#64748B] whitespace-nowrap">
+            <span className="text-[12.5px] font-semibold text-slate-500 whitespace-nowrap">
               Nivel Rival:
             </span>
             <div
               role="group"
               aria-label="Nivel del rival"
-              className="inline-flex items-center h-[30px] rounded-[8px] bg-[#111B2E] border border-[#1E293B] p-[2px] gap-[1px]"
+              className="inline-flex items-center h-[30px] rounded-lg bg-[#0B1120] border border-white/[0.08] p-0.5 gap-[1px]"
             >
               {RIVAL_TIER_OPTIONS.map((opt) => {
                 const active = selectedRivalTier === opt.id;
@@ -486,8 +476,8 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
                     aria-pressed={active}
                     className={`h-full px-2.5 rounded-[6px] text-[12.5px] whitespace-nowrap transition-all cursor-pointer ${
                       active
-                        ? 'bg-gradient-to-r from-[#0EA5E9] to-[#2563EB] text-[#F8FAFC] font-bold shadow-[0_0_10px_rgba(14,165,233,0.35)]'
-                        : 'text-[#94A3B8] font-semibold hover:text-[#F8FAFC]'
+                        ? 'bg-[#2563EB] text-white font-bold shadow-[0_1px_6px_rgba(37,99,235,0.35)]'
+                        : 'text-slate-400 font-medium hover:text-white'
                     }`}
                   >
                     {opt.label}
@@ -504,66 +494,23 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
         {kpiCards.map((kpi) => (
           <div
             key={kpi.label}
-            className="relative overflow-hidden h-[62px] rounded-[10px] border border-[#1E293B] px-2 flex flex-col items-center justify-center min-w-0"
-            style={{
-              background: `linear-gradient(180deg, ${kpi.topTint} 0%, #111B2E 42%, #0D1526 100%)`,
-            }}
+            className="bg-[#0F172A]/70 border border-white/[0.06] rounded-xl px-3.5 py-2.5 flex flex-col justify-center gap-1 min-w-0"
           >
-            <span className="text-[11px] font-bold uppercase tracking-[0.06em] text-[#94A3B8] leading-none truncate">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400 leading-none truncate">
               {kpi.label}
             </span>
             <span
-              className="mt-1.5 text-[18px] font-black tabular-nums whitespace-nowrap leading-none"
+              className="text-[20px] font-bold tabular-nums whitespace-nowrap leading-none"
               style={{ color: kpi.valueColor }}
             >
               {kpi.value}
             </span>
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-[2.5px]"
-              style={{
-                backgroundColor: kpi.accent,
-                boxShadow: `0 0 12px ${kpi.accent}`,
-              }}
-            />
           </div>
         ))}
       </div>
 
-      {/* ROW 4: Conditional EXH Notice Bar */}
-      {untrackedExhibitions.length > 0 && (
-        <div
-          data-testid="chart-untracked-exh-notice"
-          className="relative z-10 flex flex-wrap items-center justify-between gap-2 rounded-[9px] bg-[#111B2E]/90 border border-[#8B5CF6]/30 px-3 py-1.5 text-[12.5px]"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-flex shrink-0 items-center rounded-[5px] bg-[#8B5CF6]/25 border border-[#8B5CF6]/55 px-1.5 py-0.5 text-[11px] font-black tracking-wide text-[#C4B5FD] shadow-[0_0_8px_rgba(139,92,246,0.45)] leading-none">
-              EXH
-            </span>
-            <span className="text-[#CBD5E1] truncate tabular-nums">
-              {untrackedExhibitions.length}{' '}
-              {untrackedExhibitions.length === 1 ? 'partido reciente' : 'partidos recientes'} sin{' '}
-              {metricDef.label}:{' '}
-              {untrackedExhibitions
-                .map((g) => `${g.opponentShort} (${g.date.slice(5)})`)
-                .join(' · ')}
-            </span>
-          </div>
-          {onQuickSwitchMetric && (
-            <button
-              type="button"
-              data-testid="quick-switch-total-games"
-              onClick={() => onQuickSwitchMetric('totalGamesPerMatch')}
-              className="shrink-0 text-[12.5px] font-semibold text-[#38BDF8] hover:text-[#7DD3FC] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              Ver Total juegos →
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* ROW 5: 20%–22% Dual-Ring Gauge / Broadcast F1 Bars + Right-Gutter Amber Laser */}
-      <div className="relative z-10 min-w-0">
+      {/* ROW 4: Chart & Triple Ring Gauge Stage (EXH notice relocated below Row 6 to prevent vertical jump) */}
+      <div className="relative z-10 min-w-0 min-h-[236px]">
         {points.length === 0 ? (
           <div className="h-[228px] rounded-[12px] bg-[#0D1526]/40 border border-[#1E293B]/60 flex flex-col items-center justify-center text-center px-4">
             <p className="text-[14px] font-bold text-[#CBD5E1]">
@@ -605,28 +552,22 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
               pinned ?? (hoveredIndexBar && hoveredIndexBar.hasData !== false ? hoveredIndexBar : null);
 
             const hitsInBuckets = activeBuckets.filter((b) => b.isHit).length;
-            const groupedPct =
-              activeBuckets.length > 0 ? (hitsInBuckets / activeBuckets.length) * 100 : 0;
-            const gTheme = getHitRateRingTheme(groupedPct);
-            const gPrimary = formatHitRateRingLabel(groupedPct);
-            const gSecondary = gTheme.direction;
 
             return (
               <div
-                className="grid grid-cols-1 md:grid-cols-[172px_minmax(0,1fr)] gap-3 items-center min-h-[228px]"
+                className="grid grid-cols-1 md:grid-cols-[202px_minmax(0,1fr)] gap-2 items-start min-h-[236px]"
                 data-testid="players-grouped-temporal-chart"
                 data-period={period}
               >
-                <div className="w-[172px] mx-auto shrink-0 flex items-center justify-center">
-                  <NeonTickRing
-                    testId="chart-hitrate-ring"
-                    value={groupedPct}
-                    size={160}
-                    primaryLabel={gPrimary}
-                    secondaryLabel={gSecondary}
-                    color={gTheme.color}
-                    secondaryColor={gTheme.secondaryColor}
-                    ariaLabel={`${gPrimary} ${gSecondary} (${hitsInBuckets}/${activeBuckets.length})`}
+                <div className="shrink-0 flex items-center justify-center md:justify-start md:-ml-2 md:h-[236px]">
+                  <TopIndexTripleRingGauge
+                    testId="chart-triple-ring-gauge"
+                    bars={grouped.buckets}
+                    avg={lineStats.avg}
+                    metricDef={metricDef}
+                    period={period}
+                    size={208}
+                    animationKey={animTriggerKey}
                   />
                 </div>
 
@@ -691,17 +632,16 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
             );
           })()
         ) : chartMode === 'MARGIN_GAUGE' ? (
-          <div className="grid grid-cols-1 md:grid-cols-[172px_minmax(0,1fr)] gap-3 items-center md:h-[228px]">
-            <div className="w-[172px] mx-auto shrink-0 flex items-center justify-center">
-              <NeonTickRing
-                testId="chart-hitrate-ring"
-                value={lineStats.hitRatePct}
-                size={160}
-                primaryLabel={hitRateRingPrimary}
-                secondaryLabel={hitRateRingSecondary}
-                color={hitRateRingTheme.color}
-                secondaryColor={hitRateRingTheme.secondaryColor}
-                ariaLabel={`Tasa de acierto ${hitRateRingPrimary} ${hitRateRingSecondary}`}
+          <div className="grid grid-cols-1 md:grid-cols-[202px_minmax(0,1fr)] gap-2 items-center min-h-[236px] md:h-[236px]">
+            <div className="shrink-0 flex items-center justify-center md:justify-start md:-ml-2 md:h-[236px]">
+              <TopIndexTripleRingGauge
+                testId="chart-triple-ring-gauge"
+                bars={pointRingBars}
+                avg={lineStats.avg}
+                metricDef={metricDef}
+                period={period}
+                size={208}
+                animationKey={animTriggerKey}
               />
             </div>
 
@@ -961,17 +901,16 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
             </div>
           </div>
         ) : chartMode === 'TELEMETRY_CURVE' ? (
-          <div className="grid grid-cols-1 md:grid-cols-[172px_minmax(0,1fr)] gap-3 items-center md:h-[228px]">
-            <div className="w-[172px] mx-auto shrink-0 flex items-center justify-center">
-              <NeonTickRing
-                testId="chart-hitrate-ring"
-                value={lineStats.hitRatePct}
-                size={160}
-                primaryLabel={hitRateRingPrimary}
-                secondaryLabel={hitRateRingSecondary}
-                color={hitRateRingTheme.color}
-                secondaryColor={hitRateRingTheme.secondaryColor}
-                ariaLabel={`Tasa de acierto ${hitRateRingPrimary} ${hitRateRingSecondary}`}
+          <div className="grid grid-cols-1 md:grid-cols-[202px_minmax(0,1fr)] gap-2 items-center min-h-[236px] md:h-[236px]">
+            <div className="shrink-0 flex items-center justify-center md:justify-start md:-ml-2 md:h-[236px]">
+              <TopIndexTripleRingGauge
+                testId="chart-triple-ring-gauge"
+                bars={pointRingBars}
+                avg={lineStats.avg}
+                metricDef={metricDef}
+                period={period}
+                size={208}
+                animationKey={animTriggerKey}
               />
             </div>
 
@@ -1025,17 +964,16 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
             const inspected = pinned ?? hoveredIndexBar;
 
             return (
-              <div className="grid grid-cols-1 md:grid-cols-[172px_minmax(0,1fr)] gap-3 items-center min-h-[228px]">
-                <div className="w-[172px] mx-auto shrink-0 flex items-center justify-center">
-                  <NeonTickRing
-                    testId="chart-hitrate-ring"
-                    value={lineStats.hitRatePct}
-                    size={160}
-                    primaryLabel={hitRateRingPrimary}
-                    secondaryLabel={hitRateRingSecondary}
-                    color={hitRateRingTheme.color}
-                    secondaryColor={hitRateRingTheme.secondaryColor}
-                    ariaLabel={`Tasa de acierto ${hitRateRingPrimary} ${hitRateRingSecondary}`}
+              <div className="grid grid-cols-1 md:grid-cols-[202px_minmax(0,1fr)] gap-2 items-start min-h-[236px]">
+                <div className="shrink-0 flex items-center justify-center md:justify-start md:-ml-2 md:h-[236px]">
+                  <TopIndexTripleRingGauge
+                    testId="chart-triple-ring-gauge"
+                    bars={indexBars}
+                    avg={lineStats.avg}
+                    metricDef={metricDef}
+                    period={period}
+                    size={208}
+                    animationKey={animTriggerKey}
                   />
                 </div>
 
@@ -1370,8 +1308,40 @@ export const PlayersChartPanel: React.FC<PlayersChartPanelProps> = ({
         </div>
       </div>
 
+      {/* Conditional EXH Notice Bar (below chart & slider so metrics never shift vertically) */}
+      {untrackedExhibitions.length > 0 && (
+        <div
+          data-testid="chart-untracked-exh-notice"
+          className="relative z-10 flex flex-wrap items-center justify-between gap-2 rounded-[9px] bg-[#111B2E]/90 border border-[#8B5CF6]/30 px-3 py-1.5 text-[12.5px]"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="inline-flex shrink-0 items-center rounded-[5px] bg-[#8B5CF6]/25 border border-[#8B5CF6]/55 px-1.5 py-0.5 text-[11px] font-black tracking-wide text-[#C4B5FD] shadow-[0_0_8px_rgba(139,92,246,0.45)] leading-none">
+              EXH
+            </span>
+            <span className="text-[#CBD5E1] truncate tabular-nums">
+              {untrackedExhibitions.length}{' '}
+              {untrackedExhibitions.length === 1 ? 'partido reciente' : 'partidos recientes'} sin{' '}
+              {metricDef.label}:{' '}
+              {untrackedExhibitions
+                .map((g) => `${g.opponentShort} (${g.date.slice(5)})`)
+                .join(' · ')}
+            </span>
+          </div>
+          {onQuickSwitchMetric && (
+            <button
+              type="button"
+              data-testid="quick-switch-total-games"
+              onClick={() => onQuickSwitchMetric('totalGamesPerMatch')}
+              className="shrink-0 text-[12.5px] font-semibold text-[#38BDF8] hover:text-[#7DD3FC] transition-colors cursor-pointer whitespace-nowrap"
+            >
+              Ver Total juegos →
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Footer Dock */}
-      <div className="relative z-10">{matchupFooter}</div>
+      <div className="relative z-10 mt-auto">{matchupFooter}</div>
     </div>
   );
 };

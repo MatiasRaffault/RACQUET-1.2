@@ -52,6 +52,7 @@ interface PlayersTableProps {
   onToggleExpandRow: (playerId: string) => void;
   onFilterChange: (patch: Partial<FilterState>) => void;
   onOpenPropsForPlayer: (playerId: string) => void;
+  onOpenDnaForPlayer?: (playerId: string) => void;
   chartVariant?: TopIndexChartVariant;
   onChartVariantChange?: (variant: TopIndexChartVariant) => void;
   hideAccordionTopPair?: boolean;
@@ -64,6 +65,7 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
   onToggleExpandRow,
   onFilterChange,
   onOpenPropsForPlayer,
+  onOpenDnaForPlayer,
   chartVariant,
   onChartVariantChange,
   hideAccordionTopPair = false,
@@ -715,6 +717,7 @@ export const PlayersTable: React.FC<PlayersTableProps> = ({
                                 onChartVariantChange={onChartVariantChange}
                                 onPeriodChange={(period) => onFilterChange({ period })}
                                 onOpenPropsForPlayer={onOpenPropsForPlayer}
+                                onOpenDnaForPlayer={onOpenDnaForPlayer}
                                 hideTopPair={hideAccordionTopPair}
                               />
                             </div>

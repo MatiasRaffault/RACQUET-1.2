@@ -334,7 +334,7 @@ export function getPlayerMetricSeries(
 
   // filterPlayerMatches returns newest-first -> take slice, then reverse to oldest -> newest for chart reading
   const allFilteredPoints = extractValid(filteredMatches);
-  const cap = period === 'U5' ? 5 : period === 'U10' ? 10 : period === 'U15' ? 15 : maxDisplayPoints;
+  const cap = period === 'U5' ? 5 : period === 'U10' ? 10 : period === 'U15' ? 15 : period === 'U20' ? 20 : maxDisplayPoints;
   const points = allFilteredPoints.slice(0, cap).reverse();
 
   // Detect recent exhibition matches that happened AFTER the newest plotted bar
@@ -1194,7 +1194,7 @@ export function getCategoryMetricItems(
     : modeDefs.filter((m) => m.subTab === subTab);
 
   return defs.map((def) => {
-    const { windowAvg, baselineAvg } = getPlayerMetricSeries(player, def.key, period, surface, 15);
+    const { windowAvg, baselineAvg } = getPlayerMetricSeries(player, def.key, period, surface, 20);
     const deltaPct = computeDeltaPct(windowAvg, baselineAvg, def);
     return {
       def,

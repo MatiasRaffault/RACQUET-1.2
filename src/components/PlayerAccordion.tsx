@@ -25,6 +25,7 @@ interface PlayerAccordionProps {
   onChartVariantChange?: (variant: TopIndexChartVariant) => void;
   onPeriodChange?: (period: FilterState['period']) => void;
   onOpenPropsForPlayer: (playerId: string) => void;
+  onOpenDnaForPlayer?: (playerId: string) => void;
   hideTopPair?: boolean;
 }
 
@@ -44,6 +45,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
   onChartVariantChange,
   onPeriodChange,
   onOpenPropsForPlayer,
+  onOpenDnaForPlayer,
   hideTopPair = false,
 }) => {
   const [loadWindow, setLoadWindow] = useState<LoadWindowKey>('14D');
@@ -77,6 +79,7 @@ export const PlayerAccordion: React.FC<PlayerAccordionProps> = ({
           onChartVariantChange={onChartVariantChange}
           onPeriodChange={onPeriodChange}
           onOpenPropsForPlayer={onOpenPropsForPlayer}
+          onOpenDnaForPlayer={onOpenDnaForPlayer}
           variant="accordion"
         />
       )}
